@@ -1992,9 +1992,51 @@ export async function persistDiffToMySql(
     );
   }
 
-  // 4. Deletions (explicit deletes like bio_links, plans, packages, rate_limits)
+  // 4. Deletions in child-before-parent FK order
+  for (const id of bioEventsDiff.deletedKeys) {
+    await conn.query('DELETE FROM bio_events WHERE id = ?', [id]);
+  }
   for (const id of bioLinksDiff.deletedKeys) {
     await conn.query('DELETE FROM bio_links WHERE id = ?', [id]);
+  }
+  for (const id of bioProfilesDiff.deletedKeys) {
+    await conn.query('DELETE FROM bio_profiles WHERE id = ?', [id]);
+  }
+  for (const id of scansDiff.deletedKeys) {
+    await conn.query('DELETE FROM qr_scan_events WHERE id = ?', [id]);
+  }
+  for (const id of qrsDiff.deletedKeys) {
+    await conn.query('DELETE FROM qr_codes WHERE id = ?', [id]);
+  }
+  for (const id of pdfsDiff.deletedKeys) {
+    await conn.query('DELETE FROM pdf_documents WHERE id = ?', [id]);
+  }
+  for (const id of activationsDiff.deletedKeys) {
+    await conn.query('DELETE FROM serial_activations WHERE id = ?', [id]);
+  }
+  for (const id of orderReqsDiff.deletedKeys) {
+    await conn.query('DELETE FROM serial_order_requests WHERE id = ?', [id]);
+  }
+  for (const id of paymentsDiff.deletedKeys) {
+    await conn.query('DELETE FROM payments WHERE id = ?', [id]);
+  }
+  for (const id of ordersDiff.deletedKeys) {
+    await conn.query('DELETE FROM orders WHERE id = ?', [id]);
+  }
+  for (const id of subsDiff.deletedKeys) {
+    await conn.query('DELETE FROM subscriptions WHERE id = ?', [id]);
+  }
+  for (const id of txDiff.deletedKeys) {
+    await conn.query('DELETE FROM credit_transactions WHERE id = ?', [id]);
+  }
+  for (const userId of walletsDiff.deletedKeys) {
+    await conn.query('DELETE FROM credit_wallets WHERE user_id = ?', [userId]);
+  }
+  for (const userId of profilesDiff.deletedKeys) {
+    await conn.query('DELETE FROM user_profiles WHERE user_id = ?', [userId]);
+  }
+  for (const id of usersDiff.deletedKeys) {
+    await conn.query('DELETE FROM users WHERE id = ?', [id]);
   }
   for (const id of plansDiff.deletedKeys) {
     await conn.query('DELETE FROM subscription_plans WHERE id = ?', [id]);

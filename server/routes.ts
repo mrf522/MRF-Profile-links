@@ -66,11 +66,27 @@ const merchantQrUpload = multer({
 
 const INTERNAL_MERCHANT_QR_URL_RE =
   /^\/api\/public\/sales\/merchant-qr\/([a-f0-9-]{36}\.(?:png|jpg|webp|gif))(?:\?v=\d+)?$/i;
+const INTERNAL_BIO_AVATAR_URL_RE =
+  /^\/api\/public\/bio\/avatar\/([a-f0-9-]{36}\.(?:png|jpg|webp|gif))(?:\?v=\d+)?$/i;
+const INTERNAL_BIO_VIDEO_URL_RE =
+  /^\/api\/public\/bio\/video\/([a-f0-9-]{36}\.(?:mp4|webm|mov))(?:\?v=\d+)?$/i;
 
 function extractLocalMerchantQrStorageKey(url: string | null | undefined): string | null {
   if (!url) return null;
   const match = url.match(INTERNAL_MERCHANT_QR_URL_RE);
   return match ? `merchant_qr/${match[1].toLowerCase()}` : null;
+}
+
+function extractLocalBioAvatarStorageKey(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const match = url.match(INTERNAL_BIO_AVATAR_URL_RE);
+  return match ? `avatars/${match[1].toLowerCase()}` : null;
+}
+
+function extractLocalBioVideoStorageKey(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const match = url.match(INTERNAL_BIO_VIDEO_URL_RE);
+  return match ? `videos/${match[1].toLowerCase()}` : null;
 }
 
 function createSession(role: 'user' | 'admin', userId?: number): string {
@@ -1694,6 +1710,7 @@ export function registerRoutes(rawApp: Express) {
           const docCount = state.pdfDocuments.filter(
             (d) => d.userId === u.id && d.status !== 'deleted'
           ).length;
+          const hasActivatedSerial = state.serialActivations.some((a) => a.userId === u.id);
           return {
             id: u.id,
             email: u.email,
@@ -1701,6 +1718,7 @@ export function registerRoutes(rawApp: Express) {
             phoneNumber: profile?.phoneNumber || null,
             preferredLocale: profile?.preferredLocale || 'ar',
             status: u.status,
+            hasActivatedSerial,
             wallet,
             activePlanCode: activeSub?.plan.code || null,
             latestSubscriptionStatus: latestSub?.status || 'none',
@@ -2529,11 +2547,304 @@ export function registerRoutes(rawApp: Express) {
       const u = state.users.find((item) => item.id === userId);
       if (!u) return false;
       u.status = status;
+      if (status === 'active') {
+        u.failedLoginAttempts = 0;
+        u.lockedUntil = null;
+      }
       writeAuditLog(state, 'admin', null, 'user.status_updated', 'users', userId, { status });
       return true;
     });
     if (!ok) return res.status(404).json({ error: 'NOT_FOUND' });
     res.json({ ok: true });
+  });
+
+  app.post('/api/admin/users/:id/activate', requireAdmin, async (req, res) => {
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: 'INVALID_USER_ID', message: 'Invalid user ID.' });
+    }
+
+    const mode: 'plan' | 'account_only' =
+      req.body?.mode === 'account_only' ? 'account_only' : 'plan';
+    const requestedPlanId = Number(req.body?.planId);
+    const customCreditsRaw =
+      req.body?.customCredits !== undefined && req.body?.customCredits !== null && req.body?.customCredits !== ''
+        ? Number(req.body.customCredits)
+        : null;
+    const customDurationRaw =
+      req.body?.customDurationDays !== undefined &&
+      req.body?.customDurationDays !== null &&
+      req.body?.customDurationDays !== ''
+        ? Number(req.body.customDurationDays)
+        : null;
+
+    if (
+      customCreditsRaw !== null &&
+      (!Number.isInteger(customCreditsRaw) || customCreditsRaw < 0 || customCreditsRaw > 100000)
+    ) {
+      return res.status(400).json({
+        error: 'INVALID_CREDITS',
+        message: 'Custom credits must be a whole number between 0 and 100000.',
+      });
+    }
+    if (
+      customDurationRaw !== null &&
+      (!Number.isInteger(customDurationRaw) || customDurationRaw < 1 || customDurationRaw > 3650)
+    ) {
+      return res.status(400).json({
+        error: 'INVALID_DURATION',
+        message: 'Duration days must be between 1 and 3650.',
+      });
+    }
+
+    try {
+      const result = await db.withTransaction((state) => {
+        const user = state.users.find((u) => u.id === userId);
+        const wallet = state.creditWallets.find((w) => w.userId === userId);
+        if (!user || !wallet) throw new Error('USER_NOT_FOUND');
+
+        user.status = 'active';
+        user.failedLoginAttempts = 0;
+        user.lockedUntil = null;
+
+        if (mode === 'account_only') {
+          writeAuditLog(state, 'admin', null, 'user.activated_account_only', 'users', userId);
+          return {
+            userId,
+            status: user.status,
+            activatedPlanCode: null,
+            grantedCredits: 0,
+            endsAt: null,
+          };
+        }
+
+        const plan =
+          (Number.isInteger(requestedPlanId) && requestedPlanId > 0
+            ? state.subscriptionPlans.find((p) => p.id === requestedPlanId)
+            : null) ||
+          state.subscriptionPlans.find((p) => p.isActive) ||
+          state.subscriptionPlans[0];
+
+        if (!plan) throw new Error('PLAN_NOT_FOUND');
+
+        const now = new Date();
+        const nowIso = now.toISOString();
+        const durationDays = customDurationRaw ?? (plan.durationDays || 30);
+        const creditsToGrant = customCreditsRaw ?? plan.creditsPerCycle;
+
+        let code = generateSerialCode();
+        let hash = hashSerialCode(code);
+        while (state.serialNumbers.some((s) => s.serialHash === hash)) {
+          code = generateSerialCode();
+          hash = hashSerialCode(code);
+        }
+        const maskedHint = maskSerialCode(code);
+        const serialId = db.nextId('serialNumbers');
+        const serialType: SerialType =
+          plan.billingInterval === 'annual'
+            ? 'annual_subscription'
+            : plan.billingInterval === 'custom'
+            ? 'custom'
+            : 'monthly_subscription';
+
+        state.serialNumbers.push({
+          id: serialId,
+          batchId: null,
+          serialHash: hash,
+          maskedHint,
+          serialType,
+          targetPlanId: plan.id,
+          targetPackageId: null,
+          customCredits: customCreditsRaw,
+          customDurationDays: customDurationRaw,
+          status: 'redeemed',
+          expiresAt: null,
+          revokedAt: null,
+          revocationReason: null,
+          createdAt: nowIso,
+        });
+
+        syncUserSubscriptions(state, userId);
+        for (const existing of state.subscriptions) {
+          if (existing.userId === userId && existing.status === 'active') {
+            existing.status = 'expired';
+          }
+        }
+
+        const endsAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000).toISOString();
+        const subId = db.nextId('subscriptions');
+        state.subscriptions.push({
+          id: subId,
+          userId,
+          planId: plan.id,
+          status: 'active',
+          sourceType: 'admin_grant',
+          sourceReferenceId: serialId,
+          startsAt: nowIso,
+          endsAt,
+          autoRenew: false,
+          createdAt: nowIso,
+        });
+
+        if (creditsToGrant > 0) {
+          wallet.subscriptionCreditsBalance = creditsToGrant;
+          wallet.version += 1;
+          wallet.updatedAt = nowIso;
+          state.creditTransactions.unshift({
+            id: db.nextId('creditTransactions'),
+            userId,
+            walletBucket: 'subscription',
+            transactionType: 'subscription_grant',
+            amountDelta: creditsToGrant,
+            balanceAfter: wallet.subscriptionCreditsBalance,
+            referenceType: 'admin_grant',
+            referenceId: subId,
+            idempotencyKey: `admin_activate_${userId}_${crypto.randomUUID()}`,
+            note: `Admin activated ${plan.code} (${durationDays}d)`,
+            createdAt: nowIso,
+          });
+        }
+
+        state.serialActivations.push({
+          id: db.nextId('serialActivations'),
+          serialId,
+          userId,
+          grantedSubscriptionId: subId,
+          grantedCredits: creditsToGrant,
+          ipAddressHash: 'admin_console',
+          activatedAt: nowIso,
+        });
+
+        writeAuditLog(state, 'admin', null, 'user.activated_by_admin', 'users', userId, {
+          planCode: plan.code,
+          durationDays,
+          grantedCredits: creditsToGrant,
+          maskedHint,
+        });
+
+        return {
+          userId,
+          status: user.status,
+          activatedPlanCode: plan.code,
+          grantedCredits: creditsToGrant,
+          endsAt,
+        };
+      });
+
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'USER_NOT_FOUND') {
+        return res.status(404).json({ error: 'NOT_FOUND', message: 'User not found.' });
+      }
+      if (err instanceof Error && err.message === 'PLAN_NOT_FOUND') {
+        return res.status(400).json({ error: 'PLAN_NOT_FOUND', message: 'No subscription plan available.' });
+      }
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to activate user.' });
+    }
+  });
+
+  app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: 'INVALID_USER_ID', message: 'Invalid user ID.' });
+    }
+
+    try {
+      const removed = await db.withTransaction((state) => {
+        const userIdx = state.users.findIndex((u) => u.id === userId);
+        if (userIdx === -1) return null;
+        const user = state.users[userIdx];
+
+        const userDocs = state.pdfDocuments.filter((d) => d.userId === userId);
+        const userDocIds = new Set(userDocs.map((d) => d.id));
+        const userQrIds = new Set(
+          state.qrCodes.filter((q) => userDocIds.has(q.pdfDocumentId)).map((q) => q.id)
+        );
+        const userBioProfiles = state.bioProfiles.filter((bp) => bp.userId === userId);
+        const userBioProfileIds = new Set(userBioProfiles.map((bp) => bp.id));
+        const userBioLinks = state.bioLinks.filter((bl) => userBioProfileIds.has(bl.bioProfileId));
+
+        // Collect storage keys to delete from disk after commit
+        const keysToDelete = new Set<string>();
+        for (const doc of userDocs) {
+          if (doc.storageKey) keysToDelete.add(doc.storageKey);
+          if (doc.status !== 'deleted' && doc.fileSizeBytes > 0) {
+            const sp = state.storageProviders.find((p) => p.id === doc.storageProviderId);
+            if (sp) {
+              sp.usedBytes = Math.max(0, sp.usedBytes - doc.fileSizeBytes);
+            }
+          }
+        }
+        for (const bp of userBioProfiles) {
+          const avatarKey = extractLocalBioAvatarStorageKey(bp.avatarUrl);
+          if (avatarKey) keysToDelete.add(avatarKey);
+        }
+        for (const bl of userBioLinks) {
+          const videoKey = extractLocalBioVideoStorageKey(bl.url);
+          if (videoKey) {
+            const sharedElsewhere = state.bioLinks.some(
+              (other) => !userBioProfileIds.has(other.bioProfileId) && extractLocalBioVideoStorageKey(other.url) === videoKey
+            );
+            if (!sharedElsewhere) keysToDelete.add(videoKey);
+          }
+        }
+
+        state.bioEvents = state.bioEvents.filter((ev) => !userBioProfileIds.has(ev.bioProfileId));
+        state.bioLinks = state.bioLinks.filter((bl) => !userBioProfileIds.has(bl.bioProfileId));
+        state.bioProfiles = state.bioProfiles.filter((bp) => bp.userId !== userId);
+        state.qrScanEvents = state.qrScanEvents.filter(
+          (ev) => !userDocIds.has(ev.pdfDocumentId) && !userQrIds.has(ev.qrCodeId)
+        );
+        state.qrCodes = state.qrCodes.filter((q) => !userDocIds.has(q.pdfDocumentId));
+        state.pdfDocuments = state.pdfDocuments.filter((d) => d.userId !== userId);
+        state.serialOrderRequests = state.serialOrderRequests.filter((o) => o.userId !== userId);
+        state.serialActivations = state.serialActivations.filter((a) => a.userId !== userId);
+        state.payments = state.payments.filter((p) => p.userId !== userId);
+        state.orders = state.orders.filter((o) => o.userId !== userId);
+        state.subscriptions = state.subscriptions.filter((s) => s.userId !== userId);
+        state.creditTransactions = state.creditTransactions.filter((t) => t.userId !== userId);
+        state.creditWallets = state.creditWallets.filter((w) => w.userId !== userId);
+        state.userProfiles = state.userProfiles.filter((p) => p.userId !== userId);
+        state.users.splice(userIdx, 1);
+
+        writeAuditLog(state, 'admin', null, 'user.deleted_by_admin', 'users', userId, {
+          email: user.email,
+          deletedDocs: userDocs.length,
+        });
+
+        return {
+          deletedUserId: userId,
+          deletedEmail: user.email,
+          keysToDelete: Array.from(keysToDelete),
+        };
+      });
+
+      if (!removed) {
+        return res.status(404).json({ error: 'NOT_FOUND', message: 'User not found.' });
+      }
+
+      // Immediately revoke any active user sessions
+      for (const [token, session] of sessions.entries()) {
+        if (session.role === 'user' && session.userId === userId) {
+          sessions.delete(token);
+        }
+      }
+
+      if (removed.keysToDelete.length > 0) {
+        await Promise.allSettled(
+          removed.keysToDelete.map((storageKey) => localStorageAdapter.delete(storageKey))
+        );
+      }
+
+      res.json({
+        ok: true,
+        deletedUserId: removed.deletedUserId,
+        deletedEmail: removed.deletedEmail,
+      });
+    } catch (err) {
+      console.error('Delete user error:', err);
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to delete user.' });
+    }
   });
 
   registerBioRoutes(app, {

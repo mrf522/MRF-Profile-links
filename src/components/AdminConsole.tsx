@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   Ban,
   Check,
+  CheckCircle2,
   Copy,
   Download,
   Eye,
@@ -12,12 +13,14 @@ import {
   MessageCircle,
   Plus,
   QrCode,
+  Search,
   Shield,
   ShoppingBag,
   Sliders,
   Trash2,
   Upload,
   Users,
+  X,
   Zap,
 } from 'lucide-react';
 import type {
@@ -66,6 +69,7 @@ interface AdminOverviewResponse {
     phoneNumber?: string | null;
     preferredLocale: string;
     status: 'active' | 'suspended';
+    hasActivatedSerial: boolean;
     wallet: {
       trialCreditsBalance: number;
       subscriptionCreditsBalance: number;
@@ -150,6 +154,18 @@ export function AdminConsole({
   const [oneTimeSerials, setOneTimeSerials] = useState<
     { id: number; code: string; maskedHint: string }[]
   >([]);
+
+  // Users & Subscriptions management state
+  const [userSearch, setUserSearch] = useState('');
+  const [userFilter, setUserFilter] = useState<'all' | 'pending_activation' | 'active' | 'suspended'>('all');
+  const [activateTarget, setActivateTarget] = useState<AdminOverviewResponse['users'][number] | null>(null);
+  const [activateMode, setActivateMode] = useState<'plan' | 'account_only'>('plan');
+  const [activatePlanId, setActivatePlanId] = useState<number>(1);
+  const [activateCustomCredits, setActivateCustomCredits] = useState('');
+  const [activateCustomDays, setActivateCustomDays] = useState('');
+  const [activatingUser, setActivatingUser] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<AdminOverviewResponse['users'][number] | null>(null);
+  const [deletingUser, setDeletingUser] = useState(false);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -302,12 +318,104 @@ export function AdminConsole({
 
   const handleToggleUserStatus = async (userId: number, current: 'active' | 'suspended') => {
     if (!adminToken) return;
-    await apiRequest(`/api/admin/users/${userId}/status`, {
-      method: 'PATCH',
-      token: adminToken,
-      body: { status: current === 'active' ? 'suspended' : 'active' },
-    });
-    await loadOverview();
+    setErrorMessage(null);
+    setMessage(null);
+    try {
+      await apiRequest(`/api/admin/users/${userId}/status`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { status: current === 'active' ? 'suspended' : 'active' },
+      });
+      setMessage(
+        current === 'active'
+          ? locale === 'ar'
+            ? 'تم تعليق حساب المستخدم.'
+            : 'User account suspended.'
+          : locale === 'ar'
+          ? 'تم إعادة تفعيل حساب المستخدم.'
+          : 'User account re-enabled.'
+      );
+      await loadOverview();
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : 'Failed to update user status');
+    }
+  };
+
+  const openActivateUserModal = (user: AdminOverviewResponse['users'][number]) => {
+    const firstPlan = overview?.plans.find((p) => p.isActive) || overview?.plans[0];
+    setActivateTarget(user);
+    setActivateMode('plan');
+    if (firstPlan) {
+      setActivatePlanId(firstPlan.id);
+    }
+    setActivateCustomCredits('');
+    setActivateCustomDays('');
+  };
+
+  const handleActivateUser = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!adminToken || !activateTarget) return;
+    setActivatingUser(true);
+    setErrorMessage(null);
+    setMessage(null);
+    try {
+      const res = await apiRequest<{
+        activatedPlanCode: string | null;
+        grantedCredits: number;
+      }>(`/api/admin/users/${activateTarget.id}/activate`, {
+        method: 'POST',
+        token: adminToken,
+        body: {
+          mode: activateMode,
+          planId: activatePlanId,
+          customCredits: activateCustomCredits.trim() ? Number(activateCustomCredits) : null,
+          customDurationDays: activateCustomDays.trim() ? Number(activateCustomDays) : null,
+        },
+      });
+      const email = activateTarget.email;
+      setActivateTarget(null);
+      setMessage(
+        activateMode === 'account_only'
+          ? locale === 'ar'
+            ? `تم تفعيل حالة الحساب للمستخدم ${email}.`
+            : `Account status activated for ${email}.`
+          : locale === 'ar'
+          ? `تم تفعيل المستخدم ${email} على باقة (${res.activatedPlanCode || 'plan'}) ومنحه ${res.grantedCredits} رصيد.`
+          : `Activated ${email} on ${res.activatedPlanCode || 'plan'} (+${res.grantedCredits} credits).`
+      );
+      await loadOverview();
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : 'Failed to activate user');
+    } finally {
+      setActivatingUser(false);
+    }
+  };
+
+  const handleDeleteUser = async () => {
+    if (!adminToken || !deleteTarget) return;
+    setDeletingUser(true);
+    setErrorMessage(null);
+    setMessage(null);
+    try {
+      const res = await apiRequest<{ deletedEmail: string }>(
+        `/api/admin/users/${deleteTarget.id}`,
+        {
+          method: 'DELETE',
+          token: adminToken,
+        }
+      );
+      setDeleteTarget(null);
+      setMessage(
+        locale === 'ar'
+          ? `تم حذف المستخدم ${res.deletedEmail} وجميع مستنداته وروابطه نهائياً.`
+          : `User ${res.deletedEmail} and all associated PDFs, QR codes, and Bio Hub data were permanently deleted.`
+      );
+      await loadOverview();
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : 'Failed to delete user');
+    } finally {
+      setDeletingUser(false);
+    }
   };
 
   const handleUpdatePlan = async (
@@ -1043,78 +1151,244 @@ export function AdminConsole({
           )}
 
           {/* TAB: Users & Subscriptions */}
-          {tab === 'users' && (
-            <div className="bg-white border border-[#DFDCD2] rounded-xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-start">
-                  <thead className="bg-[#F8F7F4] border-b border-[#DFDCD2] text-slate-600">
-                    <tr>
-                      <th className="py-2.5 px-4 text-start font-semibold">User</th>
-                      <th className="py-2.5 px-4 text-start font-semibold">Locale / Status</th>
-                      <th className="py-2.5 px-4 text-start font-semibold">Wallet (T / S / P)</th>
-                      <th className="py-2.5 px-4 text-start font-semibold">Subscription</th>
-                      <th className="py-2.5 px-4 text-end font-semibold">Docs</th>
-                      <th className="py-2.5 px-4 text-end font-semibold">Controls</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#ECEAE3]">
-                    {overview.users.map((u) => (
-                      <tr key={u.id} className="hover:bg-[#F8F7F4]">
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-[#0B1221]">{u.fullName}</div>
-                          <div className="font-mono text-slate-500">{u.email}</div>
-                          {u.phoneNumber && (
-                            <div className="font-mono text-[11px] text-[#966B1D] mt-0.5" dir="ltr">
-                              {u.phoneNumber}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 font-mono">
-                          {u.preferredLocale} · {u.status}
-                        </td>
-                        <td className="py-3 px-4 font-mono tabular-nums">
-                          {u.wallet
-                            ? `${u.wallet.trialCreditsBalance} / ${u.wallet.subscriptionCreditsBalance} / ${u.wallet.purchasedCreditsBalance}`
-                            : '0 / 0 / 0'}
-                        </td>
-                        <td className="py-3 px-4 font-mono">
-                          {u.activePlanCode ? `${u.activePlanCode} (active)` : u.latestSubscriptionStatus}
-                        </td>
-                        <td className="py-3 px-4 text-end font-mono tabular-nums">{u.docCount}</td>
-                        <td className="py-3 px-4 text-end">
-                          <div className="inline-flex flex-wrap justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleAdjustCredits(u.id, 'purchased', 10)}
-                              className="px-2.5 py-1 border border-[#D4D0C5] rounded-lg hover:bg-[#ECEAE3] cursor-pointer whitespace-nowrap"
-                            >
-                              +10 Credits
-                            </button>
-                            {u.activePlanCode && (
-                              <button
-                                type="button"
-                                onClick={() => handleExpireUserSub(u.id)}
-                                className="px-2.5 py-1 border border-[#C69749] text-[#966B1D] rounded-lg hover:bg-[#FAF6EC] cursor-pointer whitespace-nowrap"
-                              >
-                                Expire Sub
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleToggleUserStatus(u.id, u.status)}
-                              className="px-2.5 py-1 border border-[#D4D0C5] rounded-lg hover:bg-[#ECEAE3] cursor-pointer whitespace-nowrap"
-                            >
-                              {u.status === 'active' ? 'Suspend' : 'Activate'}
-                            </button>
-                          </div>
-                        </td>
+          {tab === 'users' && (() => {
+            const q = userSearch.trim().toLowerCase();
+            const filteredUsers = overview.users.filter((u) => {
+              if (userFilter === 'pending_activation' && u.hasActivatedSerial) return false;
+              if (userFilter === 'active' && (u.status !== 'active' || !u.hasActivatedSerial)) return false;
+              if (userFilter === 'suspended' && u.status !== 'suspended') return false;
+              if (!q) return true;
+              return (
+                u.email.toLowerCase().includes(q) ||
+                u.fullName.toLowerCase().includes(q) ||
+                (u.phoneNumber || '').toLowerCase().includes(q)
+              );
+            });
+
+            return (
+              <div className="bg-white border border-[#DFDCD2] rounded-xl overflow-hidden">
+                <div className="p-4 border-b border-[#DFDCD2] bg-[#F8F7F4] flex flex-wrap items-center justify-between gap-3">
+                  <div className="relative flex-1 min-w-[220px] max-w-sm">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={userSearch}
+                      onChange={(e) => setUserSearch(e.target.value)}
+                      placeholder={
+                        locale === 'ar'
+                          ? 'ابحث بالاسم أو البريد أو الهاتف...'
+                          : 'Search by name, email, or phone...'
+                      }
+                      className="w-full ps-8 pe-3 py-2 text-xs bg-white border border-[#D4D0C5] rounded-lg focus:outline-none focus:border-[#0B1221]"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-1 p-1 bg-white border border-[#D4D0C5] rounded-lg">
+                      {(
+                        [
+                          { id: 'all', label: locale === 'ar' ? 'الكل' : 'All' },
+                          {
+                            id: 'pending_activation',
+                            label: locale === 'ar' ? 'بانتظار التفعيل' : 'Needs Activation',
+                          },
+                          { id: 'active', label: locale === 'ar' ? 'مفعّل' : 'Activated' },
+                          { id: 'suspended', label: locale === 'ar' ? 'معلّق' : 'Suspended' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setUserFilter(opt.id)}
+                          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                            userFilter === opt.id
+                              ? 'bg-[#0B1221] text-[#F5F2EB]'
+                              : 'text-slate-600 hover:text-[#0B1221]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                      {filteredUsers.length} / {overview.users.length}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-start">
+                    <thead className="bg-[#F8F7F4] border-b border-[#DFDCD2] text-slate-600">
+                      <tr>
+                        <th className="py-2.5 px-4 text-start font-semibold">
+                          {locale === 'ar' ? 'المستخدم' : 'User'}
+                        </th>
+                        <th className="py-2.5 px-4 text-start font-semibold">
+                          {locale === 'ar' ? 'الحالة والتفعيل' : 'Status & Access'}
+                        </th>
+                        <th className="py-2.5 px-4 text-start font-semibold">
+                          {locale === 'ar' ? 'الرصيد (T / S / P)' : 'Wallet (T / S / P)'}
+                        </th>
+                        <th className="py-2.5 px-4 text-start font-semibold">
+                          {locale === 'ar' ? 'الاشتراك' : 'Subscription'}
+                        </th>
+                        <th className="py-2.5 px-4 text-end font-semibold">
+                          {locale === 'ar' ? 'المستندات' : 'Docs'}
+                        </th>
+                        <th className="py-2.5 px-4 text-end font-semibold">
+                          {locale === 'ar' ? 'الإجراءات' : 'Controls'}
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-[#ECEAE3]">
+                      {filteredUsers.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-10 px-4 text-center text-xs text-slate-500">
+                            {overview.users.length === 0
+                              ? locale === 'ar'
+                                ? 'لا يوجد مستخدمون مسجلون حتى الآن.'
+                                : 'No registered users yet.'
+                              : locale === 'ar'
+                              ? 'لا توجد نتائج مطابقة لبحثك.'
+                              : 'No users match your current filter.'}
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredUsers.map((u) => {
+                          const needsActivation =
+                            !u.hasActivatedSerial || !u.activePlanCode || u.status === 'suspended';
+                          return (
+                            <tr key={u.id} className="hover:bg-[#F8F7F4]">
+                              <td className="py-3 px-4">
+                                <div className="font-semibold text-[#0B1221]">{u.fullName || '—'}</div>
+                                <div className="font-mono text-slate-500" dir="ltr">
+                                  {u.email}
+                                </div>
+                                {u.phoneNumber && (
+                                  <div className="font-mono text-[11px] text-[#966B1D] mt-0.5" dir="ltr">
+                                    {u.phoneNumber}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="font-mono text-slate-700">
+                                  {u.preferredLocale} ·{' '}
+                                  <span
+                                    className={
+                                      u.status === 'active'
+                                        ? 'text-emerald-700 font-semibold'
+                                        : 'text-red-700 font-semibold'
+                                    }
+                                  >
+                                    {u.status}
+                                  </span>
+                                </div>
+                                <div
+                                  className={`mt-0.5 text-[11px] font-semibold ${
+                                    u.hasActivatedSerial ? 'text-emerald-700' : 'text-amber-700'
+                                  }`}
+                                >
+                                  {u.hasActivatedSerial
+                                    ? locale === 'ar'
+                                      ? 'حساب مفعّل'
+                                      : 'Activated'
+                                    : locale === 'ar'
+                                    ? 'بانتظار التفعيل'
+                                    : 'Pending activation'}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 font-mono tabular-nums">
+                                {u.wallet
+                                  ? `${u.wallet.trialCreditsBalance} / ${u.wallet.subscriptionCreditsBalance} / ${u.wallet.purchasedCreditsBalance}`
+                                  : '0 / 0 / 0'}
+                              </td>
+                              <td className="py-3 px-4 font-mono">
+                                <div>
+                                  {u.activePlanCode
+                                    ? `${u.activePlanCode} (active)`
+                                    : u.latestSubscriptionStatus}
+                                </div>
+                                {u.latestSubscriptionEndsAt && (
+                                  <div className="text-[11px] text-slate-500 tabular-nums">
+                                    {locale === 'ar' ? 'حتى ' : 'Ends '}
+                                    {new Date(u.latestSubscriptionEndsAt).toLocaleDateString()}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-3 px-4 text-end font-mono tabular-nums">
+                                {u.docCount}
+                              </td>
+                              <td className="py-3 px-4 text-end">
+                                <div className="inline-flex flex-wrap justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => openActivateUserModal(u)}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg cursor-pointer whitespace-nowrap shrink-0 font-semibold transition-colors ${
+                                      needsActivation
+                                        ? 'bg-[#D9AE57] hover:bg-[#E4BE70] text-[#0B1221]'
+                                        : 'border border-[#D4D0C5] text-[#0B1221] hover:bg-[#ECEAE3]'
+                                    }`}
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    <span>
+                                      {needsActivation
+                                        ? locale === 'ar'
+                                          ? 'تفعيل'
+                                          : 'Activate'
+                                        : locale === 'ar'
+                                        ? 'تغيير الباقة'
+                                        : 'Grant Plan'}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAdjustCredits(u.id, 'purchased', 10)}
+                                    className="px-2.5 py-1 border border-[#D4D0C5] rounded-lg hover:bg-[#ECEAE3] cursor-pointer whitespace-nowrap shrink-0"
+                                  >
+                                    +10 Credits
+                                  </button>
+                                  {u.activePlanCode && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleExpireUserSub(u.id)}
+                                      className="px-2.5 py-1 border border-[#C69749] text-[#966B1D] rounded-lg hover:bg-[#FAF6EC] cursor-pointer whitespace-nowrap shrink-0"
+                                    >
+                                      {locale === 'ar' ? 'إنهاء الاشتراك' : 'Expire Sub'}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleUserStatus(u.id, u.status)}
+                                    className="px-2.5 py-1 border border-[#D4D0C5] rounded-lg hover:bg-[#ECEAE3] cursor-pointer whitespace-nowrap shrink-0"
+                                  >
+                                    {u.status === 'active'
+                                      ? locale === 'ar'
+                                        ? 'تعليق'
+                                        : 'Suspend'
+                                      : locale === 'ar'
+                                      ? 'إلغاء التعليق'
+                                      : 'Unsuspend'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteTarget(u)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 border border-red-200 text-red-700 rounded-lg hover:bg-red-50 cursor-pointer whitespace-nowrap shrink-0"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                    <span>{locale === 'ar' ? 'حذف' : 'Delete'}</span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* TAB: Configurable Plans & Credit Packages */}
           {tab === 'catalog' && (
@@ -1174,6 +1448,201 @@ export function AdminConsole({
             </div>
           )}
         </>
+      )}
+
+      {/* MODAL: Activate User & Grant Plan */}
+      {activateTarget && overview && (
+        <div className="fixed inset-0 z-50 bg-[#0B1221]/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[#DFDCD2] rounded-xl max-w-md w-full p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-[#0B1221]">
+                  {locale === 'ar' ? 'تفعيل حساب المستخدم' : 'Activate User Account'}
+                </h3>
+                <p className="mt-1 text-xs text-slate-600">
+                  {activateTarget.fullName ? `${activateTarget.fullName} · ` : ''}
+                  <span className="font-mono" dir="ltr">
+                    {activateTarget.email}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivateTarget(null)}
+                className="p-1 text-slate-500 hover:text-[#0B1221] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleActivateUser} className="mt-5 space-y-4">
+              <div className="grid grid-cols-2 gap-2 p-1 bg-[#F8F7F4] border border-[#DFDCD2] rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setActivateMode('plan')}
+                  className={`py-2 px-2.5 text-xs font-semibold rounded-md cursor-pointer transition-colors ${
+                    activateMode === 'plan'
+                      ? 'bg-[#0B1221] text-[#F5F2EB]'
+                      : 'text-slate-600 hover:text-[#0B1221]'
+                  }`}
+                >
+                  {locale === 'ar' ? 'تفعيل مع باقة ورصيد' : 'Activate + Plan'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActivateMode('account_only')}
+                  className={`py-2 px-2.5 text-xs font-semibold rounded-md cursor-pointer transition-colors ${
+                    activateMode === 'account_only'
+                      ? 'bg-[#0B1221] text-[#F5F2EB]'
+                      : 'text-slate-600 hover:text-[#0B1221]'
+                  }`}
+                >
+                  {locale === 'ar' ? 'إلغاء التعليق فقط' : 'Account Status Only'}
+                </button>
+              </div>
+
+              {activateMode === 'plan' ? (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      {locale === 'ar' ? 'اختر الباقة' : 'Select Subscription Plan'}
+                    </label>
+                    <select
+                      value={activatePlanId}
+                      onChange={(e) => setActivatePlanId(Number(e.target.value))}
+                      className="w-full px-3 py-2 text-xs bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
+                    >
+                      {overview.plans.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {(locale === 'ar' ? p.nameAr : p.nameEn)} — {p.creditsPerCycle}{' '}
+                          {locale === 'ar' ? 'رصيد' : 'credits'} / {p.durationDays}d
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        {locale === 'ar' ? 'رصيد مخصص (اختياري)' : 'Credits Override (Optional)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100000}
+                        value={activateCustomCredits}
+                        onChange={(e) => setActivateCustomCredits(e.target.value)}
+                        placeholder={locale === 'ar' ? 'افتراضي الباقة' : 'Plan default'}
+                        className="w-full px-3 py-2 text-xs font-mono bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        {locale === 'ar' ? 'المدة بالأيام (اختياري)' : 'Duration Days (Optional)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={3650}
+                        value={activateCustomDays}
+                        onChange={(e) => setActivateCustomDays(e.target.value)}
+                        placeholder={locale === 'ar' ? 'افتراضي الباقة' : 'Plan default'}
+                        className="w-full px-3 py-2 text-xs font-mono bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg"
+                      />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-slate-600 leading-relaxed bg-[#F8F7F4] border border-[#DFDCD2] rounded-lg p-3">
+                  {locale === 'ar'
+                    ? 'سيتم تفعيل حالة تسجيل الدخول وإزالة أي تعليق أو قفل مؤقت دون تغيير الاشتراك أو الرصيد الحالي.'
+                    : 'Re-enables login access and clears any suspension or lock without modifying the user’s current plan or credits.'}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setActivateTarget(null)}
+                  className="px-3.5 py-2 text-xs font-medium text-slate-700 border border-[#DFDCD2] rounded-lg cursor-pointer"
+                >
+                  {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={activatingUser}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[#0B1221] bg-[#D9AE57] hover:bg-[#E4BE70] rounded-lg disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>
+                    {activatingUser
+                      ? '...'
+                      : locale === 'ar'
+                      ? 'تفعيل المستخدم الآن'
+                      : 'Activate User'}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Confirm Delete User */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-[#0B1221]/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-red-200 rounded-xl max-w-md w-full p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-red-900">
+                  {locale === 'ar' ? 'تأكيد حذف المستخدم نهائياً' : 'Delete User Permanently'}
+                </h3>
+                <p className="mt-1 text-xs font-mono text-slate-700" dir="ltr">
+                  {deleteTarget.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="p-1 text-slate-500 hover:text-[#0B1221] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="mt-3 text-xs text-slate-600 leading-relaxed">
+              {locale === 'ar'
+                ? `سيؤدي هذا الإجراء إلى حذف حساب المستخدم وجميع مستنداته (${deleteTarget.docCount}) ورموز QR وصفحة Bio Hub وسجل المعاملات بشكل نهائي ولا يمكن التراجع عنه.`
+                : `This will permanently remove the user account, ${deleteTarget.docCount} PDF document(s), QR codes, Bio Hub profile/links, and session access. This action cannot be undone.`}
+            </p>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deletingUser}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 border border-[#DFDCD2] rounded-lg cursor-pointer"
+              >
+                {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteUser}
+                disabled={deletingUser}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {deletingUser
+                    ? '...'
+                    : locale === 'ar'
+                    ? 'تأكيد الحذف النهائي'
+                    : 'Delete Permanently'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
