@@ -54,6 +54,9 @@ export default function App() {
     telegramHandle: '',
     paymentInstructionsAr: '',
     paymentInstructionsEn: '',
+    merchantQrImageUrl: null,
+    merchantQrLabelAr: '',
+    merchantQrLabelEn: '',
   });
 
   useEffect(() => {

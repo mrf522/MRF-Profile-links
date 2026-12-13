@@ -176,8 +176,8 @@ export interface PaymentRecord {
   providerTransactionId: string;
   amountCents: number;
   currency: string;
-  status: 'succeeded' | 'failed';
-  paidAt: string;
+  status: 'initiated' | 'succeeded' | 'failed';
+  paidAt: string | null;
 }
 
 export interface PaymentWebhookEventRecord {
@@ -277,6 +277,9 @@ export interface SalesSettingsRecord {
   telegramHandle: string;
   paymentInstructionsAr: string;
   paymentInstructionsEn: string;
+  merchantQrImageUrl: string | null;
+  merchantQrLabelAr: string;
+  merchantQrLabelEn: string;
   updatedAt: string;
 }
 
@@ -454,9 +457,12 @@ function createInitialState(): StoreState {
       whatsappNumber: '07729298910',
       telegramHandle: '',
       paymentInstructionsAr:
-        'اختر الباقة المطلوبة واضغط «طلب الرقم التسلسلي» ثم تواصل معنا عبر واتساب (07729298910) لإتمام التحويل (زين كاش / ماستر كارد / دفع مباشر) واستلام الكود فوراً.',
+        'اختر الباقة المطلوبة وامسح رمز QR للتاجر أو تواصل معنا عبر واتساب (07729298910) لإتمام التحويل واستلام كود التفعيل فوراً.',
       paymentInstructionsEn:
-        'Select a plan, submit a serial request, and message our WhatsApp (07729298910) to complete payment and receive your activation serial code immediately.',
+        'Select a plan, scan our merchant QR code or message WhatsApp (07729298910) to complete payment and receive your activation serial code immediately.',
+      merchantQrImageUrl: null,
+      merchantQrLabelAr: 'امسح رمز QR للدفع المباشر (QiCard / المحافظ الإلكترونية)',
+      merchantQrLabelEn: 'Scan Merchant QR Code to Pay (QiCard)',
       updatedAt: new Date().toISOString(),
     },
     users: [],

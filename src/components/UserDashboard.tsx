@@ -1061,6 +1061,7 @@ export function UserDashboard({
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                   {plans.map((plan, idx) => {
                     const isFeatured = idx === 1;
+                    const planTitle = locale === 'ar' ? plan.nameAr : plan.nameEn;
                     return (
                       <div
                         key={plan.id}
@@ -1076,7 +1077,7 @@ export function UserDashboard({
                               isFeatured ? 'text-[#F8F7F4]' : 'text-[#0B1221]'
                             }`}
                           >
-                            {locale === 'ar' ? plan.nameAr : plan.nameEn}
+                            {planTitle}
                           </div>
                           <p
                             className={`mt-1 text-xs ${
@@ -1085,29 +1086,31 @@ export function UserDashboard({
                           >
                             {locale === 'ar' ? plan.descriptionAr : plan.descriptionEn}
                           </p>
-                          <div className="mt-4 flex items-baseline gap-1 font-mono tabular-nums">
-                            <span
-                              className={`text-3xl font-bold ${
-                                isFeatured ? 'text-[#D9AE57]' : 'text-[#0B1221]'
-                              }`}
-                            >
-                              ${(plan.priceCents / 100).toFixed(2)}
-                            </span>
-                            <span
-                              className={`text-xs ${
-                                isFeatured ? 'text-slate-400' : 'text-slate-500'
-                              }`}
-                            >
-                              {plan.billingInterval === 'annual'
-                                ? locale === 'ar'
-                                  ? '/ سنة'
-                                  : '/ year'
-                                : plan.billingInterval === 'custom'
-                                ? locale === 'ar'
-                                  ? `/ ${plan.durationDays} يوم`
-                                  : `/ ${plan.durationDays}d`
-                                : t.perMonth}
-                            </span>
+                          <div className="mt-4">
+                            <div className="flex items-baseline gap-1 font-mono tabular-nums">
+                              <span
+                                className={`text-3xl font-bold ${
+                                  isFeatured ? 'text-[#D9AE57]' : 'text-[#0B1221]'
+                                }`}
+                              >
+                                ${(plan.priceCents / 100).toFixed(2)}
+                              </span>
+                              <span
+                                className={`text-xs ${
+                                  isFeatured ? 'text-slate-400' : 'text-slate-500'
+                                }`}
+                              >
+                                {plan.billingInterval === 'annual'
+                                  ? locale === 'ar'
+                                    ? '/ سنة'
+                                    : '/ year'
+                                  : plan.billingInterval === 'custom'
+                                  ? locale === 'ar'
+                                    ? `/ ${plan.durationDays} يوم`
+                                    : `/ ${plan.durationDays}d`
+                                  : t.perMonth}
+                              </span>
+                            </div>
                           </div>
                           <div
                             className={`mt-4 pt-3 border-t text-xs space-y-1.5 font-mono tabular-nums ${
@@ -1125,17 +1128,19 @@ export function UserDashboard({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => selectCatalogItemAndGoToSerial('plan', plan.id)}
-                          className={`mt-5 w-full py-2.5 px-3 text-xs font-bold rounded-lg cursor-pointer transition-colors ${
-                            isFeatured
-                              ? 'bg-[#D9AE57] hover:bg-[#E4BE70] text-[#0B1221]'
-                              : 'bg-[#0B1221] hover:bg-[#16223B] text-[#F5F2EB]'
-                          }`}
-                        >
-                          {t.subscribeNow}
-                        </button>
+                        <div className="mt-5">
+                          <button
+                            type="button"
+                            onClick={() => selectCatalogItemAndGoToSerial('plan', plan.id)}
+                            className={`w-full py-2.5 px-3 text-xs font-bold rounded-lg cursor-pointer transition-colors ${
+                              isFeatured
+                                ? 'bg-[#D9AE57] hover:bg-[#E4BE70] text-[#0B1221]'
+                                : 'bg-[#0B1221] hover:bg-[#16223B] text-[#F5F2EB]'
+                            }`}
+                          >
+                            {t.subscribeNow}
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -1146,33 +1151,36 @@ export function UserDashboard({
                 <h2 className="text-base font-bold text-[#0B1221]">{t.packagesHeading}</h2>
                 <p className="text-xs text-slate-500 mt-0.5 mb-4">{t.packagesSubnote}</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {packages.map((pkg) => (
-                    <div
-                      key={pkg.id}
-                      className="bg-[#F8F7F4] border border-[#DFDCD2] rounded-lg p-4 flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="text-sm font-bold text-[#0B1221]">
-                          {locale === 'ar' ? pkg.nameAr : pkg.nameEn}
+                  {packages.map((pkg) => {
+                    const pkgTitle = locale === 'ar' ? pkg.nameAr : pkg.nameEn;
+                    return (
+                      <div
+                        key={pkg.id}
+                        className="bg-[#F8F7F4] border border-[#DFDCD2] rounded-lg p-4 flex flex-col justify-between"
+                      >
+                        <div>
+                          <div className="text-sm font-bold text-[#0B1221]">{pkgTitle}</div>
+                          <div className="mt-2.5 flex items-baseline justify-between font-mono tabular-nums">
+                            <span className="text-xl font-bold text-[#0B1221]">
+                              +{pkg.creditsAmount} {t.creditsUnit}
+                            </span>
+                            <div className="text-sm text-[#966B1D] font-bold">
+                              ${(pkg.priceCents / 100).toFixed(2)}
+                            </div>
+                          </div>
                         </div>
-                        <div className="mt-2.5 flex items-baseline justify-between font-mono tabular-nums">
-                          <span className="text-xl font-bold text-[#0B1221]">
-                            +{pkg.creditsAmount} {t.creditsUnit}
-                          </span>
-                          <span className="text-sm text-[#966B1D] font-bold">
-                            ${(pkg.priceCents / 100).toFixed(2)}
-                          </span>
+                        <div className="mt-4">
+                          <button
+                            type="button"
+                            onClick={() => selectCatalogItemAndGoToSerial('credit_package', pkg.id)}
+                            className="w-full py-2 px-3 text-xs font-bold text-[#F5F2EB] bg-[#0B1221] hover:bg-[#16223B] rounded-lg cursor-pointer"
+                          >
+                            {t.buyCreditsNow}
+                          </button>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => selectCatalogItemAndGoToSerial('credit_package', pkg.id)}
-                        className="mt-4 w-full py-2 px-3 text-xs font-semibold text-[#0B1221] bg-white border border-[#D4D0C5] rounded-lg hover:bg-[#ECEAE3] cursor-pointer"
-                      >
-                        {t.buyCreditsNow}
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </section>
@@ -1198,6 +1206,46 @@ export function UserDashboard({
                         </p>
                       </div>
                     </div>
+
+                    {salesSettings.merchantQrImageUrl && (
+                      <div className="mt-4 bg-[#F8F7F4] border border-[#DFDCD2] rounded-xl p-4 flex flex-col sm:flex-row items-center gap-4">
+                        <div className="bg-white border border-[#DFDCD2] rounded-lg p-2 shrink-0">
+                          <img
+                            src={salesSettings.merchantQrImageUrl}
+                            alt={
+                              (locale === 'ar'
+                                ? salesSettings.merchantQrLabelAr
+                                : salesSettings.merchantQrLabelEn) ||
+                              (locale === 'ar' ? 'رمز الدفع QR' : 'Merchant Payment QR')
+                            }
+                            className="w-36 h-36 object-contain"
+                          />
+                        </div>
+                        <div className="flex-1 min-w-0 text-center sm:text-start space-y-2">
+                          <div className="text-xs font-bold text-[#0B1221]">
+                            {(locale === 'ar'
+                              ? salesSettings.merchantQrLabelAr
+                              : salesSettings.merchantQrLabelEn) ||
+                              (locale === 'ar'
+                                ? 'امسح رمز QR للدفع المباشر'
+                                : 'Scan Merchant QR Code to Pay')}
+                          </div>
+                          <p className="text-[11px] text-slate-600 leading-relaxed">
+                            {locale === 'ar'
+                              ? 'امسح الرمز عبر تطبيق QiCard أو المحفظة الإلكترونية، ثم أرسل طلبك أو أرسل إشعار الدفع عبر واتساب.'
+                              : 'Scan with your QiCard / mobile banking app, then submit your order request or send the payment receipt on WhatsApp.'}
+                          </p>
+                          <a
+                            href={salesSettings.merchantQrImageUrl}
+                            download="mrfqr-merchant-payment-qr.png"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0B1221] bg-white border border-[#D4D0C5] hover:bg-[#ECEAE3] rounded-lg whitespace-nowrap"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>{locale === 'ar' ? 'تنزيل رمز الدفع QR' : 'Download Payment QR'}</span>
+                          </a>
+                        </div>
+                      </div>
+                    )}
 
                     <form onSubmit={handleCreateSerialOrder} className="mt-5 space-y-4">
                       <div>
@@ -1510,7 +1558,9 @@ export function UserDashboard({
                       orders.map((o) => (
                         <div key={o.id} className="p-3.5 flex items-center justify-between gap-2">
                           <div>
-                            <div className="font-mono font-semibold text-[#0B1221]">{o.orderNumber}</div>
+                            <div className="font-mono font-semibold text-[#0B1221]" dir="ltr">
+                              {o.orderNumber}
+                            </div>
                             <div className="text-[11px] text-slate-500">
                               {o.orderType} · {new Date(o.createdAt).toLocaleDateString()}
                             </div>

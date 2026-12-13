@@ -124,5 +124,10 @@ export function generateVideoStorageKey(ext: 'mp4' | 'webm' | 'mov'): string {
   return `videos/${id}.${ext}`;
 }
 
+export function generateMerchantQrStorageKey(ext: 'png' | 'jpg' | 'webp' | 'gif'): string {
+  const id = crypto.randomUUID();
+  return `merchant_qr/${id}.${ext}`;
+}
+
 export const PRIVATE_STORAGE_ROOT = path.resolve(process.cwd(), 'private_storage');
 export const localStorageAdapter = new LocalDiskStorageAdapter(PRIVATE_STORAGE_ROOT);

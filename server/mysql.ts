@@ -1105,8 +1105,10 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
     providerTransactionId: String(r.provider_transaction_id || ''),
     amountCents: Number(r.amount_cents),
     currency: String(r.currency || 'USD'),
-    status: r.status === 'succeeded' ? 'succeeded' : 'failed',
-    paidAt: fromMysqlDateTimeRequired(r.paid_at || r.created_at),
+    status: (r.status === 'succeeded' || r.status === 'initiated'
+      ? r.status
+      : 'failed') as PaymentRecord['status'],
+    paidAt: r.paid_at ? fromMysqlDateTime(r.paid_at) : null,
   }));
 
   const paymentWebhookEvents: PaymentWebhookEventRecord[] = webhookRows.map((r) => ({
@@ -1884,6 +1886,18 @@ export async function persistDiffToMySql(
         toMysqlDateTime(sor.updatedAt),
         sor.id,
       ]
+    );
+  }
+  for (const ord of ordersDiff.updated) {
+    await conn.query(
+      `UPDATE orders SET status = ?, fulfilled_at = ? WHERE id = ?`,
+      [ord.status, toMysqlDateTime(ord.fulfilledAt), ord.id]
+    );
+  }
+  for (const pay of paymentsDiff.updated) {
+    await conn.query(
+      `UPDATE payments SET provider_transaction_id = ?, status = ?, paid_at = ? WHERE id = ?`,
+      [pay.providerTransactionId || null, pay.status, toMysqlDateTime(pay.paidAt), pay.id]
     );
   }
   for (const sp of providersDiff.updated) {

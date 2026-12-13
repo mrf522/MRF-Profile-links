@@ -150,6 +150,9 @@ export interface SalesSettings {
   telegramHandle: string;
   paymentInstructionsAr: string;
   paymentInstructionsEn: string;
+  merchantQrImageUrl?: string | null;
+  merchantQrLabelAr?: string;
+  merchantQrLabelEn?: string;
   updatedAt?: string;
 }
 

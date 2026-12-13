@@ -11,10 +11,12 @@ import {
   LogOut,
   MessageCircle,
   Plus,
+  QrCode,
   Shield,
   ShoppingBag,
   Sliders,
   Trash2,
+  Upload,
   Users,
   Zap,
 } from 'lucide-react';
@@ -122,8 +124,9 @@ export function AdminConsole({
   const [message, setMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Order fulfillment state
+  // Order fulfillment & merchant QR state
   const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
+  const [uploadingMerchantQr, setUploadingMerchantQr] = useState(false);
   const [issuedOrderBanner, setIssuedOrderBanner] = useState<{
     orderCode: string;
     code: string;
@@ -494,13 +497,64 @@ export function AdminConsole({
       });
       setMessage(
         locale === 'ar'
-          ? 'تم حفظ رقم الواتساب وتعليمات الدفع وتحديثها لجميع العملاء.'
-          : 'WhatsApp number and payment instructions saved across the platform.'
+          ? 'تم حفظ إعدادات المبيعات وباركود الدفع وتحديثها لجميع العملاء.'
+          : 'Sales settings and payment details saved across the platform.'
       );
       onCatalogUpdated();
       await loadOverview();
     } catch (err) {
       setErrorMessage(err instanceof ApiError ? err.message : 'Failed to save sales settings');
+    }
+  };
+
+  const handleUploadMerchantQr = async (file: File) => {
+    if (!adminToken) return;
+    setUploadingMerchantQr(true);
+    setErrorMessage(null);
+    setMessage(null);
+    try {
+      const fd = new FormData();
+      fd.append('qrImage', file);
+      await apiRequest('/api/admin/sales-settings/merchant-qr', {
+        method: 'POST',
+        token: adminToken,
+        formData: fd,
+      });
+      setMessage(
+        locale === 'ar'
+          ? 'تم رفع صورة QR الدفع للتاجر وعرضها للعملاء.'
+          : 'Merchant payment QR image uploaded and published to customers.'
+      );
+      onCatalogUpdated();
+      await loadOverview();
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : 'Failed to upload QR image');
+    } finally {
+      setUploadingMerchantQr(false);
+    }
+  };
+
+  const handleRemoveMerchantQr = async () => {
+    if (!adminToken) return;
+    setUploadingMerchantQr(true);
+    setErrorMessage(null);
+    setMessage(null);
+    try {
+      await apiRequest('/api/admin/sales-settings/merchant-qr', {
+        method: 'DELETE',
+        token: adminToken,
+      });
+      setMessage(
+        locale === 'ar'
+          ? 'تم حذف صورة QR الدفع.'
+          : 'Merchant payment QR image removed.'
+      );
+      onCatalogUpdated();
+      await loadOverview();
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : 'Failed to remove QR image');
+    } finally {
+      setUploadingMerchantQr(false);
     }
   };
 
@@ -749,13 +803,14 @@ export function AdminConsole({
             })}
           </div>
 
-          {/* TAB: Customer Serial Orders & WhatsApp Settings */}
+          {/* TAB: Customer Serial Orders, Merchant QR & WhatsApp Settings */}
           {tab === 'orders' && (
             <OrdersAndSalesSection
               locale={locale}
               salesSettings={overview.salesSettings}
               serialOrders={overview.serialOrders}
               busyOrderId={busyOrderId}
+              uploadingMerchantQr={uploadingMerchantQr}
               issuedOrderBanner={issuedOrderBanner}
               copiedIssuedCode={copiedIssuedCode}
               onCopyIssuedCode={async (code) => {
@@ -769,6 +824,8 @@ export function AdminConsole({
               }}
               onDismissBanner={() => setIssuedOrderBanner(null)}
               onSaveSettings={handleSaveSalesSettings}
+              onUploadMerchantQr={handleUploadMerchantQr}
+              onRemoveMerchantQr={handleRemoveMerchantQr}
               onFulfill={handleFulfillOrder}
               onCancel={handleCancelOrder}
             />
@@ -1127,11 +1184,14 @@ function OrdersAndSalesSection({
   salesSettings,
   serialOrders,
   busyOrderId,
+  uploadingMerchantQr,
   issuedOrderBanner,
   copiedIssuedCode,
   onCopyIssuedCode,
   onDismissBanner,
   onSaveSettings,
+  onUploadMerchantQr,
+  onRemoveMerchantQr,
   onFulfill,
   onCancel,
 }: {
@@ -1139,6 +1199,7 @@ function OrdersAndSalesSection({
   salesSettings: SalesSettings;
   serialOrders: AdminOverviewResponse['serialOrders'];
   busyOrderId: number | null;
+  uploadingMerchantQr: boolean;
   issuedOrderBanner: {
     orderCode: string;
     code: string;
@@ -1151,6 +1212,8 @@ function OrdersAndSalesSection({
   onCopyIssuedCode: (code: string) => void;
   onDismissBanner: () => void;
   onSaveSettings: (payload: SalesSettings) => Promise<void>;
+  onUploadMerchantQr: (file: File) => Promise<void>;
+  onRemoveMerchantQr: () => Promise<void>;
   onFulfill: (
     ord: AdminOverviewResponse['serialOrders'][number],
     mode: 'issue_code' | 'activate_directly'
@@ -1166,6 +1229,12 @@ function OrdersAndSalesSection({
   const [paymentInstructionsEn, setPaymentInstructionsEn] = useState(
     salesSettings.paymentInstructionsEn
   );
+  const [merchantQrLabelAr, setMerchantQrLabelAr] = useState(
+    salesSettings.merchantQrLabelAr || ''
+  );
+  const [merchantQrLabelEn, setMerchantQrLabelEn] = useState(
+    salesSettings.merchantQrLabelEn || ''
+  );
   const [savingSettings, setSavingSettings] = useState(false);
 
   useEffect(() => {
@@ -1173,6 +1242,8 @@ function OrdersAndSalesSection({
     setTelegramHandle(salesSettings.telegramHandle);
     setPaymentInstructionsAr(salesSettings.paymentInstructionsAr);
     setPaymentInstructionsEn(salesSettings.paymentInstructionsEn);
+    setMerchantQrLabelAr(salesSettings.merchantQrLabelAr || '');
+    setMerchantQrLabelEn(salesSettings.merchantQrLabelEn || '');
   }, [salesSettings]);
 
   const handleSubmitSettings = async (e: FormEvent) => {
@@ -1184,6 +1255,8 @@ function OrdersAndSalesSection({
         telegramHandle,
         paymentInstructionsAr,
         paymentInstructionsEn,
+        merchantQrLabelAr,
+        merchantQrLabelEn,
       });
     } finally {
       setSavingSettings(false);
@@ -1412,20 +1485,143 @@ function OrdersAndSalesSection({
         )}
       </div>
 
+      {/* Merchant Payment QR Upload Card */}
+      <div className="bg-white border border-[#DFDCD2] rounded-xl p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-lg bg-[#0B1221] border border-[#1E2C47] flex items-center justify-center text-[#D9AE57] shrink-0">
+              <QrCode className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-[#0B1221]">
+                {isAr
+                  ? 'رمز QR لحساب التاجر (QiCard / الدفع بالمسح)'
+                  : 'Merchant Payment QR Code (QiCard Merchant)'}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
+                {isAr
+                  ? 'ارفع صورة باركود التاجر (PNG / JPG / WebP) ليظهر مباشرة للعملاء عند طلب الاشتراك أو شراء الرصيد للدفع الفوري بالمسح.'
+                  : 'Upload your QiCard merchant QR image (PNG / JPG / WebP) so customers can scan and pay directly during checkout.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[#F5F2EB] bg-[#0B1221] hover:bg-[#16223B] rounded-lg cursor-pointer whitespace-nowrap">
+              <Upload className="w-3.5 h-3.5 text-[#D9AE57]" />
+              <span>
+                {uploadingMerchantQr
+                  ? '...'
+                  : salesSettings.merchantQrImageUrl
+                  ? isAr
+                    ? 'تغيير صورة QR'
+                    : 'Replace QR Image'
+                  : isAr
+                  ? 'رفع صورة QR التاجر'
+                  : 'Upload Merchant QR'}
+              </span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                disabled={uploadingMerchantQr}
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) onUploadMerchantQr(file);
+                }}
+              />
+            </label>
+
+            {salesSettings.merchantQrImageUrl && (
+              <button
+                type="button"
+                disabled={uploadingMerchantQr}
+                onClick={onRemoveMerchantQr}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-lg cursor-pointer whitespace-nowrap disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isAr ? 'حذف الصورة' : 'Remove QR'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-5 bg-[#F8F7F4] border border-[#DFDCD2] rounded-xl p-4">
+          {salesSettings.merchantQrImageUrl ? (
+            <>
+              <div className="w-36 h-36 bg-white border border-[#DFDCD2] rounded-lg p-2 flex items-center justify-center shrink-0">
+                <img
+                  src={salesSettings.merchantQrImageUrl}
+                  alt="Merchant Payment QR Code"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div className="space-y-1 text-xs">
+                <div className="font-bold text-emerald-700">
+                  {isAr ? 'باركود التاجر نشط وظاهر للعملاء' : 'Merchant QR is live for customers'}
+                </div>
+                <div className="text-slate-600">
+                  {isAr
+                    ? 'سيظهر هذا الباركود في صفحة شراء وتفعيل السيريال مع إمكانية تنزيله أو مسحه مباشرة.'
+                    : 'Displayed on the Serial Purchase & Activation page for direct scan-to-pay.'}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="text-xs text-slate-500">
+              {isAr
+                ? 'لم يتم رفع صورة باركود التاجر بعد. ارفع صورة QR من حساب التاجر الخاص بك لإتاحتها للعملاء.'
+                : 'No merchant payment QR uploaded yet. Upload your merchant QR image above to enable scan-to-pay.'}
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* WhatsApp & Sales Settings Form */}
       <form
         onSubmit={handleSubmitSettings}
-        className="bg-white border border-[#DFDCD2] rounded-xl p-6 space-y-4"
+        className="bg-white border border-[#DFDCD2] rounded-xl p-6 space-y-5"
       >
         <div>
           <h3 className="text-sm font-bold text-[#0B1221]">
-            {isAr ? 'إعدادات واتساب وتعليمات الشراء للعملاء' : 'WhatsApp & Customer Sales Settings'}
+            {isAr
+              ? 'إعدادات واتساب وتعليمات الدفع للعملاء'
+              : 'WhatsApp & Customer Sales Settings'}
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             {isAr
-              ? 'يظهر هذا الرقم وهذه التعليمات في صفحة تفعيل السيريال لجميع العملاء.'
-              : 'Displayed on the Serial Purchase & Activation tab for all customers.'}
+              ? 'تظهر هذه البيانات وتعليمات باركود التاجر في صفحة تفعيل السيريال لجميع العملاء.'
+              : 'Displayed alongside the Merchant QR on the Serial Purchase & Activation tab.'}
           </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {isAr ? 'عنوان باركود الدفع (عربي)' : 'Merchant QR Caption (Arabic)'}
+            </label>
+            <input
+              type="text"
+              value={merchantQrLabelAr}
+              onChange={(e) => setMerchantQrLabelAr(e.target.value)}
+              placeholder="امسح رمز QR للدفع المباشر (QiCard / المحافظ الإلكترونية)"
+              className="w-full px-3.5 py-2 text-xs bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {isAr ? 'عنوان باركود الدفع (إنجليزي)' : 'Merchant QR Caption (English)'}
+            </label>
+            <input
+              type="text"
+              dir="ltr"
+              value={merchantQrLabelEn}
+              onChange={(e) => setMerchantQrLabelEn(e.target.value)}
+              placeholder="Scan Merchant QR Code to Pay (QiCard)"
+              className="w-full px-3.5 py-2 text-xs bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

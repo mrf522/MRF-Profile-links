@@ -12,6 +12,7 @@ import {
   type WalletBucket,
 } from './db.ts';
 import {
+  generateMerchantQrStorageKey,
   generatePdfStorageKey,
   localStorageAdapter,
 } from './storage.ts';
@@ -29,6 +30,7 @@ import {
   parseUserAgent,
   sanitizeFilename,
   signValue,
+  validateImageBuffer,
   validatePdfBuffer,
   verifyPassword,
 } from './security.ts';
@@ -53,6 +55,23 @@ const upload = multer({
     fileSize: 55 * 1024 * 1024, // Hard Multer ceiling; plan limit enforced right after
   },
 });
+
+const merchantQrUpload = multer({
+  storage: multer.memoryStorage(),
+  defParamCharset: 'utf8',
+  limits: {
+    fileSize: 4 * 1024 * 1024,
+  },
+});
+
+const INTERNAL_MERCHANT_QR_URL_RE =
+  /^\/api\/public\/sales\/merchant-qr\/([a-f0-9-]{36}\.(?:png|jpg|webp|gif))(?:\?v=\d+)?$/i;
+
+function extractLocalMerchantQrStorageKey(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const match = url.match(INTERNAL_MERCHANT_QR_URL_RE);
+  return match ? `merchant_qr/${match[1].toLowerCase()}` : null;
+}
 
 function createSession(role: 'user' | 'admin', userId?: number): string {
   const token = generateSessionToken();
@@ -309,7 +328,7 @@ export function registerRoutes(rawApp: Express) {
   });
 
   // --------------------------------------------------------------------------
-  // Public Catalog
+  // Public Catalog & Merchant Payment QR Serving
   // --------------------------------------------------------------------------
   app.get('/api/catalog', async (_req, res) => {
     const data = await db.read((state) => ({
@@ -322,6 +341,34 @@ export function registerRoutes(rawApp: Express) {
       salesSettings: state.salesSettings,
     }));
     res.json(data);
+  });
+
+  app.get('/api/public/sales/merchant-qr/:filename', async (req, res) => {
+    const rawName = String(req.params.filename || '').trim().toLowerCase();
+    const match = rawName.match(/^([a-f0-9-]{36}\.(png|jpg|webp|gif))$/);
+    if (!match) {
+      return res.status(404).send('Not found');
+    }
+    const storageKey = `merchant_qr/${match[1]}`;
+    const exists = await localStorageAdapter.exists(storageKey);
+    if (!exists) {
+      return res.status(404).send('Not found');
+    }
+    const ext = match[2];
+    const mime =
+      ext === 'png'
+        ? 'image/png'
+        : ext === 'jpg'
+          ? 'image/jpeg'
+          : ext === 'webp'
+            ? 'image/webp'
+            : 'image/gif';
+
+    res.setHeader('Content-Type', mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    const stream = localStorageAdapter.getStream(storageKey);
+    stream.pipe(res);
   });
 
   // --------------------------------------------------------------------------
@@ -1399,16 +1446,7 @@ export function registerRoutes(rawApp: Express) {
     }
   });
 
-  // Direct self-checkout disabled: customers must purchase & activate a Serial Number
-  app.post('/api/checkout', requireUser, async (_req: AuthenticatedRequest, res) => {
-    return res.status(403).json({
-      error: 'SERIAL_PURCHASE_REQUIRED',
-      message:
-        'Direct checkout is disabled. Please purchase a Serial Number and activate it in your workspace.',
-    });
-  });
-
-  // Customer Serial Order Requests (Request in-app + WhatsApp fulfillment)
+  // Customer Serial Order Requests (Request in-app + Merchant QR / WhatsApp fulfillment)
   app.get('/api/serial-orders/mine', requireUser, async (req: AuthenticatedRequest, res) => {
     const userId = req.authUserId!;
     const orders = await db.read((state) =>
@@ -1695,8 +1733,14 @@ export function registerRoutes(rawApp: Express) {
   });
 
   app.patch('/api/admin/sales-settings', requireAdmin, async (req, res) => {
-    const { whatsappNumber, telegramHandle, paymentInstructionsAr, paymentInstructionsEn } =
-      req.body ?? {};
+    const {
+      whatsappNumber,
+      telegramHandle,
+      paymentInstructionsAr,
+      paymentInstructionsEn,
+      merchantQrLabelAr,
+      merchantQrLabelEn,
+    } = req.body ?? {};
     const cleanPhone =
       typeof whatsappNumber === 'string'
         ? whatsappNumber.replace(/[^0-9+\-\s()]/g, '').trim().slice(0, 24)
@@ -1720,14 +1764,77 @@ export function registerRoutes(rawApp: Express) {
       if (typeof paymentInstructionsEn === 'string') {
         state.salesSettings.paymentInstructionsEn = paymentInstructionsEn.trim().slice(0, 600);
       }
+      if (typeof merchantQrLabelAr === 'string') {
+        state.salesSettings.merchantQrLabelAr = merchantQrLabelAr.trim().slice(0, 160);
+      }
+      if (typeof merchantQrLabelEn === 'string') {
+        state.salesSettings.merchantQrLabelEn = merchantQrLabelEn.trim().slice(0, 160);
+      }
       state.salesSettings.updatedAt = new Date().toISOString();
       writeAuditLog(state, 'admin', null, 'sales_settings.updated', 'sales_settings', 1, {
         whatsappNumber: state.salesSettings.whatsappNumber,
+        hasMerchantQr: Boolean(state.salesSettings.merchantQrImageUrl),
       });
       return state.salesSettings;
     });
 
     res.json({ ok: true, salesSettings: updated });
+  });
+
+  app.post(
+    '/api/admin/sales-settings/merchant-qr',
+    requireAdmin,
+    merchantQrUpload.single('qrImage'),
+    async (req, res) => {
+      const file = req.file;
+      if (!file) {
+        return res.status(400).json({ error: 'NO_FILE', message: 'Please attach a QR code image.' });
+      }
+      const check = validateImageBuffer(file.buffer);
+      if (!check.valid || !check.ext) {
+        return res.status(400).json({
+          error: 'INVALID_IMAGE',
+          message: check.reason || 'Unsupported image format. Upload PNG, JPG, or WebP.',
+        });
+      }
+
+      const storageKey = generateMerchantQrStorageKey(check.ext);
+      await localStorageAdapter.putBuffer(storageKey, file.buffer);
+      const filename = storageKey.replace(/^merchant_qr\//, '');
+      const publicUrl = `/api/public/sales/merchant-qr/${filename}?v=${Date.now()}`;
+
+      let oldKey: string | null = null;
+      const salesSettings = await db.withTransaction((state) => {
+        oldKey = extractLocalMerchantQrStorageKey(state.salesSettings.merchantQrImageUrl);
+        state.salesSettings.merchantQrImageUrl = publicUrl;
+        state.salesSettings.updatedAt = new Date().toISOString();
+        writeAuditLog(state, 'admin', null, 'sales_settings.merchant_qr_uploaded', 'sales_settings', 1);
+        return state.salesSettings;
+      });
+
+      if (oldKey && oldKey !== storageKey) {
+        await localStorageAdapter.delete(oldKey).catch(() => {});
+      }
+
+      res.json({ ok: true, merchantQrImageUrl: publicUrl, salesSettings });
+    }
+  );
+
+  app.delete('/api/admin/sales-settings/merchant-qr', requireAdmin, async (_req, res) => {
+    let oldKey: string | null = null;
+    const salesSettings = await db.withTransaction((state) => {
+      oldKey = extractLocalMerchantQrStorageKey(state.salesSettings.merchantQrImageUrl);
+      state.salesSettings.merchantQrImageUrl = null;
+      state.salesSettings.updatedAt = new Date().toISOString();
+      writeAuditLog(state, 'admin', null, 'sales_settings.merchant_qr_removed', 'sales_settings', 1);
+      return state.salesSettings;
+    });
+
+    if (oldKey) {
+      await localStorageAdapter.delete(oldKey).catch(() => {});
+    }
+
+    res.json({ ok: true, salesSettings });
   });
 
   app.post('/api/admin/serial-orders/:id/fulfill', requireAdmin, async (req, res) => {
