@@ -1,0 +1,627 @@
+import { useEffect, useState, type MouseEvent } from 'react';
+import {
+  ArrowUpLeft,
+  ArrowUpRight,
+  Check,
+  Download,
+  Globe,
+  Headphones,
+  MapPin,
+  MoreVertical,
+  Play,
+  Share2,
+} from 'lucide-react';
+import type { BioPublicPayload, LocaleCode } from '../types';
+import { apiRequest } from '../lib/api';
+import {
+  BIO_THEMES,
+  detectLinkIconKey,
+  getButtonRadiusClass,
+  isSafeDisplayUrl,
+} from '../lib/bioThemes';
+import { BioSocialIcon } from './BioSocialIcon';
+import { BioLinkBadge } from './BioLinkBadge';
+
+interface PublicBioPageProps {
+  handle: string;
+  locale: LocaleCode;
+  onToggleLocale?: () => void;
+  onBackHome?: () => void;
+  previewData?: BioPublicPayload;
+  compactPreview?: boolean;
+}
+
+function isDirectVideoPlaybackUrl(
+  url: string,
+  embedProvider?: 'youtube' | 'vimeo' | 'spotify' | 'direct_video' | null
+): boolean {
+  if (embedProvider === 'direct_video') return true;
+  const trimmed = (url || '').trim();
+  if (/^\/api\/public\/bio\/video\//i.test(trimmed)) return true;
+  return /\.(mp4|webm|mov|m4v)(\?|$)/i.test(trimmed);
+}
+
+export function PublicBioPage({
+  handle,
+  locale,
+  onToggleLocale,
+  onBackHome,
+  previewData,
+  compactPreview = false,
+}: PublicBioPageProps) {
+  const [payload, setPayload] = useState<BioPublicPayload | null>(previewData ?? null);
+  const [loading, setLoading] = useState(!previewData);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedLinkId, setCopiedLinkId] = useState<number | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [previewData?.profile.avatarUrl, payload?.profile.avatarUrl]);
+
+  useEffect(() => {
+    if (previewData) {
+      setPayload(previewData);
+      setLoading(false);
+      setErrorCode(null);
+      return;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+    setErrorCode(null);
+
+    const search = window.location.search;
+    const params = new URLSearchParams(search);
+    const srcQuery = params.get('src') === 'qr' ? '?src=qr' : '';
+
+    apiRequest<BioPublicPayload>(`/api/public/bio/${encodeURIComponent(handle)}${srcQuery}`)
+      .then((res) => {
+        if (!cancelled) {
+          setPayload(res);
+          setLoading(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          const code =
+            err && typeof err === 'object' && 'code' in err
+              ? String((err as { code?: string }).code || 'BIO_NOT_FOUND')
+              : 'BIO_NOT_FOUND';
+          setErrorCode(code);
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [handle, previewData]);
+
+  const handleTrackClick = (linkId: number) => {
+    if (previewData) return;
+    try {
+      const endpoint = `/api/public/bio/click/${linkId}`;
+      if (navigator.sendBeacon) {
+        const blob = new Blob([JSON.stringify({})], { type: 'application/json' });
+        navigator.sendBeacon(endpoint, blob);
+      } else {
+        fetch(endpoint, { method: 'POST', keepalive: true }).catch(() => {});
+      }
+    } catch {
+      // Non-blocking analytics
+    }
+  };
+
+  const handleCopyProfileLink = async () => {
+    const shareUrl = payload?.publicUrl || window.location.href;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedUrl(true);
+      window.setTimeout(() => setCopiedUrl(false), 1800);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handleCopyIndividualLink = async (
+    e: MouseEvent<HTMLButtonElement>,
+    linkId: number,
+    rawUrl: string
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const absoluteUrl = rawUrl.startsWith('/')
+      ? `${window.location.origin}${rawUrl}`
+      : rawUrl;
+    try {
+      await navigator.clipboard.writeText(absoluteUrl);
+      setCopiedLinkId(linkId);
+      window.setTimeout(() => {
+        setCopiedLinkId((prev) => (prev === linkId ? null : prev));
+      }, 1500);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#070708] flex items-center justify-center px-4">
+        <div className="w-full max-w-md space-y-4">
+          <div className="h-20 w-20 mx-auto rounded-full bg-[#1C1A19] animate-pulse" />
+          <div className="h-6 w-48 mx-auto rounded bg-[#1C1A19] animate-pulse" />
+          <div className="h-14 w-full rounded-2xl bg-[#1C1A19] animate-pulse" />
+          <div className="h-14 w-full rounded-2xl bg-[#1C1A19] animate-pulse" />
+        </div>
+      </div>
+    );
+  }
+
+  if (errorCode || !payload) {
+    const isUnpublished = errorCode === 'BIO_UNPUBLISHED';
+    return (
+      <div className="min-h-screen bg-[#F8F7F4] text-[#0F172A] flex items-center justify-center px-4">
+        <div className="max-w-md w-full bg-white border border-[#E2DFD7] rounded-xl p-8 text-center">
+          <p className="font-mono text-xs uppercase tracking-widest text-[#966B1D] mb-2">
+            @{handle}
+          </p>
+          <h1 className="text-xl font-bold text-[#0F172A] mb-2">
+            {isUnpublished
+              ? locale === 'ar'
+                ? 'هذا الملف غير منشور حالياً'
+                : 'This profile is currently private'
+              : locale === 'ar'
+                ? 'الصفحة غير موجودة'
+                : 'Profile not found'}
+          </h1>
+          <p className="text-sm text-slate-600 mb-6">
+            {isUnpublished
+              ? locale === 'ar'
+                ? 'قام صاحب الحساب بإيقاف النشر المؤقت لهذه الصفحة.'
+                : 'The creator has temporarily switched this Link-in-Bio page to draft.'
+              : locale === 'ar'
+                ? 'تحقق من صحة الرابط أو امسح رمز QR مرة أخرى.'
+                : 'Verify the handle URL or rescan the QR code.'}
+          </p>
+          {onBackHome && (
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="inline-flex items-center justify-center px-5 py-2.5 text-sm font-semibold bg-[#0B1221] text-[#F5F2EB] rounded-lg hover:bg-[#131E35] transition-colors cursor-pointer"
+            >
+              {locale === 'ar' ? 'العودة إلى الرئيسية' : 'Go to Homepage'}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const { profile, links } = payload;
+  const theme = BIO_THEMES[profile.themePreset] || BIO_THEMES.dark_espresso;
+  const radiusClass = getButtonRadiusClass(profile.buttonStyle);
+  const initials = (profile.displayName || profile.handle)
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('') || 'QR';
+
+  const vcardDownloadHref = previewData
+    ? `/api/public/bio/${encodeURIComponent(profile.handle)}/vcard?preview=1`
+    : `/api/public/bio/${encodeURIComponent(profile.handle)}/vcard`;
+
+  const outerClass = compactPreview
+    ? 'w-full min-h-full px-3.5 py-5 transition-colors'
+    : 'min-h-screen w-full px-4 py-8 sm:py-10 transition-colors flex flex-col justify-between';
+
+  const LinkArrow = locale === 'ar' ? ArrowUpLeft : ArrowUpRight;
+
+  const backgroundImage =
+    theme.pageGradient ||
+    (theme.isDark
+      ? 'radial-gradient(circle at 50% 0%, rgba(217, 174, 87, 0.12), transparent 55%)'
+      : 'radial-gradient(circle at 50% 0%, rgba(30, 64, 175, 0.06), transparent 55%)');
+
+  return (
+    <div
+      className={outerClass}
+      style={{
+        backgroundColor: theme.pageBg,
+        color: theme.textPrimary,
+        backgroundImage,
+      }}
+    >
+      <div className="w-full max-w-[520px] mx-auto">
+        {/* Top Utility Strip (Hidden inside compact builder preview) */}
+        {!compactPreview && (
+          <div className="flex items-center justify-between gap-3 mb-6">
+            <button
+              type="button"
+              onClick={handleCopyProfileLink}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border transition-all hover:opacity-90 cursor-pointer rounded-xl"
+              style={{
+                backgroundColor: theme.surfaceBg,
+                borderColor: theme.cardBorder,
+                color: theme.textPrimary,
+              }}
+            >
+              {copiedUrl ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>{locale === 'ar' ? 'تم النسخ' : 'Copied'}</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>{locale === 'ar' ? 'مشاركة الرابط' : 'Share Link'}</span>
+                </>
+              )}
+            </button>
+
+            {onToggleLocale && (
+              <button
+                type="button"
+                onClick={onToggleLocale}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border transition-all hover:opacity-90 cursor-pointer rounded-xl"
+                style={{
+                  backgroundColor: theme.surfaceBg,
+                  borderColor: theme.cardBorder,
+                  color: theme.textPrimary,
+                }}
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>{locale === 'ar' ? 'English' : 'العربية'}</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Profile Identity Header */}
+        <header className="text-center mb-7">
+          <div className="relative inline-block">
+            {profile.avatarUrl && !avatarFailed && isSafeDisplayUrl(profile.avatarUrl) ? (
+              <img
+                src={profile.avatarUrl}
+                alt={profile.displayName}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarFailed(true)}
+                className="w-24 h-24 mx-auto rounded-full object-cover border-2 shadow-md"
+                style={{ borderColor: theme.isDark ? 'rgba(255,255,255,0.22)' : theme.accentBg }}
+              />
+            ) : (
+              <div
+                className="w-24 h-24 mx-auto rounded-full flex items-center justify-center text-2xl font-bold tracking-tight border-2 shadow-md"
+                style={{
+                  backgroundColor: theme.accentBg,
+                  color: theme.accentText,
+                  borderColor: theme.cardBorder,
+                }}
+              >
+                {initials}
+              </div>
+            )}
+          </div>
+
+          <h1
+            className="mt-3.5 text-2xl font-bold tracking-tight"
+            style={{ color: theme.textPrimary, textWrap: 'balance' }}
+            dir="ltr"
+          >
+            @{profile.handle}
+          </h1>
+
+          {profile.displayName && (
+            <p
+              className="mt-2.5 text-base font-semibold"
+              style={{ color: theme.textPrimary }}
+            >
+              {profile.displayName}
+            </p>
+          )}
+
+          {profile.headline && (
+            <p
+              className="mt-1.5 text-sm font-medium"
+              style={{ color: theme.textSecondary }}
+            >
+              {profile.headline}
+            </p>
+          )}
+
+          {profile.vcardSummary?.location && (
+            <p
+              className="mt-1.5 inline-flex items-center justify-center gap-1 text-xs"
+              style={{ color: theme.textSecondary }}
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span>{profile.vcardSummary.location}</span>
+            </p>
+          )}
+
+          {profile.bioText && (
+            <p
+              className="mt-2.5 text-sm font-semibold leading-relaxed max-w-md mx-auto whitespace-pre-line tabular-nums"
+              style={{ color: theme.textPrimary }}
+            >
+              {profile.bioText}
+            </p>
+          )}
+
+          {/* Social Icon Bar */}
+          {Array.isArray(profile.socialLinks) && profile.socialLinks.length > 0 && (
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              {profile.socialLinks.map((social, idx) =>
+                isSafeDisplayUrl(social.url) ? (
+                  <a
+                    key={`${social.platform}-${idx}`}
+                    href={social.url}
+                    target={social.url.startsWith('mailto:') ? undefined : '_blank'}
+                    rel="noopener noreferrer"
+                    title={social.label || social.platform}
+                    aria-label={social.label || social.platform}
+                    className="w-11 h-11 rounded-full border flex items-center justify-center transition-all hover:-translate-y-0.5 shadow-xs"
+                    style={{
+                      backgroundColor: theme.socialBg,
+                      color: theme.socialText,
+                      borderColor: theme.cardBorder,
+                    }}
+                  >
+                    <BioSocialIcon platform={social.platform} className="w-[18px] h-[18px]" />
+                  </a>
+                ) : null
+              )}
+            </div>
+          )}
+
+          {/* Primary Save Contact (.vcf) Button */}
+          {profile.vcardAvailable && (
+            <div className="mt-5 flex justify-center">
+              <a
+                href={vcardDownloadHref}
+                download={`${profile.handle}.vcf`}
+                className={`inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold border shadow-sm transition-all hover:opacity-95 hover:-translate-y-0.5 ${radiusClass}`}
+                style={{
+                  backgroundColor: theme.accentBg,
+                  color: theme.accentText,
+                  borderColor: theme.accentBg,
+                }}
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>
+                  {locale === 'ar' ? 'حفظ جهة الاتصال (vCard)' : 'Save Contact Card (.vcf)'}
+                </span>
+              </a>
+            </div>
+          )}
+        </header>
+
+        {/* Ordered Link & Video Stack */}
+        {links.length > 0 && (
+          <section className="space-y-3.5">
+            {links.map((item) => {
+              if (item.blockType === 'header') {
+                return (
+                  <div key={item.id} className="pt-4 pb-1 px-1 text-center">
+                    <h2
+                      className="text-xs font-bold uppercase tracking-widest"
+                      style={{ color: theme.textSecondary }}
+                    >
+                      {item.title}
+                    </h2>
+                    {item.subtitle && (
+                      <p className="text-xs mt-1" style={{ color: theme.textSecondary }}>
+                        {item.subtitle}
+                      </p>
+                    )}
+                  </div>
+                );
+              }
+
+              // Inline Video or Audio Block (Supports Uploaded MP4/WebM/MOV + YouTube/Vimeo/Spotify)
+              if (
+                (item.blockType === 'video_embed' || item.blockType === 'audio_embed') &&
+                (item.embedUrl || isDirectVideoPlaybackUrl(item.url, item.embedProvider))
+              ) {
+                const isDirectVideo =
+                  item.blockType === 'video_embed' &&
+                  isDirectVideoPlaybackUrl(item.url, item.embedProvider);
+                const isSpotify = item.embedProvider === 'spotify';
+
+                if (isDirectVideo && !isSafeDisplayUrl(item.url)) return null;
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`border overflow-hidden shadow-sm ${radiusClass}`}
+                    style={{
+                      backgroundColor: theme.surfaceBg,
+                      borderColor: theme.cardBorder,
+                    }}
+                  >
+                    <div
+                      dir="ltr"
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b"
+                      style={{ borderColor: theme.cardBorder }}
+                    >
+                      <BioLinkBadge
+                        url={item.url}
+                        blockType={item.blockType}
+                        iconKey={item.iconKey}
+                        sizeClass="w-10 h-10"
+                      />
+
+                      <div className="flex-1 min-w-0 text-center px-1" dir="auto">
+                        <div
+                          className="text-sm font-semibold truncate"
+                          style={{ color: theme.textPrimary }}
+                        >
+                          {item.title}
+                        </div>
+                        {item.subtitle && (
+                          <div
+                            className="text-xs truncate opacity-75"
+                            style={{ color: theme.textSecondary }}
+                          >
+                            {item.subtitle}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="w-10 h-10 flex items-center justify-center shrink-0">
+                        {isDirectVideo ? (
+                          <button
+                            type="button"
+                            onClick={(e) => handleCopyIndividualLink(e, item.id, item.url)}
+                            aria-label={locale === 'ar' ? 'نسخ رابط الفيديو' : 'Copy video link'}
+                            className="w-10 h-10 rounded-full flex items-center justify-center opacity-70 hover:opacity-100 cursor-pointer"
+                            style={{ color: theme.textSecondary }}
+                          >
+                            {copiedLinkId === item.id ? (
+                              <Check className="w-4 h-4 text-emerald-400" />
+                            ) : (
+                              <MoreVertical className="w-4 h-4" />
+                            )}
+                          </button>
+                        ) : isSafeDisplayUrl(item.url) ? (
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => handleTrackClick(item.id)}
+                            aria-label={locale === 'ar' ? 'فتح' : 'Open'}
+                            className="w-10 h-10 rounded-full flex items-center justify-center opacity-70 hover:opacity-100"
+                            style={{ color: theme.textSecondary }}
+                          >
+                            {item.blockType === 'video_embed' ? (
+                              <LinkArrow className="w-4 h-4" />
+                            ) : (
+                              <Headphones className="w-4 h-4" />
+                            )}
+                          </a>
+                        ) : (
+                          <Play className="w-4 h-4 opacity-50" />
+                        )}
+                      </div>
+                    </div>
+
+                    {isDirectVideo ? (
+                      <div className="bg-black">
+                        <video
+                          controls
+                          playsInline
+                          preload="metadata"
+                          src={item.url}
+                          onPlay={() => handleTrackClick(item.id)}
+                          className="w-full max-h-[420px] block bg-black"
+                        />
+                      </div>
+                    ) : (
+                      <div className={isSpotify ? 'h-[152px]' : 'aspect-video bg-black'}>
+                        <iframe
+                          src={item.embedUrl || ''}
+                          title={item.title}
+                          className="w-full h-full border-0"
+                          loading="lazy"
+                          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                          allowFullScreen={!isSpotify}
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              if (!isSafeDisplayUrl(item.url)) return null;
+
+              const isPdf = item.blockType === 'pdf_document';
+              const resolvedIcon = detectLinkIconKey(item.url, item.blockType, item.iconKey);
+              const cardBg = item.isHighlighted ? theme.accentBg : theme.surfaceBg;
+              const cardText = item.isHighlighted ? theme.accentText : theme.textPrimary;
+              const subText = item.isHighlighted ? theme.accentText : theme.textSecondary;
+              const borderCol = item.isHighlighted ? theme.accentBg : theme.cardBorder;
+
+              return (
+                <a
+                  key={item.id}
+                  href={item.url}
+                  target={item.url.startsWith('tel:') || item.url.startsWith('mailto:') ? undefined : '_blank'}
+                  rel="noopener noreferrer"
+                  dir="ltr"
+                  onClick={() => handleTrackClick(item.id)}
+                  className={`group flex items-center justify-between gap-2 px-3 py-2.5 border shadow-sm transition-transform duration-150 hover:scale-[1.01] ${radiusClass}`}
+                  style={{
+                    backgroundColor: cardBg,
+                    borderColor: borderCol,
+                    color: cardText,
+                  }}
+                >
+                  <BioLinkBadge
+                    url={item.url}
+                    blockType={item.blockType}
+                    iconKey={item.iconKey}
+                    sizeClass="w-11 h-11"
+                  />
+
+                  <div className="flex-1 min-w-0 text-center px-2" dir="auto">
+                    <div className="text-[15px] font-semibold leading-snug truncate">
+                      {item.title}
+                    </div>
+                    {(item.subtitle || isPdf) && (
+                      <div
+                        className="text-xs truncate mt-0.5 opacity-75 inline-flex items-center justify-center gap-1 max-w-full"
+                        style={{ color: subText }}
+                      >
+                        {resolvedIcon === 'map' && <MapPin className="w-3 h-3 shrink-0" />}
+                        <span className="truncate">
+                          {item.subtitle ||
+                            (isPdf
+                              ? locale === 'ar'
+                                ? 'مستند PDF رقمي تفاعلي'
+                                : 'Interactive PDF Document'
+                              : '')}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => handleCopyIndividualLink(e, item.id, item.url)}
+                    aria-label={locale === 'ar' ? 'خيارات الرابط' : 'Copy link'}
+                    title={locale === 'ar' ? 'نسخ الرابط' : 'Copy link'}
+                    className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 opacity-65 hover:opacity-100 transition-opacity cursor-pointer"
+                    style={{ color: subText }}
+                  >
+                    {copiedLinkId === item.id ? (
+                      <Check className="w-4 h-4 text-emerald-400" />
+                    ) : (
+                      <MoreVertical className="w-4 h-4" />
+                    )}
+                  </button>
+                </a>
+              );
+            })}
+          </section>
+        )}
+      </div>
+
+      {/* Subtle Brand Attribution */}
+      {!compactPreview && (
+        <footer className="mt-10 text-center">
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="text-xs font-medium opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
+            style={{ color: theme.textSecondary }}
+          >
+            {locale === 'ar' ? 'مدعوم بواسطة MRF-QR' : 'Powered by MRF-QR'}
+          </button>
+        </footer>
+      )}
+    </div>
+  );
+}
+

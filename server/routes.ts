@@ -1,0 +1,2454 @@
+import crypto from 'node:crypto';
+import type { Express, Request, Response, NextFunction, RequestHandler } from 'express';
+import multer from 'multer';
+import QRCode from 'qrcode';
+import {
+  db,
+  type LocaleCode,
+  type PdfDocumentRecord,
+  type SerialType,
+  type StoreState,
+  type SubscriptionPlanRecord,
+  type WalletBucket,
+} from './db.ts';
+import {
+  generatePdfStorageKey,
+  localStorageAdapter,
+} from './storage.ts';
+import {
+  generateDocumentToken,
+  generateSerialCode,
+  generateSessionToken,
+  hashIp,
+  hashPassword,
+  hashSerialCode,
+  maskSerialCode,
+  normalizeSerialInput,
+  parseUserAgent,
+  sanitizeFilename,
+  signValue,
+  validatePdfBuffer,
+  verifyPassword,
+} from './security.ts';
+import { checkMySqlHealth, isMySqlConfigured } from './mysql.ts';
+import { registerBioRoutes } from './bioRoutes.ts';
+
+interface SessionEntry {
+  token: string;
+  role: 'user' | 'admin';
+  userId?: number;
+  createdAt: number;
+  expiresAt: number;
+}
+
+const sessions = new Map<string, SessionEntry>();
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 55 * 1024 * 1024, // Hard Multer ceiling; plan limit enforced right after
+  },
+});
+
+function createSession(role: 'user' | 'admin', userId?: number): string {
+  const token = generateSessionToken();
+  const now = Date.now();
+  sessions.set(token, {
+    token,
+    role,
+    userId,
+    createdAt: now,
+    expiresAt: now + SESSION_TTL_MS,
+  });
+  return token;
+}
+
+function getBearerToken(req: Request): string | null {
+  const auth = req.headers.authorization;
+  if (!auth || !auth.startsWith('Bearer ')) return null;
+  return auth.slice(7).trim() || null;
+}
+
+interface AuthenticatedRequest extends Request {
+  authUserId?: number;
+  authToken?: string;
+}
+
+function requireUser(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const token = getBearerToken(req);
+  if (!token) {
+    return res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
+  }
+  const session = sessions.get(token);
+  if (!session || session.role !== 'user' || !session.userId || session.expiresAt < Date.now()) {
+    if (session) sessions.delete(token);
+    return res.status(401).json({ error: 'UNAUTHORIZED', message: 'Session expired or invalid' });
+  }
+  req.authUserId = session.userId;
+  req.authToken = token;
+  next();
+}
+
+function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const token = getBearerToken(req);
+  if (!token) {
+    return res.status(401).json({ error: 'ADMIN_UNAUTHORIZED', message: 'Admin authentication required' });
+  }
+  const session = sessions.get(token);
+  if (!session || session.role !== 'admin' || session.expiresAt < Date.now()) {
+    if (session) sessions.delete(token);
+    return res.status(401).json({ error: 'ADMIN_UNAUTHORIZED', message: 'Admin session expired or invalid' });
+  }
+  req.authToken = token;
+  next();
+}
+
+function getClientIp(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.length > 0) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.socket.remoteAddress || 'unknown';
+}
+
+function buildPublicBaseUrl(req: Request): string {
+  const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
+  const host = (req.headers['x-forwarded-host'] as string) || req.get('host') || 'localhost:3000';
+  return `${proto.split(',')[0].trim()}://${host}`;
+}
+
+function syncUserSubscriptions(state: StoreState, userId: number): void {
+  const nowIso = new Date().toISOString();
+  for (const sub of state.subscriptions) {
+    if (sub.userId === userId && sub.status === 'active' && sub.endsAt <= nowIso) {
+      sub.status = 'expired';
+    }
+  }
+}
+
+function getActiveSubscription(
+  state: StoreState,
+  userId: number
+): { subscription: StoreState['subscriptions'][number]; plan: SubscriptionPlanRecord } | null {
+  syncUserSubscriptions(state, userId);
+  const active = state.subscriptions
+    .filter((s) => s.userId === userId && s.status === 'active')
+    .sort((a, b) => b.endsAt.localeCompare(a.endsAt))[0];
+  if (!active) return null;
+  const plan = state.subscriptionPlans.find((p) => p.id === active.planId);
+  if (!plan) return null;
+  return { subscription: active, plan };
+}
+
+function hasAnyExpiredSubscription(state: StoreState, userId: number): boolean {
+  syncUserSubscriptions(state, userId);
+  return state.subscriptions.some((s) => s.userId === userId && s.status === 'expired');
+}
+
+function checkAndIncrementRateLimit(
+  state: StoreState,
+  bucketKey: string,
+  maxAttempts: number,
+  windowMs: number,
+  blockMs: number
+): { allowed: boolean; retryAfterSec?: number } {
+  const now = Date.now();
+  let entry = state.rateLimits.find((r) => r.bucketKey === bucketKey);
+  if (!entry) {
+    entry = {
+      bucketKey,
+      attempts: 1,
+      windowResetAt: new Date(now + windowMs).toISOString(),
+      blockedUntil: null,
+    };
+    state.rateLimits.push(entry);
+    return { allowed: true };
+  }
+  if (entry.blockedUntil && new Date(entry.blockedUntil).getTime() > now) {
+    const retryAfterSec = Math.ceil((new Date(entry.blockedUntil).getTime() - now) / 1000);
+    return { allowed: false, retryAfterSec };
+  }
+  if (new Date(entry.windowResetAt).getTime() <= now) {
+    entry.attempts = 1;
+    entry.windowResetAt = new Date(now + windowMs).toISOString();
+    entry.blockedUntil = null;
+    return { allowed: true };
+  }
+  entry.attempts += 1;
+  if (entry.attempts > maxAttempts) {
+    entry.blockedUntil = new Date(now + blockMs).toISOString();
+    return { allowed: false, retryAfterSec: Math.ceil(blockMs / 1000) };
+  }
+  return { allowed: true };
+}
+
+function resetRateLimit(state: StoreState, bucketKey: string): void {
+  const idx = state.rateLimits.findIndex((r) => r.bucketKey === bucketKey);
+  if (idx !== -1) state.rateLimits.splice(idx, 1);
+}
+
+function writeAuditLog(
+  state: StoreState,
+  actorType: 'admin' | 'user' | 'system' | 'webhook',
+  actorId: number | null,
+  action: string,
+  targetType: string | null,
+  targetId: number | null,
+  metadata: Record<string, unknown> | null = null
+) {
+  state.auditLogs.unshift({
+    id: db.nextId('auditLogs'),
+    actorType,
+    actorId,
+    action,
+    targetType,
+    targetId,
+    metadata,
+    createdAt: new Date().toISOString(),
+  });
+  if (state.auditLogs.length > 500) {
+    state.auditLogs.length = 500;
+  }
+}
+
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function serializeUserSummary(state: StoreState, userId: number) {
+  const user = state.users.find((u) => u.id === userId);
+  const profile = state.userProfiles.find((p) => p.userId === userId);
+  const wallet = state.creditWallets.find((w) => w.userId === userId);
+  const activeSub = getActiveSubscription(state, userId);
+  const latestSub = state.subscriptions
+    .filter((s) => s.userId === userId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+  const latestPlan = latestSub
+    ? state.subscriptionPlans.find((p) => p.id === latestSub.planId) ?? null
+    : null;
+
+  const serialActivationsCount = state.serialActivations.filter((a) => a.userId === userId).length;
+
+  return {
+    user: user
+      ? {
+          id: user.id,
+          uuid: user.uuid,
+          email: user.email,
+          status: user.status,
+          createdAt: user.createdAt,
+        }
+      : null,
+    profile: profile ?? null,
+    wallet: wallet ?? null,
+    hasActivatedSerial: serialActivationsCount > 0,
+    serialActivationsCount,
+    activeSubscription: activeSub
+      ? {
+          ...activeSub.subscription,
+          plan: activeSub.plan,
+        }
+      : null,
+    latestSubscription: latestSub
+      ? {
+          ...latestSub,
+          plan: latestPlan,
+        }
+      : null,
+  };
+}
+
+function wrapHandler(fn: RequestHandler): RequestHandler {
+  return (req, res, next) => {
+    try {
+      const result = fn(req, res, next) as unknown;
+      if (result && typeof (result as Promise<unknown>).catch === 'function') {
+        (result as Promise<unknown>).catch(next);
+      }
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+export function registerRoutes(rawApp: Express) {
+  const app = {
+    get: (routePath: string, ...handlers: RequestHandler[]) =>
+      rawApp.get(routePath, ...handlers.map(wrapHandler)),
+    post: (routePath: string, ...handlers: RequestHandler[]) =>
+      rawApp.post(routePath, ...handlers.map(wrapHandler)),
+    put: (routePath: string, ...handlers: RequestHandler[]) =>
+      rawApp.put(routePath, ...handlers.map(wrapHandler)),
+    patch: (routePath: string, ...handlers: RequestHandler[]) =>
+      rawApp.patch(routePath, ...handlers.map(wrapHandler)),
+    delete: (routePath: string, ...handlers: RequestHandler[]) =>
+      rawApp.delete(routePath, ...handlers.map(wrapHandler)),
+  };
+  // --------------------------------------------------------------------------
+  // Health Check
+  // --------------------------------------------------------------------------
+  app.get('/api/health', async (_req, res) => {
+    const storageOk = await localStorageAdapter.healthCheck();
+    const mysqlConfigured = isMySqlConfigured();
+    const dbOk = mysqlConfigured ? await checkMySqlHealth() : true;
+    const ok = storageOk && dbOk;
+    res.status(ok ? 200 : 503).json({
+      ok,
+      storage: storageOk ? 'ready' : 'unavailable',
+      database: mysqlConfigured ? (dbOk ? 'mysql_ready' : 'mysql_unavailable') : 'local_store',
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // Public Catalog
+  // --------------------------------------------------------------------------
+  app.get('/api/catalog', async (_req, res) => {
+    const data = await db.read((state) => ({
+      plans: state.subscriptionPlans
+        .filter((p) => p.isActive)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+      packages: state.creditPackages
+        .filter((p) => p.isActive)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+      salesSettings: state.salesSettings,
+    }));
+    res.json(data);
+  });
+
+  // --------------------------------------------------------------------------
+  // Authentication & Profile Locale
+  // --------------------------------------------------------------------------
+  app.post('/api/auth/register', async (req, res) => {
+    const { email, password, fullName, phoneNumber, companyName, preferredLocale } = req.body ?? {};
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const cleanName = typeof fullName === 'string' ? fullName.trim() : '';
+    const rawPhone = typeof phoneNumber === 'string' ? phoneNumber.trim() : '';
+    const cleanPhone = rawPhone ? rawPhone.replace(/\s+/g, ' ').slice(0, 24) : null;
+    const locale: LocaleCode = preferredLocale === 'en' ? 'en' : 'ar';
+
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'INVALID_EMAIL', message: 'Valid email is required' });
+    }
+    if (cleanPhone && !/^\+?[0-9()\-\s]{7,24}$/.test(cleanPhone)) {
+      return res.status(400).json({ error: 'INVALID_PHONE', message: 'Valid mobile number is required' });
+    }
+    if (typeof password !== 'string' || password.length < 8) {
+      return res
+        .status(400)
+        .json({ error: 'WEAK_PASSWORD', message: 'Password must be at least 8 characters' });
+    }
+    if (!cleanName || cleanName.length < 2) {
+      return res.status(400).json({ error: 'INVALID_NAME', message: 'Full name is required' });
+    }
+
+    try {
+      const result = await db.withTransaction((state) => {
+        if (state.users.some((u) => u.email === normalizedEmail)) {
+          throw new Error('EMAIL_EXISTS');
+        }
+        const nowIso = new Date().toISOString();
+        const userId = db.nextId('users');
+        state.users.push({
+          id: userId,
+          uuid: crypto.randomUUID(),
+          email: normalizedEmail,
+          passwordHash: hashPassword(password),
+          status: 'active',
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          lastLoginAt: nowIso,
+          createdAt: nowIso,
+        });
+        state.userProfiles.push({
+          userId,
+          fullName: cleanName.slice(0, 120),
+          phoneNumber: cleanPhone,
+          companyName: typeof companyName === 'string' && companyName.trim() ? companyName.trim().slice(0, 120) : null,
+          preferredLocale: locale,
+          timezone: 'UTC',
+          updatedAt: nowIso,
+        });
+        // Accounts start with 0 upload credits; customer must purchase & redeem a Serial Number
+        state.creditWallets.push({
+          userId,
+          trialCreditsBalance: 0,
+          subscriptionCreditsBalance: 0,
+          purchasedCreditsBalance: 0,
+          lifetimeCreditsConsumed: 0,
+          version: 1,
+          updatedAt: nowIso,
+        });
+        writeAuditLog(state, 'user', userId, 'user.registered', 'users', userId, { locale });
+        return serializeUserSummary(state, userId);
+      });
+
+      const token = createSession('user', result.user!.id);
+      res.status(201).json({ token, ...result });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'EMAIL_EXISTS') {
+        return res.status(409).json({ error: 'EMAIL_EXISTS', message: 'Email is already registered' });
+      }
+      console.error('Register error:', err);
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to create account' });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    const { email, password } = req.body ?? {};
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const ipHash = hashIp(getClientIp(req));
+
+    if (!normalizedEmail || typeof password !== 'string') {
+      return res.status(400).json({ error: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
+    }
+
+    try {
+      const result = await db.withTransaction((state) => {
+        const rl = checkAndIncrementRateLimit(state, `login:${ipHash}`, 15, 15 * 60 * 1000, 10 * 60 * 1000);
+        if (!rl.allowed) {
+          throw new Error(`RATE_LIMITED:${rl.retryAfterSec}`);
+        }
+        const user = state.users.find((u) => u.email === normalizedEmail);
+        if (!user) {
+          throw new Error('INVALID_CREDENTIALS');
+        }
+        if (user.status === 'suspended') {
+          throw new Error('ACCOUNT_SUSPENDED');
+        }
+        if (user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now()) {
+          throw new Error('ACCOUNT_LOCKED');
+        }
+        if (!verifyPassword(password, user.passwordHash)) {
+          user.failedLoginAttempts += 1;
+          if (user.failedLoginAttempts >= 5) {
+            user.lockedUntil = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+          }
+          throw new Error('INVALID_CREDENTIALS');
+        }
+        user.failedLoginAttempts = 0;
+        user.lockedUntil = null;
+        user.lastLoginAt = new Date().toISOString();
+        resetRateLimit(state, `login:${ipHash}`);
+        return serializeUserSummary(state, user.id);
+      });
+
+      const token = createSession('user', result.user!.id);
+      res.json({ token, ...result });
+    } catch (err) {
+      if (err instanceof Error) {
+        if (err.message.startsWith('RATE_LIMITED:')) {
+          return res.status(429).json({ error: 'RATE_LIMITED', message: 'Too many login attempts. Try again later.' });
+        }
+        if (err.message === 'ACCOUNT_SUSPENDED') {
+          return res.status(403).json({ error: 'ACCOUNT_SUSPENDED', message: 'Account is suspended' });
+        }
+        if (err.message === 'ACCOUNT_LOCKED') {
+          return res.status(429).json({ error: 'ACCOUNT_LOCKED', message: 'Account temporarily locked due to failed logins' });
+        }
+        if (err.message === 'INVALID_CREDENTIALS') {
+          return res.status(401).json({ error: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
+        }
+      }
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Login failed' });
+    }
+  });
+
+  app.post('/api/auth/logout', (req: AuthenticatedRequest, res) => {
+    const token = getBearerToken(req);
+    if (token) sessions.delete(token);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/auth/me', requireUser, async (req: AuthenticatedRequest, res) => {
+    const summary = await db.withTransaction((state) => serializeUserSummary(state, req.authUserId!));
+    if (!summary.user) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'User not found' });
+    }
+    res.json(summary);
+  });
+
+  app.patch('/api/user/locale', requireUser, async (req: AuthenticatedRequest, res) => {
+    const locale: LocaleCode = req.body?.locale === 'en' ? 'en' : 'ar';
+    const updated = await db.withTransaction((state) => {
+      const profile = state.userProfiles.find((p) => p.userId === req.authUserId);
+      if (profile) {
+        profile.preferredLocale = locale;
+        profile.updatedAt = new Date().toISOString();
+      }
+      return profile ?? null;
+    });
+    res.json({ locale, profile: updated });
+  });
+
+  // --------------------------------------------------------------------------
+  // PDF Documents & Dynamic QR Management
+  // --------------------------------------------------------------------------
+  app.get('/api/pdfs', requireUser, async (req: AuthenticatedRequest, res) => {
+    const baseUrl = buildPublicBaseUrl(req);
+    const docs = await db.read((state) => {
+      return state.pdfDocuments
+        .filter((d) => d.userId === req.authUserId && d.status !== 'deleted')
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((doc) => {
+          const qr = state.qrCodes.find((q) => q.pdfDocumentId === doc.id);
+          return {
+            id: doc.id,
+            documentToken: doc.documentToken,
+            title: doc.title,
+            originalFilename: doc.originalFilename,
+            fileSizeBytes: doc.fileSizeBytes,
+            versionNumber: doc.versionNumber,
+            isPasswordProtected: doc.isPasswordProtected,
+            status: doc.status,
+            replacedAt: doc.replacedAt,
+            createdAt: doc.createdAt,
+            updatedAt: doc.updatedAt,
+            qr: qr
+              ? {
+                  id: qr.id,
+                  publicUrl: `${baseUrl}/d/${doc.documentToken}`,
+                  targetPath: qr.targetPath,
+                  foregroundHex: qr.foregroundHex,
+                  backgroundHex: qr.backgroundHex,
+                  errorCorrection: qr.errorCorrection,
+                  totalScans: qr.totalScans,
+                  lastScannedAt: qr.lastScannedAt,
+                  isActive: qr.isActive,
+                }
+              : null,
+          };
+        });
+    });
+    res.json({ documents: docs });
+  });
+
+  app.post('/api/pdfs', requireUser, upload.single('file'), async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUserId!;
+    const file = req.file;
+    const rawTitle = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+    const accessPassword = typeof req.body?.accessPassword === 'string' ? req.body.accessPassword.trim() : '';
+    const idempotencyKey =
+      typeof req.body?.idempotencyKey === 'string' && req.body.idempotencyKey.trim()
+        ? req.body.idempotencyKey.trim().slice(0, 80)
+        : `pdf_create_${userId}_${crypto.randomUUID()}`;
+
+    if (!file) {
+      return res.status(400).json({ error: 'NO_FILE', message: 'Please attach a PDF file' });
+    }
+
+    // 1. Pre-check eligibility & max file size without deducting credits yet
+    const precheck = await db.withTransaction((state) => {
+      const user = state.users.find((u) => u.id === userId);
+      if (!user || user.status !== 'active') {
+        return { ok: false as const, status: 403, error: 'ACCOUNT_INACTIVE', message: 'Account is not active' };
+      }
+      const wallet = state.creditWallets.find((w) => w.userId === userId);
+      if (!wallet) {
+        return { ok: false as const, status: 404, error: 'WALLET_MISSING', message: 'Wallet not found' };
+      }
+      const hasActivatedSerial = state.serialActivations.some((a) => a.userId === userId);
+      if (!hasActivatedSerial) {
+        return {
+          ok: false as const,
+          status: 402,
+          error: 'SERIAL_REQUIRED',
+          message:
+            'Uploading PDF files requires purchasing and activating a Serial Number first.',
+        };
+      }
+      const activeSub = getActiveSubscription(state, userId);
+      const hasSubPaidBalance =
+        activeSub !== null &&
+        wallet.subscriptionCreditsBalance + wallet.purchasedCreditsBalance >= 1;
+      const hasTrial = wallet.trialCreditsBalance >= 1;
+
+      if (!hasSubPaidBalance && !hasTrial) {
+        if (hasAnyExpiredSubscription(state, userId)) {
+          return {
+            ok: false as const,
+            status: 402,
+            error: 'SUBSCRIPTION_REQUIRED_EXPIRED',
+            message:
+              'Your subscription has expired. Existing QR codes remain active, and a valid serial-activated subscription is required for new uploads.',
+          };
+        }
+        return {
+          ok: false as const,
+          status: 402,
+          error: 'INSUFFICIENT_CREDITS',
+          message: 'No available credits. Please purchase and redeem a new Serial Number.',
+        };
+      }
+
+      const maxMb = activeSub ? activeSub.plan.maxPdfSizeMb : 15;
+      return { ok: true as const, maxMb };
+    });
+
+    if (!precheck.ok) {
+      return res.status(precheck.status).json({ error: precheck.error, message: precheck.message });
+    }
+
+    // 2. Validate PDF bytes BEFORE storing or deducting credit (failed uploads never consume credits)
+    const validation = validatePdfBuffer(
+      file.buffer,
+      file.originalname,
+      precheck.maxMb * 1024 * 1024
+    );
+    if (!validation.valid) {
+      return res.status(400).json({
+        error: validation.errorKey || 'INVALID_PDF',
+        message: validation.reason || 'Invalid PDF file',
+      });
+    }
+
+    // 3. Write physical file outside public root
+    const storageKey = generatePdfStorageKey();
+    let storedMeta;
+    try {
+      storedMeta = await localStorageAdapter.putBuffer(storageKey, file.buffer);
+    } catch (err) {
+      console.error('Storage write error:', err);
+      return res.status(500).json({ error: 'STORAGE_ERROR', message: 'Failed to store PDF file' });
+    }
+
+    // 4. Atomic DB transaction: re-check eligibility, deduct 1 credit, create document & QR
+    const baseUrl = buildPublicBaseUrl(req);
+    try {
+      const created = await db.withTransaction((state) => {
+        // Idempotency guard
+        if (state.creditTransactions.some((t) => t.idempotencyKey === idempotencyKey)) {
+          throw new Error('DUPLICATE_REQUEST');
+        }
+        const wallet = state.creditWallets.find((w) => w.userId === userId)!;
+        const activeSub = getActiveSubscription(state, userId);
+
+        let bucketToDeduct: WalletBucket | null = null;
+        if (activeSub && wallet.subscriptionCreditsBalance >= 1) {
+          bucketToDeduct = 'subscription';
+        } else if (wallet.trialCreditsBalance >= 1) {
+          bucketToDeduct = 'trial';
+        } else if (activeSub && wallet.purchasedCreditsBalance >= 1) {
+          bucketToDeduct = 'purchased';
+        }
+
+        if (!bucketToDeduct) {
+          throw new Error('ELIGIBILITY_CHANGED');
+        }
+
+        let balanceAfter = 0;
+        if (bucketToDeduct === 'subscription') {
+          wallet.subscriptionCreditsBalance -= 1;
+          balanceAfter = wallet.subscriptionCreditsBalance;
+        } else if (bucketToDeduct === 'trial') {
+          wallet.trialCreditsBalance -= 1;
+          balanceAfter = wallet.trialCreditsBalance;
+        } else {
+          wallet.purchasedCreditsBalance -= 1;
+          balanceAfter = wallet.purchasedCreditsBalance;
+        }
+        wallet.lifetimeCreditsConsumed += 1;
+        wallet.version += 1;
+        const nowIso = new Date().toISOString();
+        wallet.updatedAt = nowIso;
+
+        const pdfId = db.nextId('pdfDocuments');
+        const txId = db.nextId('creditTransactions');
+        const safeName = sanitizeFilename(file.originalname);
+        const docTitle = rawTitle || safeName.replace(/\.pdf$/i, '');
+        const documentToken = generateDocumentToken();
+
+        state.creditTransactions.unshift({
+          id: txId,
+          userId,
+          walletBucket: bucketToDeduct,
+          transactionType: 'pdf_consume',
+          amountDelta: -1,
+          balanceAfter,
+          referenceType: 'pdf_document',
+          referenceId: pdfId,
+          idempotencyKey,
+          note: `PDF created: ${docTitle}`,
+          createdAt: nowIso,
+        });
+
+        const pdfDoc: PdfDocumentRecord = {
+          id: pdfId,
+          userId,
+          documentToken,
+          title: docTitle.slice(0, 180),
+          originalFilename: safeName,
+          storageProviderId: 1,
+          storageKey: storedMeta.storageKey,
+          mimeType: 'application/pdf',
+          fileSizeBytes: storedMeta.sizeBytes,
+          sha256Hash: storedMeta.sha256Hash,
+          versionNumber: 1,
+          isPasswordProtected: accessPassword.length > 0,
+          accessPasswordHash: accessPassword.length > 0 ? hashPassword(accessPassword) : null,
+          status: 'active',
+          creditTransactionId: txId,
+          replacedAt: null,
+          deletedAt: null,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        state.pdfDocuments.push(pdfDoc);
+
+        const qrId = db.nextId('qrCodes');
+        const targetPath = `/d/${documentToken}`;
+        state.qrCodes.push({
+          id: qrId,
+          pdfDocumentId: pdfId,
+          targetPath,
+          foregroundHex: '#0F172A',
+          backgroundHex: '#FFFFFF',
+          errorCorrection: 'M',
+          totalScans: 0,
+          lastScannedAt: null,
+          isActive: true,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+
+        const provider = state.storageProviders.find((p) => p.id === 1);
+        if (provider) {
+          provider.usedBytes += storedMeta.sizeBytes;
+        }
+
+        return {
+          document: {
+            ...pdfDoc,
+            accessPasswordHash: undefined,
+            qr: {
+              id: qrId,
+              publicUrl: `${baseUrl}${targetPath}`,
+              targetPath,
+              foregroundHex: '#0F172A',
+              backgroundHex: '#FFFFFF',
+              errorCorrection: 'M',
+              totalScans: 0,
+              lastScannedAt: null,
+              isActive: true,
+            },
+          },
+          wallet,
+        };
+      });
+
+      res.status(201).json(created);
+    } catch (err) {
+      // Compensating cleanup: never leave orphan PDFs on failed credit transaction
+      await localStorageAdapter.delete(storageKey);
+      if (err instanceof Error && err.message === 'DUPLICATE_REQUEST') {
+        return res.status(409).json({ error: 'DUPLICATE_REQUEST', message: 'Duplicate upload request prevented' });
+      }
+      if (err instanceof Error && err.message === 'ELIGIBILITY_CHANGED') {
+        return res.status(402).json({ error: 'INSUFFICIENT_CREDITS', message: 'Unable to deduct credit' });
+      }
+      console.error('Upload DB error:', err);
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to finalize PDF upload' });
+    }
+  });
+
+  app.post('/api/pdfs/:id/replace', requireUser, upload.single('file'), async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUserId!;
+    const pdfId = Number(req.params.id);
+    const file = req.file;
+    if (!file) {
+      return res.status(400).json({ error: 'NO_FILE', message: 'Please attach a replacement PDF file' });
+    }
+
+    const check = await db.withTransaction((state) => {
+      const doc = state.pdfDocuments.find(
+        (d) => d.id === pdfId && d.userId === userId && d.status !== 'deleted'
+      );
+      if (!doc) {
+        return { ok: false as const, status: 404, error: 'NOT_FOUND', message: 'Document not found' };
+      }
+      const hasActivatedSerial = state.serialActivations.some((a) => a.userId === userId);
+      if (!hasActivatedSerial) {
+        return {
+          ok: false as const,
+          status: 402,
+          error: 'SERIAL_REQUIRED',
+          message:
+            'Replacing PDF files requires purchasing and activating a Serial Number first.',
+        };
+      }
+      const activeSub = getActiveSubscription(state, userId);
+      const wallet = state.creditWallets.find((w) => w.userId === userId);
+      if (!activeSub && hasAnyExpiredSubscription(state, userId) && (!wallet || wallet.trialCreditsBalance === 0)) {
+        return {
+          ok: false as const,
+          status: 402,
+          error: 'SUBSCRIPTION_REQUIRED_EXPIRED',
+          message: 'Active serial subscription required to replace files. Existing QR links continue working normally.',
+        };
+      }
+      const maxMb = activeSub ? activeSub.plan.maxPdfSizeMb : 15;
+      return { ok: true as const, maxMb, oldStorageKey: doc.storageKey, oldSize: doc.fileSizeBytes };
+    });
+
+    if (!check.ok) {
+      return res.status(check.status).json({ error: check.error, message: check.message });
+    }
+
+    const validation = validatePdfBuffer(file.buffer, file.originalname, check.maxMb * 1024 * 1024);
+    if (!validation.valid) {
+      return res.status(400).json({ error: validation.errorKey, message: validation.reason });
+    }
+
+    const newStorageKey = generatePdfStorageKey();
+    let storedMeta;
+    try {
+      storedMeta = await localStorageAdapter.putBuffer(newStorageKey, file.buffer);
+    } catch {
+      return res.status(500).json({ error: 'STORAGE_ERROR', message: 'Failed to store replacement PDF' });
+    }
+
+    try {
+      const updated = await db.withTransaction((state) => {
+        const doc = state.pdfDocuments.find((d) => d.id === pdfId && d.userId === userId);
+        if (!doc) throw new Error('NOT_FOUND');
+        const nowIso = new Date().toISOString();
+        const prevSize = doc.fileSizeBytes;
+        doc.storageKey = storedMeta.storageKey;
+        doc.originalFilename = sanitizeFilename(file.originalname);
+        doc.fileSizeBytes = storedMeta.sizeBytes;
+        doc.sha256Hash = storedMeta.sha256Hash;
+        doc.versionNumber += 1;
+        doc.replacedAt = nowIso;
+        doc.updatedAt = nowIso;
+
+        const provider = state.storageProviders.find((p) => p.id === doc.storageProviderId);
+        if (provider) {
+          provider.usedBytes = Math.max(0, provider.usedBytes - prevSize + storedMeta.sizeBytes);
+        }
+        writeAuditLog(state, 'user', userId, 'pdf.replaced', 'pdf_documents', doc.id, {
+          versionNumber: doc.versionNumber,
+        });
+        return {
+          id: doc.id,
+          versionNumber: doc.versionNumber,
+          originalFilename: doc.originalFilename,
+          fileSizeBytes: doc.fileSizeBytes,
+          replacedAt: doc.replacedAt,
+        };
+      });
+
+      await localStorageAdapter.delete(check.oldStorageKey);
+      res.json({ document: updated });
+    } catch {
+      await localStorageAdapter.delete(newStorageKey);
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to update document metadata' });
+    }
+  });
+
+  app.patch('/api/pdfs/:id', requireUser, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUserId!;
+    const pdfId = Number(req.params.id);
+    const { title, status, foregroundHex, backgroundHex, errorCorrection, accessPassword, removePassword } =
+      req.body ?? {};
+
+    const updated = await db.withTransaction((state) => {
+      const doc = state.pdfDocuments.find(
+        (d) => d.id === pdfId && d.userId === userId && d.status !== 'deleted'
+      );
+      if (!doc) return null;
+      const qr = state.qrCodes.find((q) => q.pdfDocumentId === doc.id);
+      const nowIso = new Date().toISOString();
+
+      if (typeof title === 'string' && title.trim()) {
+        doc.title = title.trim().slice(0, 180);
+      }
+      if (status === 'active' || status === 'disabled_by_user') {
+        doc.status = status;
+        if (qr) qr.isActive = status === 'active';
+      }
+      if (removePassword === true) {
+        doc.isPasswordProtected = false;
+        doc.accessPasswordHash = null;
+      } else if (typeof accessPassword === 'string' && accessPassword.trim().length > 0) {
+        doc.isPasswordProtected = true;
+        doc.accessPasswordHash = hashPassword(accessPassword.trim());
+      }
+      doc.updatedAt = nowIso;
+
+      if (qr) {
+        if (typeof foregroundHex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(foregroundHex)) {
+          qr.foregroundHex = foregroundHex.toUpperCase();
+        }
+        if (typeof backgroundHex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(backgroundHex)) {
+          qr.backgroundHex = backgroundHex.toUpperCase();
+        }
+        if (errorCorrection === 'L' || errorCorrection === 'M' || errorCorrection === 'Q' || errorCorrection === 'H') {
+          qr.errorCorrection = errorCorrection;
+        }
+        qr.updatedAt = nowIso;
+      }
+      return { doc, qr };
+    });
+
+    if (!updated) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Document not found' });
+    }
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/pdfs/:id', requireUser, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUserId!;
+    const pdfId = Number(req.params.id);
+    const result = await db.withTransaction((state) => {
+      const doc = state.pdfDocuments.find(
+        (d) => d.id === pdfId && d.userId === userId && d.status !== 'deleted'
+      );
+      if (!doc) return null;
+      const nowIso = new Date().toISOString();
+      doc.status = 'deleted';
+      doc.deletedAt = nowIso;
+      doc.updatedAt = nowIso;
+      const qr = state.qrCodes.find((q) => q.pdfDocumentId === doc.id);
+      if (qr) qr.isActive = false;
+      const provider = state.storageProviders.find((p) => p.id === doc.storageProviderId);
+      if (provider) provider.usedBytes = Math.max(0, provider.usedBytes - doc.fileSizeBytes);
+      return doc.storageKey;
+    });
+
+    if (!result) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Document not found' });
+    }
+    await localStorageAdapter.delete(result);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/pdfs/:id/qr', requireUser, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUserId!;
+    const pdfId = Number(req.params.id);
+    const format = req.query.format === 'png' ? 'png' : 'svg';
+    const baseUrl = buildPublicBaseUrl(req);
+
+    const record = await db.read((state) => {
+      const doc = state.pdfDocuments.find(
+        (d) => d.id === pdfId && d.userId === userId && d.status !== 'deleted'
+      );
+      if (!doc) return null;
+      const qr = state.qrCodes.find((q) => q.pdfDocumentId === doc.id);
+      return qr ? { doc, qr } : null;
+    });
+
+    if (!record) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'QR not found' });
+    }
+
+    const publicUrl = `${baseUrl}/d/${record.doc.documentToken}`;
+    const safeFileBase = record.doc.documentToken;
+
+    if (format === 'svg') {
+      const svg = await QRCode.toString(publicUrl, {
+        type: 'svg',
+        errorCorrectionLevel: record.qr.errorCorrection,
+        margin: 2,
+        width: 512,
+        color: {
+          dark: record.qr.foregroundHex,
+          light: record.qr.backgroundHex,
+        },
+      });
+      res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+      if (req.query.download === '1') {
+        res.setHeader('Content-Disposition', `attachment; filename="mrfqr-${safeFileBase}.svg"`);
+      }
+      return res.send(svg);
+    }
+
+    const pngBuffer = await QRCode.toBuffer(publicUrl, {
+      type: 'png',
+      errorCorrectionLevel: record.qr.errorCorrection,
+      margin: 2,
+      width: 1024,
+      color: {
+        dark: record.qr.foregroundHex,
+        light: record.qr.backgroundHex,
+      },
+    });
+    res.setHeader('Content-Type', 'image/png');
+    if (req.query.download === '1') {
+      res.setHeader('Content-Disposition', `attachment; filename="mrfqr-${safeFileBase}.png"`);
+    }
+    return res.send(pngBuffer);
+  });
+
+  app.get('/api/pdfs/:id/analytics', requireUser, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUserId!;
+    const pdfId = Number(req.params.id);
+    const data = await db.read((state) => {
+      const doc = state.pdfDocuments.find(
+        (d) => d.id === pdfId && d.userId === userId && d.status !== 'deleted'
+      );
+      if (!doc) return null;
+      const events = state.qrScanEvents
+        .filter((e) => e.pdfDocumentId === doc.id)
+        .sort((a, b) => b.scannedAt.localeCompare(a.scannedAt));
+
+      const uniqueVisitors = new Set(events.map((e) => e.visitorIpHash)).size;
+      const devices: Record<string, number> = {};
+      const osCounts: Record<string, number> = {};
+      for (const ev of events) {
+        devices[ev.deviceType] = (devices[ev.deviceType] || 0) + 1;
+        osCounts[ev.osFamily] = (osCounts[ev.osFamily] || 0) + 1;
+      }
+
+      return {
+        totalScans: events.length,
+        uniqueVisitors,
+        devices,
+        osCounts,
+        recentEvents: events.slice(0, 25).map((e) => ({
+          id: e.id,
+          deviceType: e.deviceType,
+          osFamily: e.osFamily,
+          browserFamily: e.browserFamily,
+          refererHost: e.refererHost,
+          scannedAt: e.scannedAt,
+        })),
+      };
+    });
+
+    if (!data) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Document not found' });
+    }
+    res.json(data);
+  });
+
+  // --------------------------------------------------------------------------
+  // PUBLIC Dynamic QR Resolver (/d/:token)
+  // NOTE: Intentionally independent of owner's subscription expiration!
+  // --------------------------------------------------------------------------
+  async function serveDocumentStream(req: Request, res: Response, doc: PdfDocumentRecord) {
+    try {
+      const exists = await localStorageAdapter.exists(doc.storageKey);
+      if (!exists) {
+        return res.status(404).send('Document file missing from storage.');
+      }
+
+      await db.withTransaction((state) => {
+        const qr = state.qrCodes.find((q) => q.pdfDocumentId === doc.id);
+        const nowIso = new Date().toISOString();
+        const ua = parseUserAgent(req.get('user-agent') || '');
+        const referer = req.get('referer');
+        let refererHost: string | null = null;
+        if (referer) {
+          try {
+            refererHost = new URL(referer).hostname;
+          } catch {
+            refererHost = null;
+          }
+        }
+        if (qr) {
+          qr.totalScans += 1;
+          qr.lastScannedAt = nowIso;
+          state.qrScanEvents.push({
+            id: db.nextId('qrScanEvents'),
+            qrCodeId: qr.id,
+            pdfDocumentId: doc.id,
+            visitorIpHash: hashIp(getClientIp(req)),
+            deviceType: ua.deviceType,
+            osFamily: ua.osFamily,
+            browserFamily: ua.browserFamily,
+            refererHost,
+            scannedAt: nowIso,
+          });
+        }
+      });
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `inline; filename="${doc.originalFilename}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', 'sandbox');
+      res.setHeader('Cache-Control', 'no-store, max-age=0');
+
+      const stream = localStorageAdapter.getStream(doc.storageKey);
+      stream.pipe(res);
+    } catch (err) {
+      console.error('QR resolve stream error:', err);
+      res.status(500).send('Unable to deliver document.');
+    }
+  }
+
+  function renderUnlockPage(token: string, title: string, errorMessage?: string): string {
+    const safeTitle = escapeHtml(title);
+    const safeErr = errorMessage ? `<p class="err">${escapeHtml(errorMessage)}</p>` : '';
+    return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MRF-QR · مستند محمي بكلمة مرور</title>
+  <style>
+    body{font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}
+    .card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;max-width:400px;width:100%;padding:24px}
+    h1{font-size:18px;margin:0 0 6px}
+    p{font-size:13px;color:#475569;margin:0 0 16px}
+    .err{color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;padding:8px 10px;border-radius:6px;margin-bottom:12px}
+    input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;margin-bottom:12px}
+    button{width:100%;padding:10px 14px;background:#0f172a;color:#fff;border:0;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>${safeTitle}</h1>
+    <p>هذا المستند محمي بكلمة مرور. أدخل كلمة المرور لفتح ملف PDF.<br>This document is password-protected.</p>
+    ${safeErr}
+    <form method="POST" action="/d/${encodeURIComponent(token)}/unlock">
+      <input type="password" name="password" placeholder="كلمة المرور / Password" required autofocus />
+      <button type="submit">فتح المستند / Unlock PDF</button>
+    </form>
+  </div>
+</body>
+</html>`;
+  }
+
+  app.get('/d/:token', async (req, res) => {
+    const token = req.params.token;
+    const ipHash = hashIp(getClientIp(req));
+
+    const lookup = await db.withTransaction((state) => {
+      const doc = state.pdfDocuments.find((d) => d.documentToken === token);
+      if (!doc || doc.status !== 'active') {
+        const rl = checkAndIncrementRateLimit(state, `qr404:${ipHash}`, 30, 60 * 1000, 5 * 60 * 1000);
+        return { found: false as const, rateLimited: !rl.allowed };
+      }
+      const qr = state.qrCodes.find((q) => q.pdfDocumentId === doc.id);
+      if (!qr || !qr.isActive) {
+        return { found: false as const, rateLimited: false };
+      }
+      return { found: true as const, doc };
+    });
+
+    if (!lookup.found) {
+      if (lookup.rateLimited) {
+        return res.status(429).send('Too many invalid document requests.');
+      }
+      return res.status(404).send(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>MRF-QR</title></head><body style="font-family:system-ui;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f8fafc;color:#0f172a;"><div style="text-align:center"><h2>المستند غير متاح / Document Not Available</h2><p style="color:#64748b">الرابط غير صحيح أو تم إيقافه من قِبل المالك.</p></div></body></html>`);
+    }
+
+    const doc = lookup.doc;
+    if (doc.isPasswordProtected && doc.accessPasswordHash) {
+      const unlockSig = typeof req.query.unlock === 'string' ? req.query.unlock : '';
+      const exp = Number(req.query.exp || 0);
+      if (unlockSig && exp > Date.now()) {
+        const expected = signValue(`unlock:${doc.documentToken}:${exp}`);
+        const a = Buffer.from(unlockSig);
+        const b = Buffer.from(expected);
+        if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+          return serveDocumentStream(req, res, doc);
+        }
+      }
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(renderUnlockPage(doc.documentToken, doc.title));
+    }
+
+    return serveDocumentStream(req, res, doc);
+  });
+
+  app.post('/d/:token/unlock', async (req, res) => {
+    const token = req.params.token;
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const doc = await db.read((state) =>
+      state.pdfDocuments.find((d) => d.documentToken === token && d.status === 'active')
+    );
+    if (!doc || !doc.isPasswordProtected || !doc.accessPasswordHash) {
+      return res.status(404).send('Document not found');
+    }
+    if (!verifyPassword(password, doc.accessPasswordHash)) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res
+        .status(401)
+        .send(renderUnlockPage(doc.documentToken, doc.title, 'كلمة المرور غير صحيحة / Incorrect password'));
+    }
+    const exp = Date.now() + 60 * 1000;
+    const sig = signValue(`unlock:${doc.documentToken}:${exp}`);
+    return res.redirect(303, `/d/${encodeURIComponent(doc.documentToken)}?unlock=${sig}&exp=${exp}`);
+  });
+
+  // --------------------------------------------------------------------------
+  // Wallet, Ledger, Serial Activation & Preview Checkout
+  // --------------------------------------------------------------------------
+  app.get('/api/wallet', requireUser, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUserId!;
+    const data = await db.withTransaction((state) => {
+      const summary = serializeUserSummary(state, userId);
+      const transactions = state.creditTransactions
+        .filter((t) => t.userId === userId)
+        .slice(0, 50);
+      const activations = state.serialActivations
+        .filter((a) => a.userId === userId)
+        .sort((a, b) => b.activatedAt.localeCompare(a.activatedAt))
+        .map((a) => {
+          const serial = state.serialNumbers.find((s) => s.id === a.serialId);
+          return {
+            ...a,
+            maskedHint: serial?.maskedHint || 'MRFQ-••••',
+            serialType: serial?.serialType || 'custom',
+          };
+        });
+      const orders = state.orders
+        .filter((o) => o.userId === userId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return {
+        ...summary,
+        transactions,
+        activations,
+        orders,
+      };
+    });
+    res.json(data);
+  });
+
+  app.post('/api/serials/redeem', requireUser, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUserId!;
+    const rawCode = typeof req.body?.code === 'string' ? req.body.code : '';
+    const normalized = normalizeSerialInput(rawCode);
+    const ipHash = hashIp(getClientIp(req));
+
+    if (normalized.length < 12) {
+      return res.status(400).json({ error: 'INVALID_SERIAL_FORMAT', message: 'Invalid serial code format' });
+    }
+
+    const serialHash = hashSerialCode(normalized);
+
+    try {
+      const outcome = await db.withTransaction((state) => {
+        const rlUser = checkAndIncrementRateLimit(
+          state,
+          `serial_user:${userId}`,
+          5,
+          15 * 60 * 1000,
+          15 * 60 * 1000
+        );
+        const rlIp = checkAndIncrementRateLimit(
+          state,
+          `serial_ip:${ipHash}`,
+          10,
+          15 * 60 * 1000,
+          15 * 60 * 1000
+        );
+        if (!rlUser.allowed || !rlIp.allowed) {
+          throw new Error('RATE_LIMITED');
+        }
+
+        const serial = state.serialNumbers.find((s) => s.serialHash === serialHash);
+        if (!serial) {
+          throw new Error('SERIAL_NOT_FOUND');
+        }
+        if (serial.status === 'revoked') {
+          throw new Error('SERIAL_REVOKED');
+        }
+        if (serial.status === 'redeemed' || state.serialActivations.some((a) => a.serialId === serial.id)) {
+          throw new Error('SERIAL_ALREADY_USED');
+        }
+        const now = new Date();
+        const nowIso = now.toISOString();
+        if (serial.expiresAt && serial.expiresAt <= nowIso) {
+          serial.status = 'expired';
+          throw new Error('SERIAL_EXPIRED');
+        }
+
+        const wallet = state.creditWallets.find((w) => w.userId === userId);
+        if (!wallet) throw new Error('WALLET_MISSING');
+
+        let grantedSubscriptionId: number | null = null;
+        let grantedCredits = 0;
+
+        if (serial.serialType === 'credit_package') {
+          const pkg = state.creditPackages.find((p) => p.id === serial.targetPackageId);
+          const creditsToAdd = pkg ? pkg.creditsAmount : serial.customCredits || 0;
+          if (creditsToAdd <= 0) throw new Error('SERIAL_MISCONFIGURED');
+          wallet.purchasedCreditsBalance += creditsToAdd;
+          wallet.version += 1;
+          wallet.updatedAt = nowIso;
+          grantedCredits = creditsToAdd;
+
+          state.creditTransactions.unshift({
+            id: db.nextId('creditTransactions'),
+            userId,
+            walletBucket: 'purchased',
+            transactionType: 'serial_grant',
+            amountDelta: creditsToAdd,
+            balanceAfter: wallet.purchasedCreditsBalance,
+            referenceType: 'serial_number',
+            referenceId: serial.id,
+            idempotencyKey: `serial_redeem_pkg_${serial.id}`,
+            note: `Redeemed serial ${serial.maskedHint}`,
+            createdAt: nowIso,
+          });
+        } else {
+          // Subscription / Promotional / Custom serial
+          const plan =
+            state.subscriptionPlans.find((p) => p.id === serial.targetPlanId) ||
+            state.subscriptionPlans[0];
+          const durationDays =
+            serial.customDurationDays ||
+            (serial.serialType === 'annual_subscription' ? 365 : plan.durationDays);
+          const creditsToGrant =
+            serial.customCredits !== null && serial.customCredits !== undefined
+              ? serial.customCredits
+              : plan.creditsPerCycle;
+
+          // Mark previous active subscriptions as superseded/expired on cycle replacement or extend
+          syncUserSubscriptions(state, userId);
+          for (const existing of state.subscriptions) {
+            if (existing.userId === userId && existing.status === 'active') {
+              existing.status = 'expired';
+            }
+          }
+
+          const endsAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000).toISOString();
+          const subId = db.nextId('subscriptions');
+          state.subscriptions.push({
+            id: subId,
+            userId,
+            planId: plan.id,
+            status: 'active',
+            sourceType: 'serial',
+            sourceReferenceId: serial.id,
+            startsAt: nowIso,
+            endsAt,
+            autoRenew: false,
+            createdAt: nowIso,
+          });
+          grantedSubscriptionId = subId;
+
+          if (creditsToGrant > 0) {
+            wallet.subscriptionCreditsBalance = creditsToGrant;
+            wallet.version += 1;
+            wallet.updatedAt = nowIso;
+            grantedCredits = creditsToGrant;
+            state.creditTransactions.unshift({
+              id: db.nextId('creditTransactions'),
+              userId,
+              walletBucket: 'subscription',
+              transactionType: 'serial_grant',
+              amountDelta: creditsToGrant,
+              balanceAfter: wallet.subscriptionCreditsBalance,
+              referenceType: 'serial_number',
+              referenceId: serial.id,
+              idempotencyKey: `serial_redeem_sub_${serial.id}`,
+              note: `Subscription serial ${serial.maskedHint} (${plan.code})`,
+              createdAt: nowIso,
+            });
+          }
+        }
+
+        serial.status = 'redeemed';
+        const activationId = db.nextId('serialActivations');
+        state.serialActivations.push({
+          id: activationId,
+          serialId: serial.id,
+          userId,
+          grantedSubscriptionId,
+          grantedCredits,
+          ipAddressHash: ipHash,
+          activatedAt: nowIso,
+        });
+
+        resetRateLimit(state, `serial_user:${userId}`);
+        writeAuditLog(state, 'user', userId, 'serial.redeemed', 'serial_numbers', serial.id, {
+          maskedHint: serial.maskedHint,
+          grantedCredits,
+          grantedSubscriptionId,
+        });
+
+        return {
+          grantedCredits,
+          grantedSubscriptionId,
+          summary: serializeUserSummary(state, userId),
+        };
+      });
+
+      res.json({ ok: true, ...outcome });
+    } catch (err) {
+      if (err instanceof Error) {
+        const map: Record<string, [number, string]> = {
+          RATE_LIMITED: [429, 'Too many invalid serial attempts. Please wait 15 minutes.'],
+          SERIAL_NOT_FOUND: [404, 'Serial number not recognized.'],
+          SERIAL_REVOKED: [403, 'This serial number has been revoked by an administrator.'],
+          SERIAL_ALREADY_USED: [409, 'This serial number has already been redeemed.'],
+          SERIAL_EXPIRED: [410, 'This serial number has expired.'],
+        };
+        const found = map[err.message];
+        if (found) {
+          return res.status(found[0]).json({ error: err.message, message: found[1] });
+        }
+      }
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Serial activation failed' });
+    }
+  });
+
+  // Direct self-checkout disabled: customers must purchase & activate a Serial Number
+  app.post('/api/checkout', requireUser, async (_req: AuthenticatedRequest, res) => {
+    return res.status(403).json({
+      error: 'SERIAL_PURCHASE_REQUIRED',
+      message:
+        'Direct checkout is disabled. Please purchase a Serial Number and activate it in your workspace.',
+    });
+  });
+
+  // Customer Serial Order Requests (Request in-app + WhatsApp fulfillment)
+  app.get('/api/serial-orders/mine', requireUser, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUserId!;
+    const orders = await db.read((state) =>
+      state.serialOrderRequests
+        .filter((o) => o.userId === userId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 30)
+    );
+    res.json({ orders });
+  });
+
+  app.post('/api/serial-orders', requireUser, async (req: AuthenticatedRequest, res) => {
+    const userId = req.authUserId!;
+    const { itemType, itemId, note } = req.body ?? {};
+
+    if (itemType !== 'plan' && itemType !== 'credit_package') {
+      return res.status(400).json({ error: 'INVALID_ITEM_TYPE', message: 'Invalid item type' });
+    }
+    const targetId = Number(itemId);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      return res.status(400).json({ error: 'INVALID_ITEM', message: 'Please select a valid plan or package' });
+    }
+    const cleanNote = typeof note === 'string' ? note.trim().slice(0, 300) : '';
+
+    try {
+      const order = await db.withTransaction((state) => {
+        const rl = checkAndIncrementRateLimit(
+          state,
+          `serial_order_req:${userId}`,
+          10,
+          15 * 60 * 1000,
+          15 * 60 * 1000
+        );
+        if (!rl.allowed) {
+          throw new Error('RATE_LIMITED');
+        }
+
+        let itemCode = '';
+        let itemTitleAr = '';
+        let itemTitleEn = '';
+        let amountCents = 0;
+        let currency = 'USD';
+
+        if (itemType === 'plan') {
+          const plan = state.subscriptionPlans.find((p) => p.id === targetId && p.isActive);
+          if (!plan) throw new Error('ITEM_NOT_FOUND');
+          itemCode = plan.code;
+          itemTitleAr = plan.nameAr;
+          itemTitleEn = plan.nameEn;
+          amountCents = plan.priceCents;
+          currency = plan.currency;
+        } else {
+          const pkg = state.creditPackages.find((p) => p.id === targetId && p.isActive);
+          if (!pkg) throw new Error('ITEM_NOT_FOUND');
+          itemCode = pkg.code;
+          itemTitleAr = pkg.nameAr;
+          itemTitleEn = pkg.nameEn;
+          amountCents = pkg.priceCents;
+          currency = pkg.currency;
+        }
+
+        const now = new Date();
+        const nowIso = now.toISOString();
+        const id = db.nextId('serialOrderRequests');
+        const orderCode = `REQ-${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(id).padStart(3, '0')}`;
+
+        const record = {
+          id,
+          orderCode,
+          userId,
+          itemType: itemType as 'plan' | 'credit_package',
+          itemId: targetId,
+          itemCode,
+          itemTitleAr,
+          itemTitleEn,
+          amountCents,
+          currency,
+          note: cleanNote,
+          status: 'pending' as const,
+          fulfillmentMode: null,
+          issuedSerialId: null,
+          issuedSerialHint: null,
+          adminNote: null,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        state.serialOrderRequests.push(record);
+
+        writeAuditLog(state, 'user', userId, 'serial_order.created', 'serial_order_requests', id, {
+          orderCode,
+          itemType,
+          itemCode,
+        });
+        return record;
+      });
+
+      res.status(201).json({ ok: true, order });
+    } catch (err) {
+      if (err instanceof Error) {
+        if (err.message === 'RATE_LIMITED') {
+          return res
+            .status(429)
+            .json({ error: 'RATE_LIMITED', message: 'Too many serial requests. Please wait a few minutes.' });
+        }
+        if (err.message === 'ITEM_NOT_FOUND') {
+          return res.status(404).json({ error: 'ITEM_NOT_FOUND', message: 'Selected plan or package is unavailable' });
+        }
+      }
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to create serial order request' });
+    }
+  });
+
+
+  // --------------------------------------------------------------------------
+  // ADMIN PORTAL (Isolated Admin Session + One-Time Claim / Env Passcode)
+  // --------------------------------------------------------------------------
+  app.get('/api/admin/status', async (_req, res) => {
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+    const claimed = await db.read((state) => Boolean(state.adminConfig.claimedPasscodeHash));
+    res.json({
+      configured: Boolean(envPass) || claimed,
+      mode: envPass ? 'env' : claimed ? 'claimed' : 'unclaimed',
+    });
+  });
+
+  app.post('/api/admin/claim', async (req, res) => {
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+    if (envPass) {
+      return res.status(409).json({
+        error: 'ENV_CONFIGURED',
+        message: 'Admin passcode is configured via environment secret.',
+      });
+    }
+    const { passcode } = req.body ?? {};
+    if (typeof passcode !== 'string' || passcode.length < 8) {
+      return res.status(400).json({
+        error: 'WEAK_PASSCODE',
+        message: 'Admin passcode must be at least 8 characters.',
+      });
+    }
+
+    try {
+      await db.withTransaction((state) => {
+        if (state.adminConfig.claimedPasscodeHash) {
+          throw new Error('ALREADY_CLAIMED');
+        }
+        state.adminConfig.claimedPasscodeHash = hashPassword(passcode);
+        state.adminConfig.claimedAt = new Date().toISOString();
+        writeAuditLog(state, 'admin', null, 'admin.passcode_claimed', 'admin_config', 1);
+      });
+      const token = createSession('admin');
+      res.status(201).json({ ok: true, token });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'ALREADY_CLAIMED') {
+        return res.status(409).json({ error: 'ALREADY_CLAIMED', message: 'Admin passcode already claimed.' });
+      }
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to claim admin access' });
+    }
+  });
+
+  app.post('/api/admin/login', async (req, res) => {
+    const { passcode } = req.body ?? {};
+    if (typeof passcode !== 'string' || !passcode) {
+      return res.status(400).json({ error: 'INVALID_PASSCODE', message: 'Passcode required' });
+    }
+    const ipHash = hashIp(getClientIp(req));
+    const rl = await db.withTransaction((state) =>
+      checkAndIncrementRateLimit(state, `admin_login:${ipHash}`, 8, 15 * 60 * 1000, 15 * 60 * 1000)
+    );
+    if (!rl.allowed) {
+      return res.status(429).json({ error: 'RATE_LIMITED', message: 'Too many admin login attempts' });
+    }
+
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+    let valid = false;
+    if (envPass) {
+      const a = Buffer.from(passcode);
+      const b = Buffer.from(envPass);
+      valid = a.length === b.length && crypto.timingSafeEqual(a, b);
+    } else {
+      const hash = await db.read((state) => state.adminConfig.claimedPasscodeHash);
+      if (!hash) {
+        return res.status(409).json({ error: 'UNCLAIMED', message: 'Admin passcode not yet claimed' });
+      }
+      valid = verifyPassword(passcode, hash);
+    }
+
+    if (!valid) {
+      return res.status(401).json({ error: 'INVALID_PASSCODE', message: 'Incorrect admin passcode' });
+    }
+    await db.withTransaction((state) => {
+      resetRateLimit(state, `admin_login:${ipHash}`);
+      writeAuditLog(state, 'admin', null, 'admin.login', null, null);
+    });
+    const token = createSession('admin');
+    res.json({ ok: true, token });
+  });
+
+  app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
+    const data = await db.withTransaction((state) => {
+      for (const u of state.users) {
+        syncUserSubscriptions(state, u.id);
+      }
+      const activeDocs = state.pdfDocuments.filter((d) => d.status !== 'deleted');
+      const totalScans = state.qrCodes.reduce((sum, q) => sum + q.totalScans, 0);
+      const revenueCents = state.orders
+        .filter((o) => o.status === 'paid')
+        .reduce((sum, o) => sum + o.amountCents, 0);
+
+      return {
+        kpis: {
+          totalUsers: state.users.length,
+          activeSubscriptions: state.subscriptions.filter((s) => s.status === 'active').length,
+          totalDocuments: activeDocs.length,
+          totalScans,
+          unusedSerials: state.serialNumbers.filter((s) => s.status === 'unused').length,
+          redeemedSerials: state.serialNumbers.filter((s) => s.status === 'redeemed').length,
+          revenueCents,
+        },
+        storageProviders: state.storageProviders,
+        salesSettings: state.salesSettings,
+        plans: state.subscriptionPlans.sort((a, b) => a.sortOrder - b.sortOrder),
+        packages: state.creditPackages.sort((a, b) => a.sortOrder - b.sortOrder),
+        serialOrders: state.serialOrderRequests
+          .slice()
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .slice(0, 100)
+          .map((ord) => {
+            const u = state.users.find((usr) => usr.id === ord.userId);
+            const prof = state.userProfiles.find((p) => p.userId === ord.userId);
+            return {
+              ...ord,
+              userEmail: u?.email || '',
+              userFullName: prof?.fullName || '',
+              userPhoneNumber: prof?.phoneNumber || null,
+            };
+          }),
+        users: state.users.map((u) => {
+          const profile = state.userProfiles.find((p) => p.userId === u.id);
+          const wallet = state.creditWallets.find((w) => w.userId === u.id);
+          const activeSub = getActiveSubscription(state, u.id);
+          const latestSub = state.subscriptions
+            .filter((s) => s.userId === u.id)
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+          const docCount = state.pdfDocuments.filter(
+            (d) => d.userId === u.id && d.status !== 'deleted'
+          ).length;
+          return {
+            id: u.id,
+            email: u.email,
+            fullName: profile?.fullName || '',
+            phoneNumber: profile?.phoneNumber || null,
+            preferredLocale: profile?.preferredLocale || 'ar',
+            status: u.status,
+            wallet,
+            activePlanCode: activeSub?.plan.code || null,
+            latestSubscriptionStatus: latestSub?.status || 'none',
+            latestSubscriptionEndsAt: latestSub?.endsAt || null,
+            docCount,
+            createdAt: u.createdAt,
+          };
+        }),
+        serialBatches: state.serialBatches.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        serials: state.serialNumbers
+          .slice()
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .slice(0, 150)
+          .map((s) => {
+            const activation = state.serialActivations.find((a) => a.serialId === s.id);
+            const activatedBy = activation
+              ? state.users.find((u) => u.id === activation.userId)?.email || null
+              : null;
+            return {
+              ...s,
+              serialHash: undefined,
+              activatedBy,
+              activatedAt: activation?.activatedAt || null,
+            };
+          }),
+        auditLogs: state.auditLogs.slice(0, 80),
+      };
+    });
+    res.json(data);
+  });
+
+  app.patch('/api/admin/sales-settings', requireAdmin, async (req, res) => {
+    const { whatsappNumber, telegramHandle, paymentInstructionsAr, paymentInstructionsEn } =
+      req.body ?? {};
+    const cleanPhone =
+      typeof whatsappNumber === 'string'
+        ? whatsappNumber.replace(/[^0-9+\-\s()]/g, '').trim().slice(0, 24)
+        : '';
+    const cleanTelegram =
+      typeof telegramHandle === 'string'
+        ? telegramHandle
+            .trim()
+            .replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '')
+            .replace(/^@+/, '')
+            .replace(/[^a-zA-Z0-9_]/g, '')
+            .slice(0, 64)
+        : '';
+
+    const updated = await db.withTransaction((state) => {
+      if (typeof whatsappNumber === 'string') state.salesSettings.whatsappNumber = cleanPhone;
+      if (typeof telegramHandle === 'string') state.salesSettings.telegramHandle = cleanTelegram;
+      if (typeof paymentInstructionsAr === 'string') {
+        state.salesSettings.paymentInstructionsAr = paymentInstructionsAr.trim().slice(0, 600);
+      }
+      if (typeof paymentInstructionsEn === 'string') {
+        state.salesSettings.paymentInstructionsEn = paymentInstructionsEn.trim().slice(0, 600);
+      }
+      state.salesSettings.updatedAt = new Date().toISOString();
+      writeAuditLog(state, 'admin', null, 'sales_settings.updated', 'sales_settings', 1, {
+        whatsappNumber: state.salesSettings.whatsappNumber,
+      });
+      return state.salesSettings;
+    });
+
+    res.json({ ok: true, salesSettings: updated });
+  });
+
+  app.post('/api/admin/serial-orders/:id/fulfill', requireAdmin, async (req, res) => {
+    const orderId = Number(req.params.id);
+    const mode: 'issue_code' | 'activate_directly' =
+      req.body?.mode === 'activate_directly' ? 'activate_directly' : 'issue_code';
+    const adminNote =
+      typeof req.body?.adminNote === 'string' ? req.body.adminNote.trim().slice(0, 240) : null;
+
+    try {
+      const outcome = await db.withTransaction((state) => {
+        const ord = state.serialOrderRequests.find((o) => o.id === orderId);
+        if (!ord) throw new Error('ORDER_NOT_FOUND');
+        if (ord.status !== 'pending') throw new Error('ORDER_NOT_PENDING');
+
+        const user = state.users.find((u) => u.id === ord.userId);
+        const wallet = state.creditWallets.find((w) => w.userId === ord.userId);
+        if (!user || !wallet) throw new Error('USER_NOT_FOUND');
+
+        const now = new Date();
+        const nowIso = now.toISOString();
+
+        // Generate unique HMAC-hashed serial
+        let code = generateSerialCode();
+        let hash = hashSerialCode(code);
+        while (state.serialNumbers.some((s) => s.serialHash === hash)) {
+          code = generateSerialCode();
+          hash = hashSerialCode(code);
+        }
+        const maskedHint = maskSerialCode(code);
+        const serialId = db.nextId('serialNumbers');
+
+        let serialType: SerialType = 'monthly_subscription';
+        let targetPlanId: number | null = null;
+        let targetPackageId: number | null = null;
+
+        if (ord.itemType === 'credit_package') {
+          serialType = 'credit_package';
+          targetPackageId = ord.itemId;
+        } else {
+          const plan =
+            state.subscriptionPlans.find((p) => p.id === ord.itemId) || state.subscriptionPlans[0];
+          serialType = plan.billingInterval === 'annual' ? 'annual_subscription' : 'monthly_subscription';
+          targetPlanId = plan.id;
+        }
+
+        const serialRecord = {
+          id: serialId,
+          batchId: null,
+          serialHash: hash,
+          maskedHint,
+          serialType,
+          targetPlanId,
+          targetPackageId,
+          customCredits: null,
+          customDurationDays: null,
+          status: 'unused' as 'unused' | 'redeemed',
+          expiresAt: null,
+          revokedAt: null,
+          revocationReason: null,
+          createdAt: nowIso,
+        };
+        state.serialNumbers.push(serialRecord);
+
+        if (mode === 'activate_directly') {
+          let grantedSubscriptionId: number | null = null;
+          let grantedCredits = 0;
+
+          if (serialType === 'credit_package') {
+            const pkg = state.creditPackages.find((p) => p.id === targetPackageId);
+            const creditsToAdd = pkg ? pkg.creditsAmount : 0;
+            if (creditsToAdd <= 0) throw new Error('ITEM_INVALID');
+            wallet.purchasedCreditsBalance += creditsToAdd;
+            wallet.version += 1;
+            wallet.updatedAt = nowIso;
+            grantedCredits = creditsToAdd;
+
+            state.creditTransactions.unshift({
+              id: db.nextId('creditTransactions'),
+              userId: user.id,
+              walletBucket: 'purchased',
+              transactionType: 'serial_grant',
+              amountDelta: creditsToAdd,
+              balanceAfter: wallet.purchasedCreditsBalance,
+              referenceType: 'serial_number',
+              referenceId: serialId,
+              idempotencyKey: `admin_order_direct_pkg_${ord.id}`,
+              note: `Direct activation for ${ord.orderCode} (${maskedHint})`,
+              createdAt: nowIso,
+            });
+          } else {
+            const plan =
+              state.subscriptionPlans.find((p) => p.id === targetPlanId) || state.subscriptionPlans[0];
+            const durationDays = plan.durationDays || 30;
+            const creditsToGrant = plan.creditsPerCycle;
+
+            syncUserSubscriptions(state, user.id);
+            for (const existing of state.subscriptions) {
+              if (existing.userId === user.id && existing.status === 'active') {
+                existing.status = 'expired';
+              }
+            }
+
+            const endsAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000).toISOString();
+            const subId = db.nextId('subscriptions');
+            state.subscriptions.push({
+              id: subId,
+              userId: user.id,
+              planId: plan.id,
+              status: 'active',
+              sourceType: 'serial',
+              sourceReferenceId: serialId,
+              startsAt: nowIso,
+              endsAt,
+              autoRenew: false,
+              createdAt: nowIso,
+            });
+            grantedSubscriptionId = subId;
+
+            if (creditsToGrant > 0) {
+              wallet.subscriptionCreditsBalance = creditsToGrant;
+              wallet.version += 1;
+              wallet.updatedAt = nowIso;
+              grantedCredits = creditsToGrant;
+              state.creditTransactions.unshift({
+                id: db.nextId('creditTransactions'),
+                userId: user.id,
+                walletBucket: 'subscription',
+                transactionType: 'serial_grant',
+                amountDelta: creditsToGrant,
+                balanceAfter: wallet.subscriptionCreditsBalance,
+                referenceType: 'serial_number',
+                referenceId: serialId,
+                idempotencyKey: `admin_order_direct_sub_${ord.id}`,
+                note: `Direct activation ${ord.orderCode} (${plan.code})`,
+                createdAt: nowIso,
+              });
+            }
+          }
+
+          serialRecord.status = 'redeemed';
+          state.serialActivations.push({
+            id: db.nextId('serialActivations'),
+            serialId,
+            userId: user.id,
+            grantedSubscriptionId,
+            grantedCredits,
+            ipAddressHash: 'admin_direct',
+            activatedAt: nowIso,
+          });
+        }
+
+        ord.status = 'fulfilled';
+        ord.fulfillmentMode = mode;
+        ord.issuedSerialId = serialId;
+        ord.issuedSerialHint = maskedHint;
+        ord.adminNote = adminNote;
+        ord.updatedAt = nowIso;
+
+        writeAuditLog(state, 'admin', null, 'serial_order.fulfilled', 'serial_order_requests', ord.id, {
+          orderCode: ord.orderCode,
+          mode,
+          maskedHint,
+        });
+
+        return {
+          order: ord,
+          oneTimePlaintextSerial: mode === 'issue_code' ? code : null,
+          maskedHint,
+        };
+      });
+
+      res.json({ ok: true, ...outcome });
+    } catch (err) {
+      if (err instanceof Error) {
+        if (err.message === 'ORDER_NOT_FOUND') {
+          return res.status(404).json({ error: 'NOT_FOUND', message: 'Order request not found' });
+        }
+        if (err.message === 'ORDER_NOT_PENDING') {
+          return res.status(409).json({ error: 'ALREADY_PROCESSED', message: 'Order was already processed' });
+        }
+      }
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to fulfill serial order' });
+    }
+  });
+
+  app.post('/api/admin/serial-orders/:id/cancel', requireAdmin, async (req, res) => {
+    const orderId = Number(req.params.id);
+    const adminNote =
+      typeof req.body?.adminNote === 'string' ? req.body.adminNote.trim().slice(0, 240) : null;
+    const ok = await db.withTransaction((state) => {
+      const ord = state.serialOrderRequests.find((o) => o.id === orderId);
+      if (!ord || ord.status !== 'pending') return false;
+      ord.status = 'cancelled';
+      ord.adminNote = adminNote;
+      ord.updatedAt = new Date().toISOString();
+      writeAuditLog(state, 'admin', null, 'serial_order.cancelled', 'serial_order_requests', ord.id, {
+        orderCode: ord.orderCode,
+      });
+      return true;
+    });
+    if (!ok) {
+      return res.status(400).json({ error: 'CANNOT_CANCEL', message: 'Only pending requests can be cancelled' });
+    }
+    res.json({ ok: true });
+  });
+
+  app.post('/api/admin/serials/generate', requireAdmin, async (req, res) => {
+    const {
+      serialType,
+      quantity,
+      label,
+      targetPlanId,
+      targetPackageId,
+      customCredits,
+      customDurationDays,
+      expiresAt,
+    } = req.body ?? {};
+
+    const validTypes: SerialType[] = [
+      'monthly_subscription',
+      'annual_subscription',
+      'credit_package',
+      'promotional',
+      'custom',
+    ];
+    if (!validTypes.includes(serialType)) {
+      return res.status(400).json({ error: 'INVALID_TYPE', message: 'Invalid serial type' });
+    }
+    const qty = Math.min(100, Math.max(1, Number(quantity) || 1));
+    const cleanLabel =
+      typeof label === 'string' && label.trim() ? label.trim().slice(0, 120) : `Batch ${serialType}`;
+
+    const generatedPlaintext: { id: number; code: string; maskedHint: string }[] = [];
+
+    const batch = await db.withTransaction((state) => {
+      const now = new Date();
+      const nowIso = now.toISOString();
+      const batchId = db.nextId('serialBatches');
+      const batchCode = `BATCH-${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(batchId).padStart(3, '0')}`;
+
+      const batchRecord = {
+        id: batchId,
+        batchCode,
+        serialType: serialType as SerialType,
+        quantity: qty,
+        label: cleanLabel,
+        createdAt: nowIso,
+      };
+      state.serialBatches.push(batchRecord);
+
+      for (let i = 0; i < qty; i++) {
+        let code = generateSerialCode();
+        let hash = hashSerialCode(code);
+        while (state.serialNumbers.some((s) => s.serialHash === hash)) {
+          code = generateSerialCode();
+          hash = hashSerialCode(code);
+        }
+        const maskedHint = maskSerialCode(code);
+        const serialId = db.nextId('serialNumbers');
+
+        state.serialNumbers.push({
+          id: serialId,
+          batchId,
+          serialHash: hash,
+          maskedHint,
+          serialType: serialType as SerialType,
+          targetPlanId: targetPlanId ? Number(targetPlanId) : null,
+          targetPackageId: targetPackageId ? Number(targetPackageId) : null,
+          customCredits:
+            customCredits !== undefined && customCredits !== null && customCredits !== ''
+              ? Math.max(0, Number(customCredits))
+              : null,
+          customDurationDays:
+            customDurationDays !== undefined && customDurationDays !== null && customDurationDays !== ''
+              ? Math.max(1, Number(customDurationDays))
+              : null,
+          status: 'unused',
+          expiresAt: typeof expiresAt === 'string' && expiresAt.trim() ? new Date(expiresAt).toISOString() : null,
+          revokedAt: null,
+          revocationReason: null,
+          createdAt: nowIso,
+        });
+
+        // Plaintext returned ONCE to admin response; never written to DB or audit_logs
+        generatedPlaintext.push({ id: serialId, code, maskedHint });
+      }
+
+      writeAuditLog(state, 'admin', null, 'serial.batch_generated', 'serial_batches', batchId, {
+        batchCode,
+        serialType,
+        quantity: qty,
+      });
+
+      return batchRecord;
+    });
+
+    res.status(201).json({
+      ok: true,
+      batch,
+      oneTimePlaintextSerials: generatedPlaintext,
+    });
+  });
+
+  app.post('/api/admin/serials/:id/revoke', requireAdmin, async (req, res) => {
+    const serialId = Number(req.params.id);
+    const reason =
+      typeof req.body?.reason === 'string' && req.body.reason.trim()
+        ? req.body.reason.trim().slice(0, 200)
+        : 'Administrative revocation';
+
+    const ok = await db.withTransaction((state) => {
+      const serial = state.serialNumbers.find((s) => s.id === serialId);
+      if (!serial || serial.status !== 'unused') return false;
+      serial.status = 'revoked';
+      serial.revokedAt = new Date().toISOString();
+      serial.revocationReason = reason;
+      writeAuditLog(state, 'admin', null, 'serial.revoked', 'serial_numbers', serial.id, {
+        maskedHint: serial.maskedHint,
+        reason,
+      });
+      return true;
+    });
+
+    if (!ok) {
+      return res.status(400).json({ error: 'CANNOT_REVOKE', message: 'Only unused serials can be revoked' });
+    }
+    res.json({ ok: true });
+  });
+
+  app.post('/api/admin/plans', requireAdmin, async (req, res) => {
+    const {
+      code,
+      nameAr,
+      nameEn,
+      descriptionAr,
+      descriptionEn,
+      billingInterval,
+      durationDays,
+      priceCents,
+      creditsPerCycle,
+      maxPdfSizeMb,
+      isActive,
+      sortOrder,
+    } = req.body ?? {};
+
+    const cleanCode =
+      typeof code === 'string'
+        ? code
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]/g, '_')
+            .slice(0, 40)
+        : '';
+    const cleanNameAr = typeof nameAr === 'string' ? nameAr.trim().slice(0, 120) : '';
+    const cleanNameEn = typeof nameEn === 'string' ? nameEn.trim().slice(0, 120) : '';
+
+    if (!cleanCode || (!cleanNameAr && !cleanNameEn)) {
+      return res
+        .status(400)
+        .json({ error: 'INVALID_PLAN', message: 'Plan code and name are required.' });
+    }
+
+    const interval: 'monthly' | 'annual' | 'custom' =
+      billingInterval === 'annual' || billingInterval === 'custom' ? billingInterval : 'monthly';
+    const days = Math.max(1, Math.min(3650, Math.round(Number(durationDays) || (interval === 'annual' ? 365 : 30))));
+    const price = Math.max(0, Math.round(Number(priceCents) || 0));
+    const credits = Math.max(0, Math.round(Number(creditsPerCycle) || 0));
+    const maxMb = Math.max(1, Math.min(50, Math.round(Number(maxPdfSizeMb) || 20)));
+
+    try {
+      const created = await db.withTransaction((state) => {
+        if (state.subscriptionPlans.some((p) => p.code.toLowerCase() === cleanCode)) {
+          throw new Error('DUPLICATE_CODE');
+        }
+        const plan: SubscriptionPlanRecord = {
+          id: db.nextId('subscriptionPlans'),
+          code: cleanCode,
+          nameAr: cleanNameAr || cleanNameEn,
+          nameEn: cleanNameEn || cleanNameAr,
+          descriptionAr:
+            typeof descriptionAr === 'string' && descriptionAr.trim()
+              ? descriptionAr.trim().slice(0, 280)
+              : `${cleanNameAr || cleanNameEn} — ${credits} رصيد`,
+          descriptionEn:
+            typeof descriptionEn === 'string' && descriptionEn.trim()
+              ? descriptionEn.trim().slice(0, 280)
+              : `${cleanNameEn || cleanNameAr} — ${credits} credits`,
+          billingInterval: interval,
+          durationDays: days,
+          priceCents: price,
+          currency: 'USD',
+          creditsPerCycle: credits,
+          maxPdfSizeMb: maxMb,
+          isActive: typeof isActive === 'boolean' ? isActive : true,
+          sortOrder:
+            typeof sortOrder === 'number' && Number.isFinite(sortOrder)
+              ? Math.round(sortOrder)
+              : state.subscriptionPlans.length + 1,
+        };
+        state.subscriptionPlans.push(plan);
+        writeAuditLog(state, 'admin', null, 'plan.created', 'subscription_plans', plan.id, {
+          code: plan.code,
+          priceCents: plan.priceCents,
+          creditsPerCycle: plan.creditsPerCycle,
+        });
+        return plan;
+      });
+      res.status(201).json({ plan: created });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'DUPLICATE_CODE') {
+        return res.status(409).json({ error: 'DUPLICATE_CODE', message: 'Plan code already exists.' });
+      }
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to create plan' });
+    }
+  });
+
+  app.patch('/api/admin/plans/:id', requireAdmin, async (req, res) => {
+    const planId = Number(req.params.id);
+    const {
+      nameAr,
+      nameEn,
+      descriptionAr,
+      descriptionEn,
+      billingInterval,
+      durationDays,
+      priceCents,
+      creditsPerCycle,
+      maxPdfSizeMb,
+      isActive,
+      sortOrder,
+    } = req.body ?? {};
+    const updated = await db.withTransaction((state) => {
+      const plan = state.subscriptionPlans.find((p) => p.id === planId);
+      if (!plan) return null;
+      if (typeof nameAr === 'string' && nameAr.trim()) plan.nameAr = nameAr.trim().slice(0, 120);
+      if (typeof nameEn === 'string' && nameEn.trim()) plan.nameEn = nameEn.trim().slice(0, 120);
+      if (typeof descriptionAr === 'string') plan.descriptionAr = descriptionAr.trim().slice(0, 280);
+      if (typeof descriptionEn === 'string') plan.descriptionEn = descriptionEn.trim().slice(0, 280);
+      if (billingInterval === 'monthly' || billingInterval === 'annual' || billingInterval === 'custom') {
+        plan.billingInterval = billingInterval;
+      }
+      if (typeof durationDays === 'number' && Number.isFinite(durationDays) && durationDays >= 1) {
+        plan.durationDays = Math.min(3650, Math.round(durationDays));
+      }
+      if (typeof priceCents === 'number' && Number.isFinite(priceCents) && priceCents >= 0) {
+        plan.priceCents = Math.round(priceCents);
+      }
+      if (typeof creditsPerCycle === 'number' && Number.isFinite(creditsPerCycle) && creditsPerCycle >= 0) {
+        plan.creditsPerCycle = Math.round(creditsPerCycle);
+      }
+      if (typeof maxPdfSizeMb === 'number' && Number.isFinite(maxPdfSizeMb) && maxPdfSizeMb >= 1) {
+        plan.maxPdfSizeMb = Math.min(50, Math.round(maxPdfSizeMb));
+      }
+      if (typeof isActive === 'boolean') plan.isActive = isActive;
+      if (typeof sortOrder === 'number' && Number.isFinite(sortOrder)) {
+        plan.sortOrder = Math.round(sortOrder);
+      }
+      writeAuditLog(state, 'admin', null, 'plan.updated', 'subscription_plans', plan.id, {
+        nameEn: plan.nameEn,
+        priceCents: plan.priceCents,
+        creditsPerCycle: plan.creditsPerCycle,
+        durationDays: plan.durationDays,
+        isActive: plan.isActive,
+      });
+      return plan;
+    });
+    if (!updated) return res.status(404).json({ error: 'NOT_FOUND' });
+    res.json({ plan: updated });
+  });
+
+  app.delete('/api/admin/plans/:id', requireAdmin, async (req, res) => {
+    const planId = Number(req.params.id);
+    try {
+      const ok = await db.withTransaction((state) => {
+        const idx = state.subscriptionPlans.findIndex((p) => p.id === planId);
+        if (idx === -1) return false;
+        const inUse =
+          state.subscriptions.some((s) => s.planId === planId) ||
+          state.serialNumbers.some((s) => s.targetPlanId === planId);
+        if (inUse) throw new Error('PLAN_IN_USE');
+        const [removed] = state.subscriptionPlans.splice(idx, 1);
+        writeAuditLog(state, 'admin', null, 'plan.deleted', 'subscription_plans', planId, {
+          code: removed.code,
+        });
+        return true;
+      });
+      if (!ok) return res.status(404).json({ error: 'NOT_FOUND' });
+      res.json({ ok: true });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'PLAN_IN_USE') {
+        return res.status(409).json({
+          error: 'PLAN_IN_USE',
+          message: 'This plan is linked to existing subscriptions or serials. Hide it instead.',
+        });
+      }
+      res.status(500).json({ error: 'SERVER_ERROR' });
+    }
+  });
+
+  app.post('/api/admin/packages', requireAdmin, async (req, res) => {
+    const { code, nameAr, nameEn, priceCents, creditsAmount, isActive, sortOrder } = req.body ?? {};
+    const cleanCode =
+      typeof code === 'string'
+        ? code
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]/g, '_')
+            .slice(0, 40)
+        : '';
+    const cleanNameAr = typeof nameAr === 'string' ? nameAr.trim().slice(0, 120) : '';
+    const cleanNameEn = typeof nameEn === 'string' ? nameEn.trim().slice(0, 120) : '';
+    const credits = Math.max(1, Math.round(Number(creditsAmount) || 0));
+    const price = Math.max(0, Math.round(Number(priceCents) || 0));
+
+    if (!cleanCode || (!cleanNameAr && !cleanNameEn) || credits < 1) {
+      return res
+        .status(400)
+        .json({ error: 'INVALID_PACKAGE', message: 'Package code, name, and credits >= 1 are required.' });
+    }
+
+    try {
+      const created = await db.withTransaction((state) => {
+        if (state.creditPackages.some((p) => p.code.toLowerCase() === cleanCode)) {
+          throw new Error('DUPLICATE_CODE');
+        }
+        const pkg = {
+          id: db.nextId('creditPackages'),
+          code: cleanCode,
+          nameAr: cleanNameAr || cleanNameEn,
+          nameEn: cleanNameEn || cleanNameAr,
+          creditsAmount: credits,
+          priceCents: price,
+          currency: 'USD',
+          isActive: typeof isActive === 'boolean' ? isActive : true,
+          sortOrder:
+            typeof sortOrder === 'number' && Number.isFinite(sortOrder)
+              ? Math.round(sortOrder)
+              : state.creditPackages.length + 1,
+        };
+        state.creditPackages.push(pkg);
+        writeAuditLog(state, 'admin', null, 'package.created', 'credit_packages', pkg.id, {
+          code: pkg.code,
+          priceCents: pkg.priceCents,
+          creditsAmount: pkg.creditsAmount,
+        });
+        return pkg;
+      });
+      res.status(201).json({ package: created });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'DUPLICATE_CODE') {
+        return res.status(409).json({ error: 'DUPLICATE_CODE', message: 'Package code already exists.' });
+      }
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to create package' });
+    }
+  });
+
+  app.patch('/api/admin/packages/:id', requireAdmin, async (req, res) => {
+    const pkgId = Number(req.params.id);
+    const { nameAr, nameEn, priceCents, creditsAmount, isActive, sortOrder } = req.body ?? {};
+    const updated = await db.withTransaction((state) => {
+      const pkg = state.creditPackages.find((p) => p.id === pkgId);
+      if (!pkg) return null;
+      if (typeof nameAr === 'string' && nameAr.trim()) pkg.nameAr = nameAr.trim().slice(0, 120);
+      if (typeof nameEn === 'string' && nameEn.trim()) pkg.nameEn = nameEn.trim().slice(0, 120);
+      if (typeof priceCents === 'number' && Number.isFinite(priceCents) && priceCents >= 0) {
+        pkg.priceCents = Math.round(priceCents);
+      }
+      if (typeof creditsAmount === 'number' && Number.isFinite(creditsAmount) && creditsAmount >= 1) {
+        pkg.creditsAmount = Math.round(creditsAmount);
+      }
+      if (typeof isActive === 'boolean') pkg.isActive = isActive;
+      if (typeof sortOrder === 'number' && Number.isFinite(sortOrder)) {
+        pkg.sortOrder = Math.round(sortOrder);
+      }
+      writeAuditLog(state, 'admin', null, 'package.updated', 'credit_packages', pkg.id, {
+        nameEn: pkg.nameEn,
+        priceCents: pkg.priceCents,
+        creditsAmount: pkg.creditsAmount,
+        isActive: pkg.isActive,
+      });
+      return pkg;
+    });
+    if (!updated) return res.status(404).json({ error: 'NOT_FOUND' });
+    res.json({ package: updated });
+  });
+
+  app.delete('/api/admin/packages/:id', requireAdmin, async (req, res) => {
+    const pkgId = Number(req.params.id);
+    try {
+      const ok = await db.withTransaction((state) => {
+        const idx = state.creditPackages.findIndex((p) => p.id === pkgId);
+        if (idx === -1) return false;
+        const inUse = state.serialNumbers.some((s) => s.targetPackageId === pkgId);
+        if (inUse) throw new Error('PACKAGE_IN_USE');
+        const [removed] = state.creditPackages.splice(idx, 1);
+        writeAuditLog(state, 'admin', null, 'package.deleted', 'credit_packages', pkgId, {
+          code: removed.code,
+        });
+        return true;
+      });
+      if (!ok) return res.status(404).json({ error: 'NOT_FOUND' });
+      res.json({ ok: true });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'PACKAGE_IN_USE') {
+        return res.status(409).json({
+          error: 'PACKAGE_IN_USE',
+          message: 'This package is linked to existing serials. Hide it instead.',
+        });
+      }
+      res.status(500).json({ error: 'SERVER_ERROR' });
+    }
+  });
+
+  app.post('/api/admin/users/:id/expire-subscription', requireAdmin, async (req, res) => {
+    const userId = Number(req.params.id);
+    const count = await db.withTransaction((state) => {
+      let expiredCount = 0;
+      const pastIso = new Date(Date.now() - 1000).toISOString();
+      for (const sub of state.subscriptions) {
+        if (sub.userId === userId && sub.status === 'active') {
+          sub.status = 'expired';
+          sub.endsAt = pastIso;
+          expiredCount += 1;
+        }
+      }
+      writeAuditLog(state, 'admin', null, 'subscription.expired_by_admin', 'users', userId, {
+        expiredCount,
+      });
+      return expiredCount;
+    });
+    res.json({ ok: true, expiredCount: count });
+  });
+
+  app.post('/api/admin/users/:id/adjust-credits', requireAdmin, async (req, res) => {
+    const userId = Number(req.params.id);
+    const { bucket, delta, note } = req.body ?? {};
+    const amount = Number(delta);
+    if (!['trial', 'subscription', 'purchased'].includes(bucket) || !Number.isInteger(amount) || amount === 0) {
+      return res.status(400).json({ error: 'INVALID_ADJUSTMENT', message: 'Provide valid bucket and non-zero integer delta' });
+    }
+
+    try {
+      const wallet = await db.withTransaction((state) => {
+        const w = state.creditWallets.find((item) => item.userId === userId);
+        if (!w) throw new Error('NOT_FOUND');
+        let nextVal = 0;
+        if (bucket === 'trial') {
+          if (w.trialCreditsBalance + amount < 0) throw new Error('NEGATIVE_BALANCE');
+          w.trialCreditsBalance += amount;
+          nextVal = w.trialCreditsBalance;
+        } else if (bucket === 'subscription') {
+          if (w.subscriptionCreditsBalance + amount < 0) throw new Error('NEGATIVE_BALANCE');
+          w.subscriptionCreditsBalance += amount;
+          nextVal = w.subscriptionCreditsBalance;
+        } else {
+          if (w.purchasedCreditsBalance + amount < 0) throw new Error('NEGATIVE_BALANCE');
+          w.purchasedCreditsBalance += amount;
+          nextVal = w.purchasedCreditsBalance;
+        }
+        w.version += 1;
+        w.updatedAt = new Date().toISOString();
+        state.creditTransactions.unshift({
+          id: db.nextId('creditTransactions'),
+          userId,
+          walletBucket: bucket as WalletBucket,
+          transactionType: 'admin_adjustment',
+          amountDelta: amount,
+          balanceAfter: nextVal,
+          referenceType: 'admin',
+          referenceId: null,
+          idempotencyKey: `admin_adj_${userId}_${crypto.randomUUID()}`,
+          note: typeof note === 'string' && note.trim() ? note.trim().slice(0, 150) : 'Admin adjustment',
+          createdAt: w.updatedAt,
+        });
+        writeAuditLog(state, 'admin', null, 'wallet.adjusted', 'users', userId, { bucket, delta: amount });
+        return w;
+      });
+      res.json({ ok: true, wallet });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'NEGATIVE_BALANCE') {
+        return res.status(400).json({ error: 'NEGATIVE_BALANCE', message: 'Cannot reduce credit balance below zero' });
+      }
+      res.status(404).json({ error: 'NOT_FOUND', message: 'User wallet not found' });
+    }
+  });
+
+  app.patch('/api/admin/users/:id/status', requireAdmin, async (req, res) => {
+    const userId = Number(req.params.id);
+    const status = req.body?.status === 'suspended' ? 'suspended' : 'active';
+    const ok = await db.withTransaction((state) => {
+      const u = state.users.find((item) => item.id === userId);
+      if (!u) return false;
+      u.status = status;
+      writeAuditLog(state, 'admin', null, 'user.status_updated', 'users', userId, { status });
+      return true;
+    });
+    if (!ok) return res.status(404).json({ error: 'NOT_FOUND' });
+    res.json({ ok: true });
+  });
+
+  registerBioRoutes(app, {
+    requireUser,
+    getClientIp,
+    buildPublicBaseUrl,
+  });
+
+  rawApp.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    console.error(`Unhandled route error [${req.method} ${req.path}]:`, err);
+    if (res.headersSent) return;
+    if (err instanceof multer.MulterError) {
+      const isTooLarge = err.code === 'LIMIT_FILE_SIZE';
+      return res.status(isTooLarge ? 413 : 400).json({
+        error: err.code || 'UPLOAD_ERROR',
+        message: isTooLarge
+          ? 'Uploaded file exceeds the allowed size limit.'
+          : err.message || 'Upload failed.',
+      });
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    const isDbError = /Access denied|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|Database|mysql|ER_/i.test(msg);
+    if (req.path.startsWith('/api/')) {
+      return res.status(isDbError ? 503 : 500).json({
+        error: isDbError ? 'DATABASE_ERROR' : 'SERVER_ERROR',
+        message: isDbError
+          ? 'Database connection failed. Please check MySQL credentials and Remote MySQL access.'
+          : 'Internal server error',
+      });
+    }
+    res.status(isDbError ? 503 : 500).send('Service temporarily unavailable.');
+  });
+}

@@ -1,0 +1,348 @@
+export type LocaleCode = 'ar' | 'en';
+
+export interface UserSummary {
+  user: {
+    id: number;
+    uuid: string;
+    email: string;
+    status: 'active' | 'suspended';
+    createdAt: string;
+  } | null;
+  profile: {
+    userId: number;
+    fullName: string;
+    phoneNumber?: string | null;
+    companyName: string | null;
+    preferredLocale: LocaleCode;
+    timezone: string;
+    updatedAt: string;
+  } | null;
+  wallet: {
+    userId: number;
+    trialCreditsBalance: number;
+    subscriptionCreditsBalance: number;
+    purchasedCreditsBalance: number;
+    lifetimeCreditsConsumed: number;
+    version: number;
+    updatedAt: string;
+  } | null;
+  hasActivatedSerial?: boolean;
+  serialActivationsCount?: number;
+  activeSubscription: {
+    id: number;
+    planId: number;
+    status: string;
+    sourceType: string;
+    startsAt: string;
+    endsAt: string;
+    plan: SubscriptionPlan;
+  } | null;
+  latestSubscription: {
+    id: number;
+    planId: number;
+    status: string;
+    sourceType: string;
+    startsAt: string;
+    endsAt: string;
+    plan: SubscriptionPlan | null;
+  } | null;
+}
+
+export interface SubscriptionPlan {
+  id: number;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  billingInterval: 'monthly' | 'annual' | 'custom';
+  durationDays: number;
+  priceCents: number;
+  currency: string;
+  creditsPerCycle: number;
+  maxPdfSizeMb: number;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface CreditPackage {
+  id: number;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  creditsAmount: number;
+  priceCents: number;
+  currency: string;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface PdfDocumentItem {
+  id: number;
+  documentToken: string;
+  title: string;
+  originalFilename: string;
+  fileSizeBytes: number;
+  versionNumber: number;
+  isPasswordProtected: boolean;
+  status: 'active' | 'disabled_by_user' | 'disabled_by_admin' | 'deleted';
+  replacedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  qr: {
+    id: number;
+    publicUrl: string;
+    targetPath: string;
+    foregroundHex: string;
+    backgroundHex: string;
+    errorCorrection: 'L' | 'M' | 'Q' | 'H';
+    totalScans: number;
+    lastScannedAt: string | null;
+    isActive: boolean;
+  } | null;
+}
+
+export interface QrAnalyticsData {
+  totalScans: number;
+  uniqueVisitors: number;
+  devices: Record<string, number>;
+  osCounts: Record<string, number>;
+  recentEvents: {
+    id: number;
+    deviceType: string;
+    osFamily: string;
+    browserFamily: string;
+    refererHost: string | null;
+    scannedAt: string;
+  }[];
+}
+
+export interface CreditTransactionItem {
+  id: number;
+  walletBucket: 'trial' | 'subscription' | 'purchased';
+  transactionType: string;
+  amountDelta: number;
+  balanceAfter: number;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface SerialActivationItem {
+  id: number;
+  maskedHint: string;
+  serialType: string;
+  grantedCredits: number;
+  activatedAt: string;
+}
+
+export interface OrderItem {
+  id: number;
+  orderNumber: string;
+  orderType: string;
+  amountCents: number;
+  currency: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface SalesSettings {
+  whatsappNumber: string;
+  telegramHandle: string;
+  paymentInstructionsAr: string;
+  paymentInstructionsEn: string;
+  updatedAt?: string;
+}
+
+export interface SerialOrderRequestItem {
+  id: number;
+  orderCode: string;
+  userId: number;
+  itemType: 'plan' | 'credit_package';
+  itemId: number;
+  itemCode: string;
+  itemTitleAr: string;
+  itemTitleEn: string;
+  amountCents: number;
+  currency: string;
+  note: string;
+  status: 'pending' | 'fulfilled' | 'cancelled';
+  fulfillmentMode: 'issue_code' | 'activate_directly' | null;
+  issuedSerialHint: string | null;
+  adminNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type BioThemePreset =
+  | 'dark_espresso'
+  | 'editorial_ivory'
+  | 'obsidian_gold'
+  | 'cobalt_studio'
+  | 'forest_slate'
+  | 'pure_monochrome';
+
+export type BioLinkIconKey =
+  | 'auto'
+  | 'whatsapp'
+  | 'instagram'
+  | 'facebook'
+  | 'telegram'
+  | 'phone'
+  | 'map'
+  | 'youtube'
+  | 'tiktok'
+  | 'x'
+  | 'linkedin'
+  | 'snapchat'
+  | 'pdf'
+  | 'video'
+  | 'audio'
+  | 'email'
+  | 'website';
+
+export type BioButtonStyle = 'sharp' | 'soft' | 'pill';
+
+export type BioBlockType =
+  | 'link'
+  | 'header'
+  | 'video_embed'
+  | 'audio_embed'
+  | 'pdf_document';
+
+export type BioSocialPlatform =
+  | 'instagram'
+  | 'x'
+  | 'linkedin'
+  | 'youtube'
+  | 'tiktok'
+  | 'whatsapp'
+  | 'telegram'
+  | 'github'
+  | 'website'
+  | 'email';
+
+export interface BioSocialItem {
+  platform: BioSocialPlatform;
+  url: string;
+  label?: string;
+}
+
+export interface BioVcardFields {
+  email: string;
+  phone: string;
+  company: string;
+  jobTitle: string;
+  location: string;
+  website: string;
+}
+
+export interface BioProfile {
+  id: number;
+  userId: number;
+  handle: string;
+  displayName: string;
+  headline: string;
+  bioText: string;
+  avatarUrl: string | null;
+  themePreset: BioThemePreset;
+  buttonStyle: BioButtonStyle;
+  qrForegroundHex: string;
+  qrBackgroundHex: string;
+  qrErrorCorrection: 'L' | 'M' | 'Q' | 'H';
+  socialLinks: BioSocialItem[];
+  vcardFields: BioVcardFields;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BioLinkItem {
+  id: number;
+  bioProfileId: number;
+  blockType: BioBlockType;
+  iconKey?: string | null;
+  title: string;
+  subtitle: string;
+  url: string;
+  linkedPdfId: number | null;
+  isHighlighted: boolean;
+  isActive: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  sortOrder: number;
+  clickCount: number;
+  embedUrl?: string | null;
+  embedProvider?: 'youtube' | 'vimeo' | 'spotify' | 'direct_video' | null;
+  pdfStatus?: string | null;
+  resolvedUrl?: string;
+}
+
+export interface BioActivePdfOption {
+  id: number;
+  title: string;
+  documentToken: string;
+  publicUrl: string;
+}
+
+export interface BioPublicPayload {
+  profile: {
+    handle: string;
+    displayName: string;
+    headline: string;
+    bioText: string;
+    avatarUrl: string | null;
+    themePreset: BioThemePreset;
+    buttonStyle: BioButtonStyle;
+    socialLinks: BioSocialItem[];
+    vcardAvailable: boolean;
+    vcardSummary: {
+      company: string;
+      jobTitle: string;
+      location: string;
+    };
+  };
+  links: Array<{
+    id: number;
+    blockType: BioBlockType;
+    iconKey?: string | null;
+    title: string;
+    subtitle: string;
+    url: string;
+    embedUrl: string | null;
+    embedProvider: 'youtube' | 'vimeo' | 'spotify' | 'direct_video' | null;
+    isHighlighted: boolean;
+  }>;
+  publicUrl: string;
+}
+
+export interface BioAnalyticsData {
+  totalViews: number;
+  directViews: number;
+  qrScans: number;
+  linkClicks: number;
+  vcardDownloads: number;
+  uniqueVisitors: number;
+  ctrPercent: number;
+  devices: Record<string, number>;
+  osCounts: Record<string, number>;
+  browserCounts: Record<string, number>;
+  refererCounts: Record<string, number>;
+  linkBreakdown: Array<{
+    id: number;
+    title: string;
+    blockType: BioBlockType;
+    clicks: number;
+    isActive: boolean;
+  }>;
+  recentEvents: Array<{
+    id: number;
+    eventType: 'view' | 'qr_scan' | 'link_click' | 'vcard_download';
+    linkTitle: string | null;
+    deviceType: string;
+    osFamily: string;
+    browserFamily: string;
+    refererHost: string | null;
+    createdAt: string;
+  }>;
+}
+

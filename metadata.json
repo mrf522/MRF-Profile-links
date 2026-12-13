@@ -1,0 +1,8 @@
+{
+  "name": "Remix MRF-QR ",
+  "description": "MRF-QR Turn Your Files To Digital Qr Code ",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

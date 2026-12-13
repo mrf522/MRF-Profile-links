@@ -1,0 +1,1757 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import {
+  Activity,
+  BarChart3,
+  Check,
+  Copy,
+  CreditCard,
+  Download,
+  ExternalLink,
+  FileText,
+  KeyRound,
+  Link2,
+  Lock,
+  MessageCircle,
+  Pause,
+  Play,
+  QrCode,
+  RefreshCw,
+  Send,
+  ShoppingBag,
+  Sliders,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import type {
+  CreditPackage,
+  CreditTransactionItem,
+  LocaleCode,
+  OrderItem,
+  PdfDocumentItem,
+  QrAnalyticsData,
+  SalesSettings,
+  SerialActivationItem,
+  SerialOrderRequestItem,
+  SubscriptionPlan,
+  UserSummary,
+} from '../types';
+import { getCopy } from '../i18n/translations';
+import { apiRequest, ApiError } from '../lib/api';
+import { buildTelegramUrl, buildWhatsAppUrl } from '../lib/whatsapp';
+import { QrPreviewImage } from './QrPreviewSvg';
+import { BioBuilderStudio } from './BioBuilderStudio';
+import {
+  EmptyDocsArtwork,
+  PdfToQrEmblem,
+  SerialLicenseEmblem,
+} from './BrandEmblems';
+
+type DashboardTab =
+  | 'bio_hub'
+  | 'bio_share'
+  | 'bio_analytics'
+  | 'documents'
+  | 'upload'
+  | 'billing'
+  | 'serial'
+  | 'ledger';
+
+interface UserDashboardProps {
+  locale: LocaleCode;
+  token: string;
+  summary: UserSummary;
+  plans: SubscriptionPlan[];
+  packages: CreditPackage[];
+  salesSettings: SalesSettings;
+  onRefreshSummary: (next?: UserSummary) => void;
+}
+
+export function UserDashboard({
+  locale,
+  token,
+  summary,
+  plans,
+  packages,
+  salesSettings,
+  onRefreshSummary,
+}: UserDashboardProps) {
+  const t = getCopy(locale);
+  const [tab, setTab] = useState<DashboardTab>(() =>
+    summary.hasActivatedSerial ? 'documents' : 'bio_hub'
+  );
+  const [documents, setDocuments] = useState<PdfDocumentItem[]>([]);
+  const [transactions, setTransactions] = useState<CreditTransactionItem[]>([]);
+  const [activations, setActivations] = useState<SerialActivationItem[]>([]);
+  const [orders, setOrders] = useState<OrderItem[]>([]);
+  const [serialOrders, setSerialOrders] = useState<SerialOrderRequestItem[]>([]);
+  const [loadingDocs, setLoadingDocs] = useState(true);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [copiedDocId, setCopiedDocId] = useState<number | null>(null);
+
+  // Upload studio state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadPassword, setUploadPassword] = useState('');
+  const [uploading, setUploading] = useState(false);
+
+  // Replace PDF modal
+  const [replaceTarget, setReplaceTarget] = useState<PdfDocumentItem | null>(null);
+  const [replaceFile, setReplaceFile] = useState<File | null>(null);
+  const [replacing, setReplacing] = useState(false);
+
+  // QR & Password settings modal
+  const [settingsTarget, setSettingsTarget] = useState<PdfDocumentItem | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editFg, setEditFg] = useState('#1E293B');
+  const [editBg, setEditBg] = useState('#FFFFFF');
+  const [editEcc, setEditEcc] = useState<'L' | 'M' | 'Q' | 'H'>('M');
+  const [editPassword, setEditPassword] = useState('');
+  const [removePassword, setRemovePassword] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  // Analytics modal
+  const [analyticsTarget, setAnalyticsTarget] = useState<PdfDocumentItem | null>(null);
+  const [analyticsData, setAnalyticsData] = useState<QrAnalyticsData | null>(null);
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
+
+  // Serial purchase request & redemption
+  const [selectedOrderTarget, setSelectedOrderTarget] = useState<string>('');
+  const [orderNote, setOrderNote] = useState('');
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [serialInput, setSerialInput] = useState('');
+  const [redeeming, setRedeeming] = useState(false);
+
+  useEffect(() => {
+    if (!selectedOrderTarget) {
+      if (plans.length > 0) {
+        setSelectedOrderTarget(`plan:${plans[0].id}`);
+      } else if (packages.length > 0) {
+        setSelectedOrderTarget(`pkg:${packages[0].id}`);
+      }
+    }
+  }, [plans, packages, selectedOrderTarget]);
+
+  const loadData = useCallback(async () => {
+    setLoadingDocs(true);
+    try {
+      const [docsRes, walletRes, serialOrdersRes] = await Promise.all([
+        apiRequest<{ documents: PdfDocumentItem[] }>('/api/pdfs', { token }),
+        apiRequest<
+          UserSummary & {
+            transactions: CreditTransactionItem[];
+            activations: SerialActivationItem[];
+            orders: OrderItem[];
+          }
+        >('/api/wallet', { token }),
+        apiRequest<{ orders: SerialOrderRequestItem[] }>('/api/serial-orders/mine', { token }),
+      ]);
+      setDocuments(Array.isArray(docsRes?.documents) ? docsRes.documents : []);
+      setTransactions(Array.isArray(walletRes?.transactions) ? walletRes.transactions : []);
+      setActivations(Array.isArray(walletRes?.activations) ? walletRes.activations : []);
+      setOrders(Array.isArray(walletRes?.orders) ? walletRes.orders : []);
+      setSerialOrders(Array.isArray(serialOrdersRes?.orders) ? serialOrdersRes.orders : []);
+      onRefreshSummary(walletRes);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setFeedback({ type: 'err', text: err.message });
+      }
+    } finally {
+      setLoadingDocs(false);
+    }
+  }, [token, onRefreshSummary]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const totalScans = useMemo(
+    () => documents.reduce((acc, d) => acc + (d.qr?.totalScans ?? 0), 0),
+    [documents]
+  );
+
+  const hasActivatedSerial = Boolean(summary.hasActivatedSerial);
+  const isExpiredWithoutActiveSub =
+    !summary.activeSubscription && summary.latestSubscription?.status === 'expired';
+
+  const handleCopyUrl = async (doc: PdfDocumentItem) => {
+    if (!doc.qr) return;
+    try {
+      await navigator.clipboard.writeText(doc.qr.publicUrl);
+      setCopiedDocId(doc.id);
+      window.setTimeout(() => setCopiedDocId(null), 1600);
+    } catch {
+      // ignore clipboard restriction
+    }
+  };
+
+  const handleDownloadQr = async (doc: PdfDocumentItem, format: 'svg' | 'png') => {
+    try {
+      const res = await fetch(`/api/pdfs/${doc.id}/qr?format=${format}&download=1`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Download failed');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mrfqr-${doc.documentToken}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setFeedback({
+        type: 'err',
+        text: locale === 'ar' ? 'تعذر تحميل رمز QR' : 'Unable to download QR image',
+      });
+    }
+  };
+
+  const handleDropPdf = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragActive(false);
+    const dropped = e.dataTransfer.files?.[0];
+    if (dropped) {
+      setUploadFile(dropped);
+    }
+  };
+
+  const handleUploadSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!uploadFile) return;
+    setFeedback(null);
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', uploadFile);
+      if (uploadTitle.trim()) fd.append('title', uploadTitle.trim());
+      if (uploadPassword.trim()) fd.append('accessPassword', uploadPassword.trim());
+
+      await apiRequest('/api/pdfs', {
+        method: 'POST',
+        token,
+        formData: fd,
+      });
+
+      setUploadFile(null);
+      setUploadTitle('');
+      setUploadPassword('');
+      setFeedback({
+        type: 'ok',
+        text:
+          locale === 'ar'
+            ? 'تم رفع الملف وإنشاء رمز QR الدائم بنجاح.'
+            : 'PDF uploaded and permanent Dynamic QR Code created.',
+      });
+      await loadData();
+      setTab('documents');
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Upload failed',
+      });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleReplaceSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!replaceTarget || !replaceFile) return;
+    setReplacing(true);
+    setFeedback(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', replaceFile);
+      await apiRequest(`/api/pdfs/${replaceTarget.id}/replace`, {
+        method: 'POST',
+        token,
+        formData: fd,
+      });
+      setReplaceTarget(null);
+      setReplaceFile(null);
+      setFeedback({
+        type: 'ok',
+        text:
+          locale === 'ar'
+            ? 'تم تحديث ملف PDF بنجاح مع بقاء رابط QR كما هو.'
+            : 'PDF file replaced while preserving the exact same QR URL.',
+      });
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Replace failed',
+      });
+    } finally {
+      setReplacing(false);
+    }
+  };
+
+  const openSettingsModal = (doc: PdfDocumentItem) => {
+    setSettingsTarget(doc);
+    setEditTitle(doc.title);
+    setEditFg(doc.qr?.foregroundHex || '#1E293B');
+    setEditBg(doc.qr?.backgroundHex || '#FFFFFF');
+    setEditEcc(doc.qr?.errorCorrection || 'M');
+    setEditPassword('');
+    setRemovePassword(false);
+  };
+
+  const handleSaveSettings = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!settingsTarget) return;
+    setSavingSettings(true);
+    try {
+      await apiRequest(`/api/pdfs/${settingsTarget.id}`, {
+        method: 'PATCH',
+        token,
+        body: {
+          title: editTitle,
+          foregroundHex: editFg,
+          backgroundHex: editBg,
+          errorCorrection: editEcc,
+          accessPassword: editPassword.trim() || undefined,
+          removePassword,
+        },
+      });
+      setSettingsTarget(null);
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Failed to save settings',
+      });
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleToggleStatus = async (doc: PdfDocumentItem) => {
+    const nextStatus = doc.status === 'active' ? 'disabled_by_user' : 'active';
+    try {
+      await apiRequest(`/api/pdfs/${doc.id}`, {
+        method: 'PATCH',
+        token,
+        body: { status: nextStatus },
+      });
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Status update failed',
+      });
+    }
+  };
+
+  const handleDeleteDoc = async (doc: PdfDocumentItem) => {
+    try {
+      await apiRequest(`/api/pdfs/${doc.id}`, {
+        method: 'DELETE',
+        token,
+      });
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Delete failed',
+      });
+    }
+  };
+
+  const openAnalytics = async (doc: PdfDocumentItem) => {
+    setAnalyticsTarget(doc);
+    setAnalyticsData(null);
+    setLoadingAnalytics(true);
+    try {
+      const data = await apiRequest<QrAnalyticsData>(`/api/pdfs/${doc.id}/analytics`, {
+        token,
+      });
+      setAnalyticsData(data);
+    } catch {
+      setAnalyticsData({
+        totalScans: 0,
+        uniqueVisitors: 0,
+        devices: {},
+        osCounts: {},
+        recentEvents: [],
+      });
+    } finally {
+      setLoadingAnalytics(false);
+    }
+  };
+
+  const parsedSelectedTarget = useMemo(() => {
+    const [kind, idStr] = selectedOrderTarget.split(':');
+    const numericId = Number(idStr);
+    if (kind === 'pkg') {
+      const pkg = packages.find((p) => p.id === numericId) || null;
+      return pkg
+        ? {
+            itemType: 'credit_package' as const,
+            itemId: pkg.id,
+            titleAr: pkg.nameAr,
+            titleEn: pkg.nameEn,
+            priceCents: pkg.priceCents,
+          }
+        : null;
+    }
+    const plan = plans.find((p) => p.id === numericId) || plans[0] || null;
+    return plan
+      ? {
+          itemType: 'plan' as const,
+          itemId: plan.id,
+          titleAr: plan.nameAr,
+          titleEn: plan.nameEn,
+          priceCents: plan.priceCents,
+        }
+      : null;
+  }, [selectedOrderTarget, plans, packages]);
+
+  const selectCatalogItemAndGoToSerial = (
+    itemType: 'plan' | 'credit_package',
+    itemId: number
+  ) => {
+    setSelectedOrderTarget(itemType === 'plan' ? `plan:${itemId}` : `pkg:${itemId}`);
+    setTab('serial');
+  };
+
+  const handleCreateSerialOrder = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!parsedSelectedTarget) return;
+    setSubmittingOrder(true);
+    setFeedback(null);
+    try {
+      const res = await apiRequest<{ order: SerialOrderRequestItem }>('/api/serial-orders', {
+        method: 'POST',
+        token,
+        body: {
+          itemType: parsedSelectedTarget.itemType,
+          itemId: parsedSelectedTarget.itemId,
+          note: orderNote.trim(),
+        },
+      });
+      setOrderNote('');
+      setFeedback({
+        type: 'ok',
+        text:
+          locale === 'ar'
+            ? `تم تسجيل طلبك رقم ${res.order.orderCode} بنجاح. يمكنك متابعة الشراء عبر واتساب لتسريع التفعيل.`
+            : `Serial request ${res.order.orderCode} submitted. You can message us on WhatsApp to expedite activation.`,
+      });
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Order request failed',
+      });
+    } finally {
+      setSubmittingOrder(false);
+    }
+  };
+
+  const handleRedeemSerial = async (e: FormEvent) => {
+    e.preventDefault();
+    setRedeeming(true);
+    setFeedback(null);
+    try {
+      const res = await apiRequest<{
+        grantedCredits: number;
+        grantedSubscriptionId: number | null;
+      }>('/api/serials/redeem', {
+        method: 'POST',
+        token,
+        body: { code: serialInput },
+      });
+      setSerialInput('');
+      setFeedback({
+        type: 'ok',
+        text:
+          locale === 'ar'
+            ? `تم تفعيل الرقم التسلسلي بنجاح (+${res.grantedCredits} رصيد).`
+            : `Serial number activated successfully (+${res.grantedCredits} credits).`,
+      });
+      await loadData();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Serial redemption failed',
+      });
+    } finally {
+      setRedeeming(false);
+    }
+  };
+
+  const latestPendingOrder = useMemo(
+    () => serialOrders.find((o) => o.status === 'pending') || null,
+    [serialOrders]
+  );
+
+  const whatsappContactUrl = useMemo(() => {
+    const itemTitle = parsedSelectedTarget
+      ? locale === 'ar'
+        ? parsedSelectedTarget.titleAr
+        : parsedSelectedTarget.titleEn
+      : 'MRF-QR Plan';
+    const itemPrice = parsedSelectedTarget
+      ? `$${(parsedSelectedTarget.priceCents / 100).toFixed(2)}`
+      : '';
+    const customerName = summary.profile?.fullName || summary.user?.email || '';
+    const customerEmail = summary.user?.email || '';
+    const customerPhone = summary.profile?.phoneNumber || '';
+    const lines =
+      locale === 'ar'
+        ? [
+            'مرحباً، أرغب بشراء وتفعيل رقم تسلسلي (Serial Number) لمنصة MRF-QR:',
+            `الباقة المختارة: ${itemTitle} (${itemPrice})`,
+            latestPendingOrder ? `رقم الطلب: ${latestPendingOrder.orderCode}` : '',
+            `الاسم: ${customerName}`,
+            `البريد الإلكتروني: ${customerEmail}`,
+            customerPhone ? `الموبايل: ${customerPhone}` : '',
+          ]
+        : [
+            'Hello, I would like to purchase a Serial Number for MRF-QR:',
+            `Selected Plan: ${itemTitle} (${itemPrice})`,
+            latestPendingOrder ? `Order Ref: ${latestPendingOrder.orderCode}` : '',
+            `Name: ${customerName}`,
+            `Email: ${customerEmail}`,
+            customerPhone ? `Mobile: ${customerPhone}` : '',
+          ];
+    return buildWhatsAppUrl(salesSettings.whatsappNumber || '07729298910', lines.filter(Boolean).join('\n'));
+  }, [parsedSelectedTarget, locale, summary, latestPendingOrder, salesSettings.whatsappNumber]);
+
+  const telegramContactUrl = useMemo(
+    () => buildTelegramUrl(salesSettings.telegramHandle || ''),
+    [salesSettings.telegramHandle]
+  );
+
+  const wallet = summary.wallet;
+
+  const navItems = [
+    { id: 'bio_hub', label: t.tabBioHub, icon: Link2 },
+    { id: 'bio_share', label: t.tabBioShare, icon: QrCode },
+    { id: 'bio_analytics', label: t.tabBioAnalytics, icon: Activity },
+    { id: 'documents', label: t.tabDocuments, icon: FileText },
+    { id: 'upload', label: t.tabUpload, icon: Upload },
+    { id: 'serial', label: t.tabSerial, icon: KeyRound },
+    { id: 'billing', label: t.tabBilling, icon: CreditCard },
+    { id: 'ledger', label: t.tabLedger, icon: BarChart3 },
+  ] as const;
+
+  const activePlanName = summary.activeSubscription
+    ? locale === 'ar'
+      ? summary.activeSubscription.plan.nameAr
+      : summary.activeSubscription.plan.nameEn
+    : isExpiredWithoutActiveSub
+    ? t.subExpired
+    : t.subNone;
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      <div className="flex flex-col lg:flex-row gap-6 items-start">
+        {/* Executive Obsidian Navy Sidebar Rail (Desktop) */}
+        <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-[#0B1221] text-[#F5F2EB] border border-[#1E2C47] rounded-xl overflow-hidden sticky top-6">
+          <div className="p-5 border-b border-[#1E2C47]">
+            <div className="text-sm font-bold text-[#F8F7F4] truncate">
+              {summary.profile?.fullName || summary.user?.email}
+            </div>
+            <div className="mt-1 text-xs font-mono text-slate-400 truncate" dir="ltr">
+              {summary.user?.email}
+            </div>
+            {summary.profile?.phoneNumber && (
+              <div className="mt-1 text-xs font-mono text-[#D9AE57] truncate" dir="ltr">
+                {summary.profile.phoneNumber}
+              </div>
+            )}
+          </div>
+
+          <nav className="p-2.5 space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[#D9AE57] text-[#0B1221] font-bold'
+                      : 'text-slate-300 hover:bg-[#131E35] hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="p-4 border-t border-[#1E2C47] bg-[#111B30] space-y-2.5 text-xs">
+            <div className="flex items-center justify-between text-slate-400">
+              <span>{t.subscriptionStatus}</span>
+              <span className="font-semibold text-[#D9AE57]">{activePlanName}</span>
+            </div>
+            <div className="flex items-center justify-between text-slate-400">
+              <span>{t.subscriptionCredits}</span>
+              <span className="font-mono font-bold tabular-nums text-[#F8F7F4]">
+                {wallet?.subscriptionCreditsBalance ?? 0}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-slate-400">
+              <span>{t.purchasedCredits}</span>
+              <span className="font-mono font-bold tabular-nums text-[#F8F7F4]">
+                {wallet?.purchasedCreditsBalance ?? 0}
+              </span>
+            </div>
+          </div>
+        </aside>
+
+        {/* Mobile Nav Tabs */}
+        <div className="lg:hidden w-full flex overflow-x-auto gap-1.5 p-1.5 bg-[#0B1221] border border-[#1E2C47] rounded-xl">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
+                  active ? 'bg-[#D9AE57] text-[#0B1221] font-bold' : 'text-slate-300 hover:bg-[#131E35]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Main Workspace Content */}
+        <div className="flex-1 min-w-0 w-full space-y-5">
+          {/* Compact Metric Strip */}
+          <div className="bg-white border border-[#DFDCD2] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-6">
+              <div>
+                <div className="text-xs text-slate-500">{t.subscriptionCredits}</div>
+                <div className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-[#0B1221]">
+                  {wallet?.subscriptionCreditsBalance ?? 0}
+                </div>
+              </div>
+              <div className="h-9 w-px bg-[#E5E2D9] hidden sm:block" />
+              <div>
+                <div className="text-xs text-slate-500">{t.purchasedCredits}</div>
+                <div className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-[#0B1221]">
+                  {wallet?.purchasedCreditsBalance ?? 0}
+                </div>
+              </div>
+              <div className="h-9 w-px bg-[#E5E2D9] hidden sm:block" />
+              <div>
+                <div className="text-xs text-slate-500">{t.totalScans}</div>
+                <div className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-[#966B1D]">
+                  {totalScans}
+                </div>
+              </div>
+            </div>
+
+            {tab !== 'upload' && (
+              <button
+                type="button"
+                onClick={() => setTab(hasActivatedSerial ? 'upload' : 'serial')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#F5F2EB] bg-[#0B1221] hover:bg-[#16223B] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {hasActivatedSerial ? (
+                  <>
+                    <Upload className="w-3.5 h-3.5 text-[#D9AE57]" />
+                    <span>{t.tabUpload}</span>
+                  </>
+                ) : (
+                  <>
+                    <KeyRound className="w-3.5 h-3.5 text-[#D9AE57]" />
+                    <span>{t.goToSerialBtn}</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+
+          {!hasActivatedSerial && !tab.startsWith('bio_') && (
+            <div className="bg-[#0B1221] text-[#F5F2EB] border border-[#C69749]/60 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-4 min-w-0">
+                <img
+                  src="/src/assets/images/showcase_serial_card_1796687472279.jpg"
+                  referrerPolicy="no-referrer"
+                  alt=""
+                  className="hidden sm:block w-24 h-16 object-cover rounded-lg border border-[#243454] shrink-0"
+                />
+                <div className="flex items-start gap-3 min-w-0">
+                  <SerialLicenseEmblem />
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[#D9AE57]">
+                      {t.serialRequiredBannerTitle}
+                    </div>
+                    <p className="mt-1 text-xs text-slate-300 leading-relaxed max-w-2xl">
+                      {t.serialRequiredBannerBody}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab('serial')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#0B1221] bg-[#D9AE57] hover:bg-[#E4BE70] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>{t.goToSerialBtn}</span>
+              </button>
+            </div>
+          )}
+
+          {isExpiredWithoutActiveSub && !tab.startsWith('bio_') && (
+            <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 sm:p-5 text-rose-950">
+              <div className="text-sm font-bold">{t.expiredBannerTitle}</div>
+              <p className="mt-1 text-xs text-rose-800 leading-relaxed">{t.expiredBannerBody}</p>
+            </div>
+          )}
+
+          {feedback && (
+            <div
+              className={`rounded-xl px-4 py-3 text-xs border flex items-center justify-between gap-3 ${
+                feedback.type === 'ok'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                  : 'bg-red-50 border-red-200 text-red-950'
+              }`}
+            >
+              <span>{feedback.text}</span>
+              <button
+                type="button"
+                onClick={() => setFeedback(null)}
+                className="p-0.5 opacity-70 hover:opacity-100 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* BIO TABS: Link-in-Bio Hub, Share/vCard/Signature Kit, and Bio Analytics */}
+          {(tab === 'bio_hub' || tab === 'bio_share' || tab === 'bio_analytics') && (
+            <BioBuilderStudio mode={tab} locale={locale} token={token} />
+          )}
+
+          {/* TAB 1: Documents & Dynamic QR Codes */}
+          {tab === 'documents' && (
+            <section className="space-y-4">
+              {loadingDocs ? (
+                <div className="bg-white border border-[#DFDCD2] rounded-xl p-10 text-center text-xs text-slate-500">
+                  {locale === 'ar' ? 'جارٍ تحميل المستندات...' : 'Loading documents...'}
+                </div>
+              ) : documents.length === 0 ? (
+                <div className="bg-white border border-[#DFDCD2] rounded-xl p-10 sm:p-12 text-center">
+                  <EmptyDocsArtwork />
+                  <h3 className="mt-4 text-base font-bold text-[#0B1221]">{t.noDocsTitle}</h3>
+                  <p className="mt-2 text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
+                    {hasActivatedSerial ? t.noDocsBody : t.serialRequiredBannerBody}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setTab(hasActivatedSerial ? 'upload' : 'serial')}
+                    className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-[#F5F2EB] bg-[#0B1221] hover:bg-[#16223B] rounded-lg cursor-pointer whitespace-nowrap"
+                  >
+                    {hasActivatedSerial ? (
+                      <>
+                        <Upload className="w-3.5 h-3.5 text-[#D9AE57]" />
+                        <span>{t.tabUpload}</span>
+                      </>
+                    ) : (
+                      <>
+                        <KeyRound className="w-3.5 h-3.5 text-[#D9AE57]" />
+                        <span>{t.goToSerialBtn}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              ) : (
+                documents.map((doc) => (
+                  <div
+                    key={doc.id}
+                    className="bg-white border border-[#DFDCD2] rounded-xl p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-5"
+                  >
+                    <div className="flex flex-col sm:flex-row items-start gap-4 min-w-0">
+                      {doc.qr && (
+                        <div className="p-2.5 bg-[#F8F7F4] border border-[#DFDCD2] rounded-lg shrink-0">
+                          <QrPreviewImage
+                            url={doc.qr.publicUrl}
+                            foregroundHex={doc.qr.foregroundHex}
+                            backgroundHex={doc.qr.backgroundHex}
+                            errorCorrection={doc.qr.errorCorrection}
+                            title={doc.title}
+                            size={100}
+                          />
+                        </div>
+                      )}
+
+                      <div className="min-w-0 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <h3 className="text-base font-bold text-[#0B1221] truncate">
+                            {doc.title}
+                          </h3>
+                          <span className="text-slate-300">·</span>
+                          <span
+                            className={
+                              doc.status === 'active'
+                                ? 'font-semibold text-emerald-700'
+                                : 'font-semibold text-slate-500'
+                            }
+                          >
+                            {doc.status === 'active' ? t.activeLabel : t.disabledLabel}
+                          </span>
+                          {doc.isPasswordProtected && (
+                            <>
+                              <span className="text-slate-300">·</span>
+                              <span className="inline-flex items-center gap-1 text-slate-600">
+                                <Lock className="w-3 h-3 text-[#966B1D]" /> {t.protectedLabel}
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-mono tabular-nums">
+                          <span>{doc.originalFilename}</span>
+                          <span>·</span>
+                          <span>{(doc.fileSizeBytes / 1024).toFixed(1)} KB</span>
+                          <span>·</span>
+                          <span>
+                            {t.versionLabel}
+                            {doc.versionNumber}
+                          </span>
+                          <span>·</span>
+                          <span className="font-semibold text-[#0B1221]">
+                            {doc.qr?.totalScans ?? 0} {t.scansLabel}
+                          </span>
+                        </div>
+
+                        {doc.qr && (
+                          <div className="pt-0.5 flex flex-wrap items-center gap-2" dir="ltr">
+                            <code className="text-xs bg-[#F8F7F4] border border-[#DFDCD2] px-2.5 py-1 rounded-lg text-slate-700 truncate max-w-sm">
+                              {doc.qr.publicUrl}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyUrl(doc)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-[#DFDCD2] rounded-lg hover:bg-[#F4F3EF] cursor-pointer whitespace-nowrap"
+                            >
+                              {copiedDocId === doc.id ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-600" />
+                                  <span>{t.copied}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>{t.copyLink}</span>
+                                </>
+                              )}
+                            </button>
+                            <a
+                              href={doc.qr.publicUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-[#DFDCD2] rounded-lg hover:bg-[#F4F3EF] whitespace-nowrap"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              <span>{t.openLink}</span>
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Action Toolbar */}
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadQr(doc, 'svg')}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-[#F5F2EB] bg-[#0B1221] hover:bg-[#16223B] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[#D9AE57]" />
+                        <span>{t.downloadSvg}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadQr(doc, 'png')}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-[#ECEAE3] border border-[#DFDCD2] rounded-lg hover:bg-[#E2DFD5] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{t.downloadPng}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplaceTarget(doc);
+                          setReplaceFile(null);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-[#DFDCD2] rounded-lg hover:bg-[#F4F3EF] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>{t.replacePdf}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openAnalytics(doc)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-[#DFDCD2] rounded-lg hover:bg-[#F4F3EF] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <BarChart3 className="w-3.5 h-3.5" />
+                        <span>{t.analytics}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openSettingsModal(doc)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-[#DFDCD2] rounded-lg hover:bg-[#F4F3EF] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Sliders className="w-3.5 h-3.5" />
+                        <span>{t.qrSettings}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStatus(doc)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-[#DFDCD2] rounded-lg hover:bg-[#F4F3EF] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {doc.status === 'active' ? (
+                          <>
+                            <Pause className="w-3.5 h-3.5" />
+                            <span>{t.disableDoc}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3.5 h-3.5" />
+                            <span>{t.enableDoc}</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteDoc(doc)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{t.deleteDoc}</span>
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </section>
+          )}
+
+          {/* TAB 2: Upload New PDF */}
+          {tab === 'upload' && (
+            <section className="bg-white border border-[#DFDCD2] rounded-xl p-6 sm:p-8 max-w-2xl">
+              <div className="flex items-start gap-3.5">
+                <PdfToQrEmblem />
+                <div>
+                  <h2 className="text-lg font-bold text-[#0B1221]">{t.uploadTitle}</h2>
+                  <p className="mt-1 text-xs text-slate-500">{t.uploadRuleNote}</p>
+                </div>
+              </div>
+
+              {!hasActivatedSerial ? (
+                <div className="mt-6 p-7 bg-[#0B1221] text-[#F5F2EB] border border-[#C69749]/60 rounded-xl text-center space-y-4">
+                  <div className="flex justify-center">
+                    <SerialLicenseEmblem />
+                  </div>
+                  <h3 className="text-sm font-bold text-[#D9AE57]">
+                    {t.serialRequiredBannerTitle}
+                  </h3>
+                  <p className="text-xs text-slate-300 max-w-md mx-auto leading-relaxed">
+                    {t.serialRequiredBannerBody}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setTab('serial')}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-[#0B1221] bg-[#D9AE57] hover:bg-[#E4BE70] rounded-lg cursor-pointer whitespace-nowrap"
+                  >
+                    <KeyRound className="w-4 h-4" />
+                    <span>{t.goToSerialBtn}</span>
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleUploadSubmit} className="mt-6 space-y-5">
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragActive(true);
+                    }}
+                    onDragLeave={() => setDragActive(false)}
+                    onDrop={handleDropPdf}
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`border-2 border-dashed rounded-xl p-8 text-center transition-colors cursor-pointer ${
+                      dragActive
+                        ? 'border-[#C69749] bg-[#FAF6EC]'
+                        : 'border-[#D4D0C5] hover:border-[#0B1221] bg-[#F8F7F4]'
+                    }`}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                      className="hidden"
+                    />
+                    <Upload className="w-6 h-6 text-[#966B1D] mx-auto" />
+                    {uploadFile ? (
+                      <div className="mt-3">
+                        <div className="text-sm font-semibold text-[#0B1221]">{uploadFile.name}</div>
+                        <div className="mt-1 text-xs font-mono text-[#966B1D] tabular-nums">
+                          {(uploadFile.size / 1024).toFixed(1)} KB
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="mt-3 text-xs text-slate-600">{t.dropzoneHint}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      {t.docTitleLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={uploadTitle}
+                      onChange={(e) => setUploadTitle(e.target.value)}
+                      placeholder={t.docTitlePlaceholder}
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      {t.docPasswordLabel}
+                    </label>
+                    <input
+                      type="password"
+                      value={uploadPassword}
+                      onChange={(e) => setUploadPassword(e.target.value)}
+                      placeholder={t.docPasswordPlaceholder}
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={uploading || !uploadFile}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-[#F5F2EB] bg-[#0B1221] hover:bg-[#16223B] rounded-lg disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <Upload className="w-4 h-4 text-[#D9AE57]" />
+                    <span>{uploading ? t.uploading : t.uploadSubmit}</span>
+                  </button>
+                </form>
+              )}
+            </section>
+          )}
+
+          {/* TAB 3: Plans & Credit Packages */}
+          {tab === 'billing' && (
+            <section className="space-y-6">
+              <div>
+                <h2 className="text-base font-bold text-[#0B1221] mb-3">{t.plansHeading}</h2>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                  {plans.map((plan, idx) => {
+                    const isFeatured = idx === 1;
+                    return (
+                      <div
+                        key={plan.id}
+                        className={`rounded-xl p-6 flex flex-col justify-between border ${
+                          isFeatured
+                            ? 'bg-[#0B1221] text-[#F5F2EB] border-[#C69749]'
+                            : 'bg-white text-slate-900 border-[#DFDCD2]'
+                        }`}
+                      >
+                        <div>
+                          <div
+                            className={`text-base font-bold ${
+                              isFeatured ? 'text-[#F8F7F4]' : 'text-[#0B1221]'
+                            }`}
+                          >
+                            {locale === 'ar' ? plan.nameAr : plan.nameEn}
+                          </div>
+                          <p
+                            className={`mt-1 text-xs ${
+                              isFeatured ? 'text-slate-300' : 'text-slate-600'
+                            }`}
+                          >
+                            {locale === 'ar' ? plan.descriptionAr : plan.descriptionEn}
+                          </p>
+                          <div className="mt-4 flex items-baseline gap-1 font-mono tabular-nums">
+                            <span
+                              className={`text-3xl font-bold ${
+                                isFeatured ? 'text-[#D9AE57]' : 'text-[#0B1221]'
+                              }`}
+                            >
+                              ${(plan.priceCents / 100).toFixed(2)}
+                            </span>
+                            <span
+                              className={`text-xs ${
+                                isFeatured ? 'text-slate-400' : 'text-slate-500'
+                              }`}
+                            >
+                              {plan.billingInterval === 'annual'
+                                ? locale === 'ar'
+                                  ? '/ سنة'
+                                  : '/ year'
+                                : plan.billingInterval === 'custom'
+                                ? locale === 'ar'
+                                  ? `/ ${plan.durationDays} يوم`
+                                  : `/ ${plan.durationDays}d`
+                                : t.perMonth}
+                            </span>
+                          </div>
+                          <div
+                            className={`mt-4 pt-3 border-t text-xs space-y-1.5 font-mono tabular-nums ${
+                              isFeatured
+                                ? 'border-[#1E2C47] text-slate-300'
+                                : 'border-[#ECEAE3] text-slate-600'
+                            }`}
+                          >
+                            <div>
+                              {plan.creditsPerCycle} {t.creditsUnit} / {plan.durationDays}d
+                            </div>
+                            <div>
+                              {t.maxFileSize}: {plan.maxPdfSizeMb} MB
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => selectCatalogItemAndGoToSerial('plan', plan.id)}
+                          className={`mt-5 w-full py-2.5 px-3 text-xs font-bold rounded-lg cursor-pointer transition-colors ${
+                            isFeatured
+                              ? 'bg-[#D9AE57] hover:bg-[#E4BE70] text-[#0B1221]'
+                              : 'bg-[#0B1221] hover:bg-[#16223B] text-[#F5F2EB]'
+                          }`}
+                        >
+                          {t.subscribeNow}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#DFDCD2] rounded-xl p-6">
+                <h2 className="text-base font-bold text-[#0B1221]">{t.packagesHeading}</h2>
+                <p className="text-xs text-slate-500 mt-0.5 mb-4">{t.packagesSubnote}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {packages.map((pkg) => (
+                    <div
+                      key={pkg.id}
+                      className="bg-[#F8F7F4] border border-[#DFDCD2] rounded-lg p-4 flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="text-sm font-bold text-[#0B1221]">
+                          {locale === 'ar' ? pkg.nameAr : pkg.nameEn}
+                        </div>
+                        <div className="mt-2.5 flex items-baseline justify-between font-mono tabular-nums">
+                          <span className="text-xl font-bold text-[#0B1221]">
+                            +{pkg.creditsAmount} {t.creditsUnit}
+                          </span>
+                          <span className="text-sm text-[#966B1D] font-bold">
+                            ${(pkg.priceCents / 100).toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => selectCatalogItemAndGoToSerial('credit_package', pkg.id)}
+                        className="mt-4 w-full py-2 px-3 text-xs font-semibold text-[#0B1221] bg-white border border-[#D4D0C5] rounded-lg hover:bg-[#ECEAE3] cursor-pointer"
+                      >
+                        {t.buyCreditsNow}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* TAB 4: 2-Step Serial Number Purchase & Activation Hub */}
+          {tab === 'serial' && (
+            <section className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Step 1: Request or Buy via WhatsApp */}
+                <div className="bg-white border border-[#DFDCD2] rounded-xl p-6 sm:p-7 flex flex-col justify-between space-y-5">
+                  <div>
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-lg bg-[#0B1221] border border-[#1E2C47] flex items-center justify-center text-[#D9AE57] shrink-0">
+                        <ShoppingBag className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h2 className="text-base font-bold text-[#0B1221]">{t.serialStep1Title}</h2>
+                        <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                          {locale === 'ar'
+                            ? salesSettings.paymentInstructionsAr
+                            : salesSettings.paymentInstructionsEn}
+                        </p>
+                      </div>
+                    </div>
+
+                    <form onSubmit={handleCreateSerialOrder} className="mt-5 space-y-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                          {t.selectPlanOrPack}
+                        </label>
+                        <select
+                          value={selectedOrderTarget}
+                          onChange={(e) => setSelectedOrderTarget(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
+                        >
+                          <optgroup label={t.plansHeading}>
+                            {plans.map((p) => (
+                              <option key={`plan:${p.id}`} value={`plan:${p.id}`}>
+                                {(locale === 'ar' ? p.nameAr : p.nameEn)} — ${(p.priceCents / 100).toFixed(2)} ({p.creditsPerCycle} {t.creditsUnit})
+                              </option>
+                            ))}
+                          </optgroup>
+                          {packages.length > 0 && (
+                            <optgroup label={t.packagesHeading}>
+                              {packages.map((pkg) => (
+                                <option key={`pkg:${pkg.id}`} value={`pkg:${pkg.id}`}>
+                                  {(locale === 'ar' ? pkg.nameAr : pkg.nameEn)} — ${(pkg.priceCents / 100).toFixed(2)} (+{pkg.creditsAmount} {t.creditsUnit})
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                          {t.orderNoteLabel}
+                        </label>
+                        <input
+                          type="text"
+                          value={orderNote}
+                          onChange={(e) => setOrderNote(e.target.value)}
+                          placeholder={t.orderNotePlaceholder}
+                          maxLength={280}
+                          className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                        <button
+                          type="submit"
+                          disabled={submittingOrder || !parsedSelectedTarget}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-[#F5F2EB] bg-[#0B1221] hover:bg-[#16223B] rounded-lg disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                        >
+                          <Send className="w-4 h-4 text-[#D9AE57]" />
+                          <span>{submittingOrder ? t.submittingOrder : t.submitSerialOrder}</span>
+                        </button>
+
+                        {whatsappContactUrl && (
+                          <a
+                            href={whatsappContactUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-teal-900 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg whitespace-nowrap"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                            <span>{t.contactWhatsappBtn}</span>
+                          </a>
+                        )}
+
+                        {telegramContactUrl && (
+                          <a
+                            href={telegramContactUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-slate-800 bg-[#ECEAE3] border border-[#DFDCD2] hover:bg-[#E2DFD5] rounded-lg whitespace-nowrap"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>{t.contactTelegramBtn}</span>
+                          </a>
+                        )}
+                      </div>
+                    </form>
+                  </div>
+
+                  {salesSettings.whatsappNumber && (
+                    <div className="pt-3 border-t border-[#ECEAE3] flex items-center justify-between text-xs text-slate-500">
+                      <span>{locale === 'ar' ? 'رقم مبيعات واتساب:' : 'Sales WhatsApp:'}</span>
+                      <span className="font-mono font-semibold text-teal-800 tabular-nums" dir="ltr">
+                        {salesSettings.whatsappNumber}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Step 2: Redeem Received Serial Number */}
+                <div className="bg-white border border-[#DFDCD2] rounded-xl overflow-hidden flex flex-col justify-between">
+                  <div className="p-6 sm:p-7">
+                    <div className="flex items-start gap-3">
+                      <SerialLicenseEmblem />
+                      <div>
+                        <h2 className="text-base font-bold text-[#0B1221]">{t.serialStep2Title}</h2>
+                        <p className="mt-1 text-xs text-slate-500 leading-relaxed">{t.serialNote}</p>
+                      </div>
+                    </div>
+
+                    <form onSubmit={handleRedeemSerial} className="mt-5 space-y-4">
+                      <input
+                        type="text"
+                        required
+                        dir="ltr"
+                        value={serialInput}
+                        onChange={(e) => setSerialInput(e.target.value)}
+                        placeholder={t.serialPlaceholder}
+                        className="w-full px-4 py-3 text-sm font-mono uppercase tracking-wider bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={redeeming || !serialInput.trim()}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-[#0B1221] bg-[#D9AE57] hover:bg-[#E4BE70] rounded-lg disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                      >
+                        <KeyRound className="w-4 h-4" />
+                        <span>{redeeming ? '...' : t.serialActivateBtn}</span>
+                      </button>
+                    </form>
+                  </div>
+
+                  <div className="h-36 bg-[#0B1221] border-t border-[#DFDCD2]">
+                    <img
+                      src="/src/assets/images/executive_serial_keycard_1796690337965.jpg"
+                      referrerPolicy="no-referrer"
+                      alt="MRF-QR Serial License Card"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* My Serial Requests Table */}
+              <div className="bg-white border border-[#DFDCD2] rounded-xl overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-[#DFDCD2] bg-[#F8F7F4]">
+                  <h3 className="text-sm font-bold text-[#0B1221]">{t.myOrdersHeading}</h3>
+                </div>
+                {serialOrders.length === 0 ? (
+                  <p className="p-6 text-xs text-slate-500">{t.noOrdersYet}</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-start">
+                      <thead className="bg-[#F8F7F4] border-b border-[#DFDCD2] text-slate-600">
+                        <tr>
+                          <th className="py-2.5 px-4 text-start font-semibold">
+                            {locale === 'ar' ? 'رقم الطلب' : 'Order Ref'}
+                          </th>
+                          <th className="py-2.5 px-4 text-start font-semibold">
+                            {locale === 'ar' ? 'الباقة' : 'Plan / Pack'}
+                          </th>
+                          <th className="py-2.5 px-4 text-end font-semibold">
+                            {locale === 'ar' ? 'السعر' : 'Amount'}
+                          </th>
+                          <th className="py-2.5 px-4 text-start font-semibold">
+                            {locale === 'ar' ? 'الحالة' : 'Status'}
+                          </th>
+                          <th className="py-2.5 px-4 text-start font-semibold">
+                            {locale === 'ar' ? 'السيريال / الملاحظة' : 'Serial / Note'}
+                          </th>
+                          <th className="py-2.5 px-4 text-end font-semibold">
+                            {locale === 'ar' ? 'التاريخ' : 'Date'}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#ECEAE3]">
+                        {serialOrders.map((ord) => (
+                          <tr key={ord.id} className="hover:bg-[#F8F7F4]">
+                            <td className="py-3 px-4 font-mono font-semibold text-[#0B1221] whitespace-nowrap" dir="ltr">
+                              {ord.orderCode}
+                            </td>
+                            <td className="py-3 px-4 text-slate-800 font-medium">
+                              {locale === 'ar' ? ord.itemTitleAr : ord.itemTitleEn}
+                            </td>
+                            <td className="py-3 px-4 text-end font-mono tabular-nums font-semibold text-[#0B1221]">
+                              ${(ord.amountCents / 100).toFixed(2)}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <span
+                                className={`font-semibold ${
+                                  ord.status === 'fulfilled'
+                                    ? 'text-emerald-700'
+                                    : ord.status === 'cancelled'
+                                    ? 'text-red-700'
+                                    : 'text-[#966B1D]'
+                                }`}
+                              >
+                                {ord.status === 'fulfilled'
+                                  ? t.statusFulfilled
+                                  : ord.status === 'cancelled'
+                                  ? t.statusCancelled
+                                  : t.statusPending}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-slate-600">
+                              {ord.issuedSerialHint && (
+                                <div className="font-mono text-[#0B1221]" dir="ltr">
+                                  {ord.issuedSerialHint}
+                                  {ord.fulfillmentMode === 'activate_directly'
+                                    ? locale === 'ar'
+                                      ? ' (تفعيل مباشر)'
+                                      : ' (Direct)'
+                                    : ''}
+                                </div>
+                              )}
+                              {ord.adminNote && (
+                                <div className="text-[11px] text-slate-500">{ord.adminNote}</div>
+                              )}
+                              {!ord.issuedSerialHint && !ord.adminNote && (ord.note || '—')}
+                            </td>
+                            <td className="py-3 px-4 text-end font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                              {new Date(ord.createdAt).toLocaleDateString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* TAB 5: Credit Ledger, Activations & Orders */}
+          {tab === 'ledger' && (
+            <section className="space-y-6">
+              <div className="bg-white border border-[#DFDCD2] rounded-xl overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-[#DFDCD2] bg-[#F8F7F4]">
+                  <h3 className="text-sm font-bold text-[#0B1221]">{t.ledgerHeading}</h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-start">
+                    <thead className="bg-[#F8F7F4] border-b border-[#DFDCD2] text-slate-600">
+                      <tr>
+                        <th className="py-2.5 px-4 text-start font-semibold">Date</th>
+                        <th className="py-2.5 px-4 text-start font-semibold">Bucket</th>
+                        <th className="py-2.5 px-4 text-start font-semibold">Type</th>
+                        <th className="py-2.5 px-4 text-end font-semibold">Delta</th>
+                        <th className="py-2.5 px-4 text-end font-semibold">Balance</th>
+                        <th className="py-2.5 px-4 text-start font-semibold">Note</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#ECEAE3]">
+                      {transactions.map((tx) => (
+                        <tr key={tx.id} className="hover:bg-[#F8F7F4]">
+                          <td className="py-2.5 px-4 font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                            {new Date(tx.createdAt).toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-4">
+                            {tx.walletBucket === 'trial'
+                              ? t.bucketTrial
+                              : tx.walletBucket === 'subscription'
+                              ? t.bucketSubscription
+                              : t.bucketPurchased}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono text-slate-700">{tx.transactionType}</td>
+                          <td
+                            className={`py-2.5 px-4 text-end font-mono tabular-nums font-semibold ${
+                              tx.amountDelta > 0 ? 'text-[#966B1D]' : 'text-[#0B1221]'
+                            }`}
+                          >
+                            {tx.amountDelta > 0 ? `+${tx.amountDelta}` : tx.amountDelta}
+                          </td>
+                          <td className="py-2.5 px-4 text-end font-mono tabular-nums text-slate-700">
+                            {tx.balanceAfter}
+                          </td>
+                          <td className="py-2.5 px-4 text-slate-600">{tx.note || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-white border border-[#DFDCD2] rounded-xl overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-[#DFDCD2] bg-[#F8F7F4]">
+                    <h3 className="text-sm font-bold text-[#0B1221]">{t.activationsHeading}</h3>
+                  </div>
+                  <div className="divide-y divide-[#ECEAE3] text-xs">
+                    {activations.length === 0 ? (
+                      <p className="p-4 text-slate-400">—</p>
+                    ) : (
+                      activations.map((a) => (
+                        <div key={a.id} className="p-3.5 flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-mono font-semibold text-[#0B1221]">{a.maskedHint}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {a.serialType} · {new Date(a.activatedAt).toLocaleDateString()}
+                            </div>
+                          </div>
+                          <span className="font-mono tabular-nums font-semibold text-[#966B1D]">
+                            +{a.grantedCredits}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-white border border-[#DFDCD2] rounded-xl overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-[#DFDCD2] bg-[#F8F7F4]">
+                    <h3 className="text-sm font-bold text-[#0B1221]">{t.ordersHeading}</h3>
+                  </div>
+                  <div className="divide-y divide-[#ECEAE3] text-xs">
+                    {orders.length === 0 ? (
+                      <p className="p-4 text-slate-400">—</p>
+                    ) : (
+                      orders.map((o) => (
+                        <div key={o.id} className="p-3.5 flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-mono font-semibold text-[#0B1221]">{o.orderNumber}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {o.orderType} · {new Date(o.createdAt).toLocaleDateString()}
+                            </div>
+                          </div>
+                          <span className="font-mono tabular-nums font-semibold text-[#0B1221]">
+                            ${(o.amountCents / 100).toFixed(2)}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+
+      {/* MODAL: Replace PDF */}
+      {replaceTarget && (
+        <div className="fixed inset-0 z-50 bg-[#0B1221]/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[#DFDCD2] rounded-xl max-w-md w-full p-6 shadow-xl">
+            <h3 className="text-base font-bold text-[#0B1221]">{t.replaceModalTitle}</h3>
+            <p className="mt-1 text-xs text-slate-500">{t.replaceModalHint}</p>
+            <form onSubmit={handleReplaceSubmit} className="mt-4 space-y-4">
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                required
+                onChange={(e) => setReplaceFile(e.target.files?.[0] || null)}
+                className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border file:border-[#D4D0C5] file:text-xs file:font-semibold file:bg-[#F8F7F4]"
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReplaceTarget(null)}
+                  className="px-3.5 py-2 text-xs font-medium text-slate-700 border border-[#DFDCD2] rounded-lg cursor-pointer"
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="submit"
+                  disabled={replacing || !replaceFile}
+                  className="px-4 py-2 text-xs font-bold text-[#F5F2EB] bg-[#0B1221] rounded-lg hover:bg-[#16223B] disabled:opacity-50 cursor-pointer"
+                >
+                  {replacing ? '...' : t.confirmReplace}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: QR Settings & Password Protection */}
+      {settingsTarget && (
+        <div className="fixed inset-0 z-50 bg-[#0B1221]/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[#DFDCD2] rounded-xl max-w-md w-full p-6 shadow-xl">
+            <h3 className="text-base font-bold text-[#0B1221]">{t.qrSettings}</h3>
+            <form onSubmit={handleSaveSettings} className="mt-4 space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t.docTitleLabel}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {t.fgColor}
+                  </label>
+                  <input
+                    type="color"
+                    value={editFg}
+                    onChange={(e) => setEditFg(e.target.value)}
+                    className="w-full h-9 border border-[#D4D0C5] rounded-lg cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {t.bgColor}
+                  </label>
+                  <input
+                    type="color"
+                    value={editBg}
+                    onChange={(e) => setEditBg(e.target.value)}
+                    className="w-full h-9 border border-[#D4D0C5] rounded-lg cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {t.eccLevel}
+                  </label>
+                  <select
+                    value={editEcc}
+                    onChange={(e) => setEditEcc(e.target.value as 'L' | 'M' | 'Q' | 'H')}
+                    className="w-full h-9 px-2 text-xs border border-[#D4D0C5] rounded-lg bg-white"
+                  >
+                    <option value="L">L (7%)</option>
+                    <option value="M">M (15%)</option>
+                    <option value="Q">Q (25%)</option>
+                    <option value="H">H (30%)</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t.newPasswordOptional}
+                </label>
+                <input
+                  type="password"
+                  value={editPassword}
+                  onChange={(e) => setEditPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg"
+                />
+              </div>
+              {settingsTarget.isPasswordProtected && (
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={removePassword}
+                    onChange={(e) => setRemovePassword(e.target.checked)}
+                  />
+                  <span>{t.removePasswordLabel}</span>
+                </label>
+              )}
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSettingsTarget(null)}
+                  className="px-3.5 py-2 text-xs font-medium text-slate-700 border border-[#DFDCD2] rounded-lg cursor-pointer"
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingSettings}
+                  className="px-4 py-2 text-xs font-bold text-[#F5F2EB] bg-[#0B1221] rounded-lg hover:bg-[#16223B] cursor-pointer"
+                >
+                  {savingSettings ? '...' : t.save}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Scan Analytics */}
+      {analyticsTarget && (
+        <div className="fixed inset-0 z-50 bg-[#0B1221]/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[#DFDCD2] rounded-xl max-w-lg w-full p-6 max-h-[85vh] overflow-y-auto shadow-xl">
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h3 className="text-base font-bold text-[#0B1221] truncate">
+                {t.analytics} · {analyticsTarget.title}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAnalyticsTarget(null)}
+                className="p-1 text-slate-500 hover:text-[#0B1221] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {loadingAnalytics || !analyticsData ? (
+              <p className="text-xs text-slate-500 py-6 text-center">Loading...</p>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-[#F8F7F4] border border-[#DFDCD2] rounded-lg p-3.5">
+                    <div className="text-xs text-slate-500">{t.totalScans}</div>
+                    <div className="mt-1 text-xl font-bold font-mono tabular-nums text-[#0B1221]">
+                      {analyticsData.totalScans}
+                    </div>
+                  </div>
+                  <div className="bg-[#F8F7F4] border border-[#DFDCD2] rounded-lg p-3.5">
+                    <div className="text-xs text-slate-500">{t.uniqueVisitors}</div>
+                    <div className="mt-1 text-xl font-bold font-mono tabular-nums text-[#966B1D]">
+                      {analyticsData.uniqueVisitors}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="border border-[#DFDCD2] rounded-lg p-3.5">
+                    <div className="font-semibold text-[#0B1221] mb-2">{t.devicesBreakdown}</div>
+                    {Object.keys(analyticsData.devices).length === 0 ? (
+                      <span className="text-slate-400">—</span>
+                    ) : (
+                      Object.entries(analyticsData.devices).map(([k, v]) => (
+                        <div key={k} className="flex justify-between py-0.5">
+                          <span className="text-slate-600">{k}</span>
+                          <span className="font-mono tabular-nums font-semibold">{v}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <div className="border border-[#DFDCD2] rounded-lg p-3.5">
+                    <div className="font-semibold text-[#0B1221] mb-2">{t.osBreakdown}</div>
+                    {Object.keys(analyticsData.osCounts).length === 0 ? (
+                      <span className="text-slate-400">—</span>
+                    ) : (
+                      Object.entries(analyticsData.osCounts).map(([k, v]) => (
+                        <div key={k} className="flex justify-between py-0.5">
+                          <span className="text-slate-600">{k}</span>
+                          <span className="font-mono tabular-nums font-semibold">{v}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-semibold text-[#0B1221] mb-2">{t.recentScans}</div>
+                  {analyticsData.recentEvents.length === 0 ? (
+                    <p className="text-xs text-slate-400">—</p>
+                  ) : (
+                    <div className="border border-[#DFDCD2] rounded-lg divide-y divide-[#ECEAE3] text-xs">
+                      {analyticsData.recentEvents.map((ev) => (
+                        <div key={ev.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                          <span className="text-slate-700">
+                            {ev.deviceType} · {ev.osFamily} · {ev.browserFamily}
+                          </span>
+                          <span className="font-mono tabular-nums text-slate-500">
+                            {new Date(ev.scannedAt).toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
