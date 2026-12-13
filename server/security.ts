@@ -117,9 +117,57 @@ export function validatePdfBuffer(
   return { valid: true };
 }
 
+export function decodeUploadedFilename(name: string): string {
+  if (!name) return '';
+  if (/[^\u0000-\u00ff]/.test(name)) {
+    return name;
+  }
+  if (!/[\u0080-\u00ff]/.test(name)) {
+    return name;
+  }
+  try {
+    const decoded = Buffer.from(name, 'latin1').toString('utf8');
+    if (
+      decoded &&
+      !decoded.includes('\uFFFD') &&
+      Buffer.from(decoded, 'utf8').toString('latin1') === name
+    ) {
+      return decoded;
+    }
+  } catch {
+    // Keep original string if decoding fails
+  }
+  return name;
+}
+
 export function sanitizeFilename(name: string): string {
-  const base = name.replace(/[/\\?%*:|"<>]/g, '_').trim();
-  return base.slice(0, 180) || 'document.pdf';
+  const decoded = decodeUploadedFilename(name);
+  const base = decoded.replace(/[/\\?%*:|"<>]/g, '_').trim();
+  if (!base) return 'document.pdf';
+  if (base.length <= 180) return base;
+  if (/\.pdf$/i.test(base)) {
+    return `${base.slice(0, 176)}.pdf`;
+  }
+  return base.slice(0, 180);
+}
+
+export function formatContentDisposition(
+  disposition: 'inline' | 'attachment',
+  filename: string,
+  fallback = 'document.pdf'
+): string {
+  const clean = (filename || fallback).replace(/[\r\n"]/g, '_').trim() || fallback;
+  const asciiStem = clean
+    .replace(/\.pdf$/i, '')
+    .replace(/[^\x20-\x7E]/g, '')
+    .replace(/[^a-zA-Z0-9._ -]/g, '_')
+    .trim();
+  const asciiFallback = asciiStem ? `${asciiStem}.pdf` : fallback;
+  const encoded = encodeURIComponent(clean).replace(
+    /['()*!]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+  return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
 }
 
 export function parseUserAgent(ua: string): {

@@ -33,6 +33,7 @@ import type {
   UserProfileRecord,
   UserRecord,
 } from './db.ts';
+import { decodeUploadedFilename } from './security.ts';
 
 declare global {
   var _mrfqrMysqlPool: Pool | undefined;
@@ -1132,8 +1133,8 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
     id: Number(r.id),
     userId: Number(r.user_id),
     documentToken: String(r.document_token),
-    title: String(r.title),
-    originalFilename: String(r.original_filename),
+    title: decodeUploadedFilename(String(r.title)),
+    originalFilename: decodeUploadedFilename(String(r.original_filename)),
     storageProviderId: Number(r.storage_provider_id),
     storageKey: String(r.storage_key),
     mimeType: String(r.mime_type || 'application/pdf'),

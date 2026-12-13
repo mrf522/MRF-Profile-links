@@ -16,6 +16,8 @@ import {
   localStorageAdapter,
 } from './storage.ts';
 import {
+  decodeUploadedFilename,
+  formatContentDisposition,
   generateDocumentToken,
   generateSerialCode,
   generateSessionToken,
@@ -46,6 +48,7 @@ const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 const upload = multer({
   storage: multer.memoryStorage(),
+  defParamCharset: 'utf8',
   limits: {
     fileSize: 55 * 1024 * 1024, // Hard Multer ceiling; plan limit enforced right after
   },
@@ -595,9 +598,10 @@ export function registerRoutes(rawApp: Express) {
     }
 
     // 2. Validate PDF bytes BEFORE storing or deducting credit (failed uploads never consume credits)
+    const decodedOriginalName = decodeUploadedFilename(file.originalname);
     const validation = validatePdfBuffer(
       file.buffer,
-      file.originalname,
+      decodedOriginalName,
       precheck.maxMb * 1024 * 1024
     );
     if (!validation.valid) {
@@ -799,7 +803,8 @@ export function registerRoutes(rawApp: Express) {
       return res.status(check.status).json({ error: check.error, message: check.message });
     }
 
-    const validation = validatePdfBuffer(file.buffer, file.originalname, check.maxMb * 1024 * 1024);
+    const decodedOriginalName = decodeUploadedFilename(file.originalname);
+    const validation = validatePdfBuffer(file.buffer, decodedOriginalName, check.maxMb * 1024 * 1024);
     if (!validation.valid) {
       return res.status(400).json({ error: validation.errorKey, message: validation.reason });
     }
@@ -1068,7 +1073,10 @@ export function registerRoutes(rawApp: Express) {
       });
 
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `inline; filename="${doc.originalFilename}"`);
+      res.setHeader(
+        'Content-Disposition',
+        formatContentDisposition('inline', doc.originalFilename)
+      );
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Content-Security-Policy', 'sandbox');
       res.setHeader('Cache-Control', 'no-store, max-age=0');

@@ -31,6 +31,7 @@ import {
 
 const avatarUpload = multer({
   storage: multer.memoryStorage(),
+  defParamCharset: 'utf8',
   limits: {
     fileSize: 4 * 1024 * 1024,
   },
@@ -38,6 +39,7 @@ const avatarUpload = multer({
 
 const videoUpload = multer({
   storage: multer.memoryStorage(),
+  defParamCharset: 'utf8',
   limits: {
     fileSize: 25 * 1024 * 1024,
   },
