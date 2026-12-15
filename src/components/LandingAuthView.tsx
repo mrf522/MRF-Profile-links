@@ -160,7 +160,7 @@ export function LandingAuthView({
   return (
     <div className="pb-20">
       {/* 1. Executive Obsidian Navy Hero & Client Authentication Portal */}
-      <section className="bg-[#0B1221] text-[#F5F2EB] border-b border-[#1E2C47]">
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#F8FAFF] via-[#F3F5FC] to-[#EAF0FF] text-[#172033] border-b border-[#E5EAF5]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 lg:py-16">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
             {/* Executive Proposition & Studio Frame */}
@@ -171,17 +171,17 @@ export function LandingAuthView({
               className="lg:col-span-7 flex flex-col justify-between gap-7"
             >
               <div className="space-y-5">
-                <div className="text-xs font-semibold tracking-wide text-[#D9AE57]">
+                <div className="text-xs font-semibold tracking-wide text-[#5363D9]">
                   {isAr
                     ? '01. منظومة الروابط الموحدة وبطاقات الأعمال الرقمية وملفات PDF'
                     : '01. Unified Link-in-Bio, Digital Cards & Dynamic PDF Infrastructure'}
                 </div>
 
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#F8F7F4] leading-[1.16] [text-wrap:balance]">
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#172033] leading-[1.16] [text-wrap:balance]">
                   {t.heroTitle}
                 </h1>
 
-                <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl">
                   {t.heroSubtitle}
                 </p>
 
@@ -189,7 +189,7 @@ export function LandingAuthView({
                   <button
                     type="button"
                     onClick={() => scrollToAuth('register')}
-                    className="inline-flex items-center gap-2 px-5 py-3 text-xs sm:text-sm font-bold text-[#0B1221] bg-[#D9AE57] hover:bg-[#E4BE70] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-2 px-5 py-3 text-xs sm:text-sm font-bold text-[#0B1221] bg-[#5363D9] hover:bg-[#4353C7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <span>{t.heroPrimaryCta}</span>
                     {isAr ? (
@@ -201,7 +201,7 @@ export function LandingAuthView({
                   <button
                     type="button"
                     onClick={scrollToPricing}
-                    className="inline-flex items-center px-5 py-3 text-xs sm:text-sm font-semibold text-[#F5F2EB] bg-[#131E35] border border-[#28395C] hover:border-[#C69749] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center px-5 py-3 text-xs sm:text-sm font-semibold text-[#F5F2EB] bg-[#131E35] border border-[#28395C] hover:border-[#AAB4FF] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {t.heroSecondaryCta}
                   </button>
@@ -239,7 +239,7 @@ export function LandingAuthView({
               initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3 }}
-              className="lg:col-span-5 bg-white text-slate-900 border border-[#243454] rounded-xl p-6 sm:p-8 flex flex-col justify-between"
+              className="lg:col-span-5 bg-white text-slate-900 border border-[#E5EAF2] rounded-2xl p-6 sm:p-8 shadow-[0_24px_70px_-32px_rgba(34,49,96,0.28)] flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between gap-3 pb-5 border-b border-[#E5E2D9]">
@@ -256,11 +256,11 @@ export function LandingAuthView({
                       </p>
                     </div>
                   </div>
-                  <ShieldCheck className="w-5 h-5 text-[#966B1D] shrink-0" />
+                  <ShieldCheck className="w-5 h-5 text-[#5363D9] shrink-0" />
                 </div>
 
                 {/* Segmented Mode Control */}
-                <div className="flex items-center gap-1 p-1 bg-[#F4F3EF] rounded-lg border border-[#DFDCD2] my-5">
+                <div className="flex items-center gap-1 p-1 bg-[#F4F6FB] rounded-xl border border-[#E5EAF2] my-5">
                   <button
                     type="button"
                     onClick={() => {
@@ -269,7 +269,7 @@ export function LandingAuthView({
                     }}
                     className={`flex-1 py-2 px-3 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                       mode === 'login'
-                        ? 'bg-[#0B1221] text-[#F5F2EB]'
+                        ? 'bg-white text-[#5363D9] shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -283,7 +283,7 @@ export function LandingAuthView({
                     }}
                     className={`flex-1 py-2 px-3 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                       mode === 'register'
-                        ? 'bg-[#0B1221] text-[#F5F2EB]'
+                        ? 'bg-white text-[#5363D9] shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -309,7 +309,7 @@ export function LandingAuthView({
                           required
                           value={fullName}
                           onChange={(e) => setFullName(e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFD] border border-[#E1E6F0] rounded-xl focus:outline-none focus:bg-white focus:border-[#6978E8] focus:ring-4 focus:ring-[#6978E8]/10"
                         />
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -323,7 +323,7 @@ export function LandingAuthView({
                             value={phoneNumber}
                             onChange={(e) => setPhoneNumber(e.target.value)}
                             placeholder={t.phonePlaceholder}
-                            className="w-full px-3.5 py-2.5 text-sm bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221] text-start font-mono"
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFD] border border-[#E1E6F0] rounded-xl focus:outline-none focus:bg-white focus:border-[#6978E8] focus:ring-4 focus:ring-[#6978E8]/10 text-start font-mono"
                           />
                         </div>
                         <div>
@@ -334,7 +334,7 @@ export function LandingAuthView({
                             type="text"
                             value={companyName}
                             onChange={(e) => setCompanyName(e.target.value)}
-                            className="w-full px-3.5 py-2.5 text-sm bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFD] border border-[#E1E6F0] rounded-xl focus:outline-none focus:bg-white focus:border-[#6978E8] focus:ring-4 focus:ring-[#6978E8]/10"
                           />
                         </div>
                       </div>
@@ -351,7 +351,7 @@ export function LandingAuthView({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       dir="ltr"
-                      className="w-full px-3.5 py-2.5 text-sm bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221] text-start"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFD] border border-[#E1E6F0] rounded-xl focus:outline-none focus:bg-white focus:border-[#6978E8] focus:ring-4 focus:ring-[#6978E8]/10 text-start"
                     />
                   </div>
 
@@ -366,14 +366,14 @@ export function LandingAuthView({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       dir="ltr"
-                      className="w-full px-3.5 py-2.5 text-sm bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221] text-start"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFD] border border-[#E1E6F0] rounded-xl focus:outline-none focus:bg-white focus:border-[#6978E8] focus:ring-4 focus:ring-[#6978E8]/10 text-start"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full py-3 px-4 text-sm font-bold text-[#F5F2EB] bg-[#0B1221] hover:bg-[#16223B] border border-[#0B1221] rounded-lg disabled:opacity-60 transition-colors cursor-pointer"
+                    className="w-full py-3 px-4 text-sm font-bold text-[#F5F2EB] bg-[#5363D9] hover:bg-[#4353C7] border border-[#5363D9] rounded-xl shadow-sm shadow-[#5363D9]/20 disabled:opacity-60 transition-colors cursor-pointer"
                   >
                     {loading
                       ? '...'
@@ -393,12 +393,12 @@ export function LandingAuthView({
       </section>
 
       {/* 2. Full-Width Corporate Guarantees Bar */}
-      <section className="bg-white border-b border-[#DFDCD2]">
+      <section className="bg-white border-b border-[#E8ECF4]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:rtl:divide-x-reverse divide-[#E8E5DC]">
             {guarantees.map((item) => (
               <div key={item.num} className="py-6 sm:px-6 first:ps-0 last:pe-0">
-                <div className="text-xs font-mono font-semibold text-[#966B1D] tabular-nums">
+                <div className="text-xs font-mono font-semibold text-[#5363D9] tabular-nums">
                   {item.num}
                 </div>
                 <div className="mt-1.5 text-sm font-bold text-[#0B1221]">
@@ -415,9 +415,9 @@ export function LandingAuthView({
 
       {/* 3. Institutional Case Showcases & Numbered Capabilities */}
       <section id="capabilities-section" className="max-w-7xl mx-auto px-4 sm:px-6 pt-14 space-y-10">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DFDCD2] pb-5">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E5EAF2] pb-5">
           <div>
-            <div className="text-xs font-semibold text-[#966B1D]">
+            <div className="text-xs font-semibold text-[#5363D9]">
               {isAr ? '02. القدرات التشغيلية للمنصة' : '02. Platform Architecture'}
             </div>
             <h2 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#0B1221] [text-wrap:balance]">
@@ -435,7 +435,7 @@ export function LandingAuthView({
 
         {/* 2-Column Editorial Media Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-          <article className="bg-white border border-[#DFDCD2] rounded-xl overflow-hidden flex flex-col">
+          <article className="bg-white border border-[#E5EAF2] rounded-xl overflow-hidden flex flex-col">
             <div className="aspect-[4/3] bg-[#0B1221] overflow-hidden">
               {dossierImgError ? (
                 <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
@@ -475,7 +475,7 @@ export function LandingAuthView({
             </div>
           </article>
 
-          <article className="bg-white border border-[#DFDCD2] rounded-xl overflow-hidden flex flex-col">
+          <article className="bg-white border border-[#E5EAF2] rounded-xl overflow-hidden flex flex-col">
             <div className="aspect-[4/3] bg-[#0B1221] overflow-hidden">
               {keycardImgError ? (
                 <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
@@ -523,11 +523,11 @@ export function LandingAuthView({
             return (
               <div
                 key={cap.index}
-                className="bg-white border border-[#DFDCD2] rounded-xl p-6 flex flex-col gap-4"
+                className="bg-white border border-[#E5EAF2] rounded-xl p-6 flex flex-col gap-4"
               >
                 <div className="flex items-center justify-between">
                   <Emblem />
-                  <span className="text-xs font-mono font-semibold text-[#966B1D] tabular-nums">
+                  <span className="text-xs font-mono font-semibold text-[#5363D9] tabular-nums">
                     {cap.index}
                   </span>
                 </div>
@@ -547,9 +547,9 @@ export function LandingAuthView({
 
       {/* 4. Executive Pricing Plans & Add-on Credit Packages */}
       <section id="pricing-section" className="max-w-7xl mx-auto px-4 sm:px-6 pt-16 space-y-8">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#DFDCD2] pb-5">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E5EAF2] pb-5">
           <div>
-            <div className="text-xs font-semibold text-[#966B1D]">
+            <div className="text-xs font-semibold text-[#5363D9]">
               {isAr ? '03. خطط التراخيص المؤسسية' : '03. Licensing & Pricing'}
             </div>
             <h2 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#0B1221]">
@@ -571,22 +571,22 @@ export function LandingAuthView({
                 key={plan.id}
                 className={`rounded-xl p-7 flex flex-col justify-between border ${
                   isExecutiveTier
-                    ? 'bg-[#0B1221] text-[#F5F2EB] border-[#C69749]'
-                    : 'bg-white text-slate-900 border-[#DFDCD2]'
+                    ? 'bg-[#0B1221] text-[#F5F2EB] border-[#AAB4FF]'
+                    : 'bg-white text-slate-900 border-[#E5EAF2]'
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <h3
                       className={`text-base font-bold ${
-                        isExecutiveTier ? 'text-[#F8F7F4]' : 'text-[#0B1221]'
+                        isExecutiveTier ? 'text-[#172033]' : 'text-[#0B1221]'
                       }`}
                     >
                       {isAr ? plan.nameAr : plan.nameEn}
                     </h3>
                     <span
                       className={`text-xs font-mono font-semibold tabular-nums ${
-                        isExecutiveTier ? 'text-[#D9AE57]' : 'text-[#966B1D]'
+                        isExecutiveTier ? 'text-[#5363D9]' : 'text-[#5363D9]'
                       }`}
                     >
                       {plan.creditsPerCycle} {t.creditsUnit}
@@ -604,7 +604,7 @@ export function LandingAuthView({
                   <div className="mt-6 flex items-baseline gap-1.5 font-mono tabular-nums">
                     <span
                       className={`text-3xl sm:text-4xl font-bold ${
-                        isExecutiveTier ? 'text-[#D9AE57]' : 'text-[#0B1221]'
+                        isExecutiveTier ? 'text-[#5363D9]' : 'text-[#0B1221]'
                       }`}
                     >
                       ${(plan.priceCents / 100).toFixed(2)}
@@ -630,7 +630,7 @@ export function LandingAuthView({
                     className={`mt-5 pt-4 border-t text-xs flex items-center justify-between font-mono tabular-nums ${
                       isExecutiveTier
                         ? 'border-[#1E2C47] text-slate-300'
-                        : 'border-[#ECEAE3] text-slate-600'
+                        : 'border-[#EDF0F6] text-slate-600'
                     }`}
                   >
                     <span>{t.maxFileSize}</span>
@@ -643,8 +643,8 @@ export function LandingAuthView({
                   onClick={() => scrollToAuth('register')}
                   className={`mt-6 w-full py-2.5 px-4 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
                     isExecutiveTier
-                      ? 'bg-[#D9AE57] hover:bg-[#E4BE70] text-[#0B1221]'
-                      : 'bg-[#0B1221] hover:bg-[#16223B] text-[#F5F2EB]'
+                      ? 'bg-[#5363D9] hover:bg-[#4353C7] text-[#0B1221]'
+                      : 'bg-[#5363D9] hover:bg-[#4353C7] text-white'
                   }`}
                 >
                   {t.heroPrimaryCta}
@@ -655,8 +655,8 @@ export function LandingAuthView({
         </div>
 
         {/* Credit Add-on Packs */}
-        <div className="bg-white border border-[#DFDCD2] rounded-xl p-6 sm:p-7">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-[#ECEAE3] mb-5">
+        <div className="bg-white border border-[#E5EAF2] rounded-xl p-6 sm:p-7">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-[#EDF0F6] mb-5">
             <h3 className="text-base font-bold text-[#0B1221]">{t.packagesHeading}</h3>
             <span className="text-xs text-slate-600">{t.packagesSubnote}</span>
           </div>
@@ -664,7 +664,7 @@ export function LandingAuthView({
             {safePackages.map((pkg) => (
               <div
                 key={pkg.id}
-                className="border border-[#DFDCD2] rounded-lg p-4 bg-[#F8F7F4] flex flex-col justify-between"
+                className="border border-[#E5EAF2] rounded-lg p-4 bg-[#F8FAFD] flex flex-col justify-between"
               >
                 <div className="text-xs font-bold text-[#0B1221]">
                   {isAr ? pkg.nameAr : pkg.nameEn}
@@ -673,7 +673,7 @@ export function LandingAuthView({
                   <span className="text-xl font-bold text-[#0B1221]">
                     +{pkg.creditsAmount}
                   </span>
-                  <span className="text-sm font-bold text-[#966B1D]">
+                  <span className="text-sm font-bold text-[#5363D9]">
                     ${(pkg.priceCents / 100).toFixed(2)}
                   </span>
                 </div>
