@@ -36,7 +36,7 @@ export function LandingAuthView({
 
   // Synthesized click feedback; created only after a user gesture.
   const playClickSound = () => {
-    if (!soundEnabled || prefersReducedMotion) return;
+    if (!soundEnabled) return;
     try {
       const AudioContextClass = window.AudioContext;
       if (!AudioContextClass) return;
@@ -484,7 +484,7 @@ export function LandingAuthView({
 
         {/* 2-Column Editorial Media Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-          <article className="bg-white border border-[#E5EAF2] rounded-xl overflow-hidden flex flex-col">
+          <motion.article initial={prefersReducedMotion ? false : { opacity: 0, y: 32 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.65 }} whileHover={prefersReducedMotion ? {} : { y: -7 }} className="bg-white border border-[#E5EAF2] rounded-2xl overflow-hidden flex flex-col shadow-[0_18px_50px_-38px_rgba(30,45,100,0.55)]">
             <div className="aspect-[4/3] bg-[#0B1221] overflow-hidden">
               {dossierImgError ? (
                 <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
@@ -522,9 +522,9 @@ export function LandingAuthView({
                 </p>
               </div>
             </div>
-          </article>
+          </motion.article>
 
-          <article className="bg-white border border-[#E5EAF2] rounded-xl overflow-hidden flex flex-col">
+          <motion.article initial={prefersReducedMotion ? false : { opacity: 0, y: 32 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.65, delay: 0.12 }} whileHover={prefersReducedMotion ? {} : { y: -7 }} className="bg-white border border-[#E5EAF2] rounded-2xl overflow-hidden flex flex-col shadow-[0_18px_50px_-38px_rgba(30,45,100,0.55)]">
             <div className="aspect-[4/3] bg-[#0B1221] overflow-hidden">
               {keycardImgError ? (
                 <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
@@ -562,7 +562,7 @@ export function LandingAuthView({
                 </p>
               </div>
             </div>
-          </article>
+          </motion.article>
         </div>
 
         {/* 4 Editorial Numbered Capabilities */}
