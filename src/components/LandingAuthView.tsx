@@ -189,7 +189,7 @@ export function LandingAuthView({
                   <button
                     type="button"
                     onClick={() => scrollToAuth('register')}
-                    className="inline-flex items-center gap-2 px-5 py-3 text-xs sm:text-sm font-bold text-[#0B1221] bg-[#5363D9] hover:bg-[#4353C7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-2 px-5 py-3 text-xs sm:text-sm font-bold text-white bg-[#5363D9] hover:bg-[#4353C7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <span>{t.heroPrimaryCta}</span>
                     {isAr ? (
@@ -201,7 +201,7 @@ export function LandingAuthView({
                   <button
                     type="button"
                     onClick={scrollToPricing}
-                    className="inline-flex items-center px-5 py-3 text-xs sm:text-sm font-semibold text-[#F5F2EB] bg-[#131E35] border border-[#28395C] hover:border-[#AAB4FF] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center px-5 py-3 text-xs sm:text-sm font-semibold text-slate-700 bg-white/90 border border-[#DCE2F0] hover:border-[#8B96FF] hover:text-[#4353C7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {t.heroSecondaryCta}
                   </button>
