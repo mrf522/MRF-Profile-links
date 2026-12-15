@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import type {
   CreditPackage,
+  HostingerStorageStatus,
   LocaleCode,
   SalesSettings,
   SerialOrderRequestItem,
@@ -54,6 +55,7 @@ interface AdminOverviewResponse {
     usedBytes: number;
     quotaBytes: number;
   }[];
+  hostingerStorage?: HostingerStorageStatus;
   salesSettings: SalesSettings;
   serialOrders: (SerialOrderRequestItem & {
     userEmail: string;
@@ -1408,6 +1410,36 @@ export function AdminConsole({
           {/* TAB: Storage Providers & Audit Logs */}
           {tab === 'storage' && (
             <div className="space-y-6">
+              {overview.hostingerStorage && (
+                <div className="bg-white border border-[#DFDCD2] rounded-xl p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-[#0B1221]">
+                      {locale === 'ar'
+                        ? 'استضافة صور وفيديو صفحة الروابط (Hostinger)'
+                        : 'Hostinger Bio Hub Media Storage'}
+                    </span>
+                    <span
+                      className={`text-xs font-mono font-semibold ${
+                        overview.hostingerStorage.enabled ? 'text-emerald-700' : 'text-emerald-700'
+                      }`}
+                    >
+                      {overview.hostingerStorage.enabled
+                        ? `ACTIVE (${overview.hostingerStorage.mode.toUpperCase()})`
+                        : 'BUILT-IN SERVER STORAGE'}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs text-slate-600">
+                    {overview.hostingerStorage.enabled
+                      ? locale === 'ar'
+                        ? `يتم رفع صور البروفايل والفيديو مباشرة إلى Hostinger${overview.hostingerStorage.publicHost ? ` (${overview.hostingerStorage.publicHost})` : ''}.`
+                        : `Bio profile photos and videos upload directly to Hostinger${overview.hostingerStorage.publicHost ? ` (${overview.hostingerStorage.publicHost})` : ''}.`
+                      : locale === 'ar'
+                        ? 'يتم حفظ صور البروفايل والفيديو مباشرة على مساحة الخادم المدمجة دون الحاجة لأي إعدادات إضافية. (اختياري: يمكن ربط حساب FTP خارجي من Hostinger عبر متغيرات البيئة).'
+                        : 'Bio profile photos and videos are stored directly on the app server with no extra setup required. (Optional: remote Hostinger FTP/HTTP can be connected later via server environment variables).'}
+                  </p>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {overview.storageProviders.map((sp) => (
                   <div key={sp.id} className="bg-white border border-[#DFDCD2] rounded-xl p-5">

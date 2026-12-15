@@ -3,6 +3,7 @@ import multer from 'multer';
 import QRCode from 'qrcode';
 import {
   db,
+  type BioAvatarShape,
   type BioBlockType,
   type BioButtonStyle,
   type BioLinkRecord,
@@ -28,6 +29,12 @@ import {
   generateVideoStorageKey,
   localStorageAdapter,
 } from './storage.ts';
+import {
+  deleteHostingerAssetByUrl,
+  getHostingerStorageStatus,
+  isHostingerConfigured,
+  uploadBufferToHostinger,
+} from './hostingerStorage.ts';
 
 const avatarUpload = multer({
   storage: multer.memoryStorage(),
@@ -117,6 +124,14 @@ function normalizeIconKey(raw: unknown): string | null {
 }
 
 const VALID_BUTTON_STYLES = new Set<BioButtonStyle>(['sharp', 'soft', 'pill']);
+const VALID_AVATAR_SHAPES = new Set<BioAvatarShape>(['circle', 'square', 'banner']);
+
+function normalizeAvatarSize(raw: unknown): number | null {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  return Math.min(180, Math.max(64, Math.round(num)));
+}
 
 const VALID_BLOCK_TYPES = new Set<BioBlockType>([
   'link',
@@ -197,6 +212,8 @@ function ensureUserBioProfile(state: StoreState, userId: number): BioProfileReco
     headline: (userProfile?.companyName || '').slice(0, 120),
     bioText: '',
     avatarUrl: null,
+    avatarShape: 'circle',
+    avatarSize: 96,
     themePreset: 'dark_espresso',
     buttonStyle: 'soft',
     qrForegroundHex: '#0F172A',
@@ -497,6 +514,7 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
         activePdfs,
         publicUrl: `${baseUrl}/@${profile.handle}`,
         qrTargetUrl: `${baseUrl}/@${profile.handle}?src=qr`,
+        hostingerStorage: getHostingerStorageStatus(),
       };
     });
 
@@ -552,6 +570,21 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
             if (!safeAvatar) throw new Error('INVALID_AVATAR_URL');
             profile.avatarUrl = safeAvatar;
           }
+        }
+
+        if (typeof body.avatarShape === 'string') {
+          if (!VALID_AVATAR_SHAPES.has(body.avatarShape as BioAvatarShape)) {
+            throw new Error('INVALID_AVATAR_STYLE');
+          }
+          profile.avatarShape = body.avatarShape as BioAvatarShape;
+        }
+
+        if (body.avatarSize !== undefined && body.avatarSize !== null) {
+          const cleanSize = normalizeAvatarSize(body.avatarSize);
+          if (cleanSize === null) {
+            throw new Error('INVALID_AVATAR_STYLE');
+          }
+          profile.avatarSize = cleanSize;
         }
 
         if (typeof body.themePreset === 'string' && VALID_THEMES.has(body.themePreset as BioThemePreset)) {
@@ -642,10 +675,18 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
         if (err.message === 'INVALID_DISPLAY_NAME') {
           return res.status(400).json({ error: 'INVALID_DISPLAY_NAME', message: 'Display name is required.' });
         }
-        if (err.message === 'INVALID_AVATAR_URL' || err.message === 'INVALID_VCARD_WEBSITE' || err.message.startsWith('INVALID_SOCIAL_URL:')) {
+        if (
+          err.message === 'INVALID_AVATAR_URL' ||
+          err.message === 'INVALID_AVATAR_STYLE' ||
+          err.message === 'INVALID_VCARD_WEBSITE' ||
+          err.message.startsWith('INVALID_SOCIAL_URL:')
+        ) {
           return res.status(400).json({
-            error: 'INVALID_URL',
-            message: 'Please provide valid http/https/mailto/tel URLs.',
+            error: err.message === 'INVALID_AVATAR_STYLE' ? 'INVALID_AVATAR_STYLE' : 'INVALID_URL',
+            message:
+              err.message === 'INVALID_AVATAR_STYLE'
+                ? 'Choose circle, square, or banner shape and a size between 64 and 180.'
+                : 'Please provide valid http/https/mailto/tel URLs.',
           });
         }
       }
@@ -913,6 +954,7 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
     const baseUrl = buildPublicBaseUrl(req);
 
     let removedVideoKey: string | null = null;
+    let removedRemoteVideoUrl: string | null = null;
     const result = await db.withTransaction((state) => {
       const profile = state.bioProfiles.find((p) => p.userId === userId);
       if (!profile) return null;
@@ -931,6 +973,14 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
         if (!stillReferenced) {
           removedVideoKey = candidateKey;
         }
+      } else if (/^https?:\/\//i.test(removed.url)) {
+        const cleanRemoved = removed.url.split('?')[0];
+        const stillReferenced = state.bioLinks.some(
+          (other) => other.url.split('?')[0] === cleanRemoved
+        );
+        if (!stillReferenced) {
+          removedRemoteVideoUrl = removed.url;
+        }
       }
 
       return {
@@ -941,6 +991,9 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
     if (!result) return res.status(404).json({ error: 'NOT_FOUND' });
     if (removedVideoKey) {
       await localStorageAdapter.delete(removedVideoKey).catch(() => {});
+    }
+    if (removedRemoteVideoUrl) {
+      await deleteHostingerAssetByUrl(removedRemoteVideoUrl).catch(() => {});
     }
     res.json(result);
   });
@@ -995,13 +1048,44 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
       }
 
       const storageKey = generateAvatarStorageKey(check.ext);
-      await localStorageAdapter.putBuffer(storageKey, file.buffer);
       const filename = storageKey.replace(/^avatars\//, '');
-      const publicAvatarUrl = `/api/public/bio/avatar/${filename}?v=${Date.now()}`;
+      const mimeType =
+        check.ext === 'png'
+          ? 'image/png'
+          : check.ext === 'jpg'
+            ? 'image/jpeg'
+            : check.ext === 'webp'
+              ? 'image/webp'
+              : 'image/gif';
+
+      let publicAvatarUrl = '';
+      let storageTarget: 'hostinger' | 'local' = 'local';
+
+      if (isHostingerConfigured()) {
+        try {
+          const uploaded = await uploadBufferToHostinger('avatars', filename, file.buffer, mimeType);
+          publicAvatarUrl = uploaded.publicUrl;
+          storageTarget = 'hostinger';
+        } catch (err) {
+          console.error('Hostinger avatar upload failed:', err);
+          return res.status(502).json({
+            error: 'HOSTINGER_UPLOAD_FAILED',
+            message:
+              err instanceof Error
+                ? `Hostinger upload failed: ${err.message}`
+                : 'Failed to upload photo to Hostinger.',
+          });
+        }
+      } else {
+        await localStorageAdapter.putBuffer(storageKey, file.buffer);
+        publicAvatarUrl = `/api/public/bio/avatar/${filename}?v=${Date.now()}`;
+      }
 
       let oldKey: string | null = null;
+      let oldUrl: string | null = null;
       const profile = await db.withTransaction((state) => {
         const p = ensureUserBioProfile(state, userId);
+        oldUrl = p.avatarUrl;
         oldKey = extractLocalAvatarStorageKey(p.avatarUrl);
         p.avatarUrl = publicAvatarUrl;
         p.updatedAt = new Date().toISOString();
@@ -1011,16 +1095,21 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
       if (oldKey && oldKey !== storageKey) {
         await localStorageAdapter.delete(oldKey).catch(() => {});
       }
+      if (oldUrl && oldUrl !== publicAvatarUrl) {
+        await deleteHostingerAssetByUrl(oldUrl).catch(() => {});
+      }
 
-      res.json({ avatarUrl: publicAvatarUrl, profile });
+      res.json({ avatarUrl: publicAvatarUrl, profile, storageTarget });
     }
   );
 
   app.delete('/api/bio/avatar', requireUser, async (req: AuthenticatedRequest, res: Response) => {
     const userId = req.authUserId!;
     let oldKey: string | null = null;
+    let oldUrl: string | null = null;
     const profile = await db.withTransaction((state) => {
       const p = ensureUserBioProfile(state, userId);
+      oldUrl = p.avatarUrl;
       oldKey = extractLocalAvatarStorageKey(p.avatarUrl);
       p.avatarUrl = null;
       p.updatedAt = new Date().toISOString();
@@ -1028,6 +1117,9 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
     });
     if (oldKey) {
       await localStorageAdapter.delete(oldKey).catch(() => {});
+    }
+    if (oldUrl) {
+      await deleteHostingerAssetByUrl(oldUrl).catch(() => {});
     }
     res.json({ ok: true, profile });
   });
@@ -1078,14 +1170,40 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
       }
 
       const storageKey = generateVideoStorageKey(check.ext);
-      await localStorageAdapter.putBuffer(storageKey, file.buffer);
       const filename = storageKey.replace(/^videos\//, '');
-      const videoUrl = `/api/public/bio/video/${filename}?v=${Date.now()}`;
+      let videoUrl = '';
+      let storageTarget: 'hostinger' | 'local' = 'local';
+
+      if (isHostingerConfigured()) {
+        try {
+          const uploaded = await uploadBufferToHostinger(
+            'videos',
+            filename,
+            file.buffer,
+            check.mimeType || 'video/mp4'
+          );
+          videoUrl = uploaded.publicUrl;
+          storageTarget = 'hostinger';
+        } catch (err) {
+          console.error('Hostinger video upload failed:', err);
+          return res.status(502).json({
+            error: 'HOSTINGER_UPLOAD_FAILED',
+            message:
+              err instanceof Error
+                ? `Hostinger upload failed: ${err.message}`
+                : 'Failed to upload video to Hostinger.',
+          });
+        }
+      } else {
+        await localStorageAdapter.putBuffer(storageKey, file.buffer);
+        videoUrl = `/api/public/bio/video/${filename}?v=${Date.now()}`;
+      }
 
       res.status(201).json({
         videoUrl,
         mimeType: check.mimeType,
         sizeBytes: file.buffer.length,
+        storageTarget,
       });
     }
   );
@@ -1342,6 +1460,8 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
             headline: profile.headline,
             bioText: profile.bioText,
             avatarUrl: profile.avatarUrl,
+            avatarShape: profile.avatarShape || 'circle',
+            avatarSize: normalizeAvatarSize(profile.avatarSize) ?? 96,
             themePreset: profile.themePreset,
             buttonStyle: profile.buttonStyle,
             socialLinks: profile.socialLinks,

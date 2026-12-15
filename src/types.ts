@@ -204,6 +204,7 @@ export type BioLinkIconKey =
   | 'website';
 
 export type BioButtonStyle = 'sharp' | 'soft' | 'pill';
+export type BioAvatarShape = 'circle' | 'square' | 'banner';
 
 export type BioBlockType =
   | 'link'
@@ -247,6 +248,8 @@ export interface BioProfile {
   headline: string;
   bioText: string;
   avatarUrl: string | null;
+  avatarShape?: BioAvatarShape;
+  avatarSize?: number;
   themePreset: BioThemePreset;
   buttonStyle: BioButtonStyle;
   qrForegroundHex: string;
@@ -294,6 +297,8 @@ export interface BioPublicPayload {
     headline: string;
     bioText: string;
     avatarUrl: string | null;
+    avatarShape?: BioAvatarShape;
+    avatarSize?: number;
     themePreset: BioThemePreset;
     buttonStyle: BioButtonStyle;
     socialLinks: BioSocialItem[];
@@ -349,3 +354,8 @@ export interface BioAnalyticsData {
   }>;
 }
 
+export interface HostingerStorageStatus {
+  enabled: boolean;
+  mode: 'ftp' | 'http' | 'local';
+  publicHost: string | null;
+}

@@ -340,6 +340,8 @@ export interface BioVcardFields {
   website: string;
 }
 
+export type BioAvatarShape = 'circle' | 'square' | 'banner';
+
 export interface BioProfileRecord {
   id: number;
   userId: number;
@@ -348,6 +350,8 @@ export interface BioProfileRecord {
   headline: string;
   bioText: string;
   avatarUrl: string | null;
+  avatarShape: BioAvatarShape;
+  avatarSize: number;
   themePreset: BioThemePreset;
   buttonStyle: BioButtonStyle;
   qrForegroundHex: string;
@@ -644,7 +648,15 @@ class StoreManager {
           ...(parsed.salesSettings ?? {}),
         },
         serialOrderRequests: parsed.serialOrderRequests ?? [],
-        bioProfiles: parsed.bioProfiles ?? [],
+        bioProfiles: (parsed.bioProfiles ?? []).map((bp) => ({
+          ...bp,
+          avatarShape:
+            bp.avatarShape === 'square' || bp.avatarShape === 'banner' ? bp.avatarShape : 'circle',
+          avatarSize:
+            typeof bp.avatarSize === 'number' && Number.isFinite(bp.avatarSize)
+              ? Math.min(180, Math.max(64, Math.round(bp.avatarSize)))
+              : 96,
+        })),
         bioLinks: parsed.bioLinks ?? [],
         bioEvents: parsed.bioEvents ?? [],
       };

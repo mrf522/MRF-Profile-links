@@ -2,6 +2,7 @@ import mysql, { type Pool, type PoolConnection, type RowDataPacket } from 'mysql
 import type {
   AdminConfigRecord,
   AuditLogRecord,
+  BioAvatarShape,
   BioBlockType,
   BioButtonStyle,
   BioEventRecord,
@@ -655,6 +656,8 @@ const SCHEMA_STATEMENTS: string[] = [
     \`headline\` VARCHAR(220) NOT NULL DEFAULT '',
     \`bio_text\` TEXT NULL,
     \`avatar_url\` VARCHAR(512) NULL,
+    \`avatar_shape\` ENUM('circle', 'square', 'banner') NOT NULL DEFAULT 'circle',
+    \`avatar_size\` SMALLINT UNSIGNED NOT NULL DEFAULT 96,
     \`theme_preset\` VARCHAR(32) NOT NULL DEFAULT 'dark_espresso',
     \`button_style\` ENUM('sharp', 'soft', 'pill') NOT NULL DEFAULT 'soft',
     \`qr_foreground_hex\` CHAR(7) NOT NULL DEFAULT '#0F172A',
@@ -754,6 +757,24 @@ export async function ensureMySqlSchema(defaults: StoreState): Promise<void> {
       if (iconColRows.length === 0) {
         await conn.query(
           `ALTER TABLE bio_links ADD COLUMN icon_key VARCHAR(40) NULL DEFAULT NULL AFTER block_type`
+        );
+      }
+
+      // Ensure bio_profiles.avatar_shape & avatar_size exist for upgrades on pre-existing schemas
+      const [bpAvatarCols] = await conn.query<RowDataPacket[]>(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bio_profiles'
+           AND COLUMN_NAME IN ('avatar_shape', 'avatar_size')`
+      );
+      const bpColNames = new Set(bpAvatarCols.map((c) => String(c.COLUMN_NAME)));
+      if (!bpColNames.has('avatar_shape')) {
+        await conn.query(
+          `ALTER TABLE bio_profiles ADD COLUMN avatar_shape ENUM('circle', 'square', 'banner') NOT NULL DEFAULT 'circle' AFTER avatar_url`
+        );
+      }
+      if (!bpColNames.has('avatar_size')) {
+        await conn.query(
+          `ALTER TABLE bio_profiles ADD COLUMN avatar_size SMALLINT UNSIGNED NOT NULL DEFAULT 96 AFTER avatar_shape`
         );
       }
 
@@ -1198,6 +1219,13 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
     headline: String(r.headline || ''),
     bioText: String(r.bio_text || ''),
     avatarUrl: r.avatar_url ? String(r.avatar_url) : null,
+    avatarShape: (
+      r.avatar_shape === 'square' || r.avatar_shape === 'banner' ? r.avatar_shape : 'circle'
+    ) as BioAvatarShape,
+    avatarSize:
+      r.avatar_size !== null && r.avatar_size !== undefined
+        ? Math.min(180, Math.max(64, Math.round(Number(r.avatar_size) || 96)))
+        : 96,
     themePreset: (r.theme_preset || 'editorial_ivory') as BioThemePreset,
     buttonStyle: (r.button_style || 'soft') as BioButtonStyle,
     qrForegroundHex: String(r.qr_foreground_hex || '#0F172A'),
@@ -1710,8 +1738,8 @@ export async function persistDiffToMySql(
   }
   for (const bp of bioProfilesDiff.inserted) {
     await conn.query(
-      `INSERT INTO bio_profiles (id, user_id, handle, display_name, headline, bio_text, avatar_url, theme_preset, button_style, qr_foreground_hex, qr_background_hex, qr_error_correction, social_links_json, vcard_fields_json, is_published, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO bio_profiles (id, user_id, handle, display_name, headline, bio_text, avatar_url, avatar_shape, avatar_size, theme_preset, button_style, qr_foreground_hex, qr_background_hex, qr_error_correction, social_links_json, vcard_fields_json, is_published, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         bp.id,
         bp.userId,
@@ -1720,6 +1748,8 @@ export async function persistDiffToMySql(
         bp.headline,
         bp.bioText,
         bp.avatarUrl,
+        bp.avatarShape || 'circle',
+        bp.avatarSize ?? 96,
         bp.themePreset,
         bp.buttonStyle,
         bp.qrForegroundHex,
@@ -1944,13 +1974,15 @@ export async function persistDiffToMySql(
   }
   for (const bp of bioProfilesDiff.updated) {
     await conn.query(
-      `UPDATE bio_profiles SET handle = ?, display_name = ?, headline = ?, bio_text = ?, avatar_url = ?, theme_preset = ?, button_style = ?, qr_foreground_hex = ?, qr_background_hex = ?, qr_error_correction = ?, social_links_json = ?, vcard_fields_json = ?, is_published = ?, updated_at = ? WHERE id = ?`,
+      `UPDATE bio_profiles SET handle = ?, display_name = ?, headline = ?, bio_text = ?, avatar_url = ?, avatar_shape = ?, avatar_size = ?, theme_preset = ?, button_style = ?, qr_foreground_hex = ?, qr_background_hex = ?, qr_error_correction = ?, social_links_json = ?, vcard_fields_json = ?, is_published = ?, updated_at = ? WHERE id = ?`,
       [
         bp.handle,
         bp.displayName,
         bp.headline,
         bp.bioText,
         bp.avatarUrl,
+        bp.avatarShape || 'circle',
+        bp.avatarSize ?? 96,
         bp.themePreset,
         bp.buttonStyle,
         bp.qrForegroundHex,

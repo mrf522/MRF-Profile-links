@@ -36,6 +36,7 @@ import {
 } from './security.ts';
 import { checkMySqlHealth, isMySqlConfigured } from './mysql.ts';
 import { registerBioRoutes } from './bioRoutes.ts';
+import { deleteHostingerAssetByUrl, getHostingerStorageStatus } from './hostingerStorage.ts';
 
 interface SessionEntry {
   token: string;
@@ -1683,6 +1684,7 @@ export function registerRoutes(rawApp: Express) {
           revenueCents,
         },
         storageProviders: state.storageProviders,
+        hostingerStorage: getHostingerStorageStatus(),
         salesSettings: state.salesSettings,
         plans: state.subscriptionPlans.sort((a, b) => a.sortOrder - b.sortOrder),
         packages: state.creditPackages.sort((a, b) => a.sortOrder - b.sortOrder),
@@ -2764,8 +2766,9 @@ export function registerRoutes(rawApp: Express) {
         const userBioProfileIds = new Set(userBioProfiles.map((bp) => bp.id));
         const userBioLinks = state.bioLinks.filter((bl) => userBioProfileIds.has(bl.bioProfileId));
 
-        // Collect storage keys to delete from disk after commit
+        // Collect storage keys and Hostinger asset URLs to delete after commit
         const keysToDelete = new Set<string>();
+        const hostingerUrlsToDelete = new Set<string>();
         for (const doc of userDocs) {
           if (doc.storageKey) keysToDelete.add(doc.storageKey);
           if (doc.status !== 'deleted' && doc.fileSizeBytes > 0) {
@@ -2777,7 +2780,11 @@ export function registerRoutes(rawApp: Express) {
         }
         for (const bp of userBioProfiles) {
           const avatarKey = extractLocalBioAvatarStorageKey(bp.avatarUrl);
-          if (avatarKey) keysToDelete.add(avatarKey);
+          if (avatarKey) {
+            keysToDelete.add(avatarKey);
+          } else if (bp.avatarUrl && /^https?:\/\//i.test(bp.avatarUrl)) {
+            hostingerUrlsToDelete.add(bp.avatarUrl);
+          }
         }
         for (const bl of userBioLinks) {
           const videoKey = extractLocalBioVideoStorageKey(bl.url);
@@ -2786,6 +2793,12 @@ export function registerRoutes(rawApp: Express) {
               (other) => !userBioProfileIds.has(other.bioProfileId) && extractLocalBioVideoStorageKey(other.url) === videoKey
             );
             if (!sharedElsewhere) keysToDelete.add(videoKey);
+          } else if (/^https?:\/\//i.test(bl.url)) {
+            const cleanUrl = bl.url.split('?')[0];
+            const sharedElsewhere = state.bioLinks.some(
+              (other) => !userBioProfileIds.has(other.bioProfileId) && other.url.split('?')[0] === cleanUrl
+            );
+            if (!sharedElsewhere) hostingerUrlsToDelete.add(bl.url);
           }
         }
 
@@ -2816,6 +2829,7 @@ export function registerRoutes(rawApp: Express) {
           deletedUserId: userId,
           deletedEmail: user.email,
           keysToDelete: Array.from(keysToDelete),
+          hostingerUrlsToDelete: Array.from(hostingerUrlsToDelete),
         };
       });
 
@@ -2833,6 +2847,11 @@ export function registerRoutes(rawApp: Express) {
       if (removed.keysToDelete.length > 0) {
         await Promise.allSettled(
           removed.keysToDelete.map((storageKey) => localStorageAdapter.delete(storageKey))
+        );
+      }
+      if (removed.hostingerUrlsToDelete.length > 0) {
+        await Promise.allSettled(
+          removed.hostingerUrlsToDelete.map((url) => deleteHostingerAssetByUrl(url))
         );
       }
 

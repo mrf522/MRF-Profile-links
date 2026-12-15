@@ -16,6 +16,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Circle,
   Code2,
   Copy,
   Download,
@@ -31,9 +32,11 @@ import {
   Play,
   Plus,
   QrCode,
+  RectangleHorizontal,
   RefreshCw,
   Save,
   Sparkles,
+  Square,
   Star,
   Trash2,
   Type,
@@ -45,6 +48,7 @@ import {
 import type {
   BioActivePdfOption,
   BioAnalyticsData,
+  BioAvatarShape,
   BioBlockType,
   BioButtonStyle,
   BioLinkIconKey,
@@ -55,6 +59,7 @@ import type {
   BioSocialPlatform,
   BioThemePreset,
   BioVcardFields,
+  HostingerStorageStatus,
   LocaleCode,
 } from '../types';
 import { getCopy } from '../i18n/translations';
@@ -166,6 +171,8 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
   const [headline, setHeadline] = useState('');
   const [bioText, setBioText] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
+  const [avatarShape, setAvatarShape] = useState<BioAvatarShape>('circle');
+  const [avatarSize, setAvatarSize] = useState<number>(96);
   const [themePreset, setThemePreset] = useState<BioThemePreset>('dark_espresso');
   const [buttonStyle, setButtonStyle] = useState<BioButtonStyle>('soft');
   const [qrFg, setQrFg] = useState('#0F172A');
@@ -190,6 +197,8 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
   const [hubSubTab, setHubSubTab] = useState<'links' | 'profile' | 'design'>('links');
   const [showAdvancedAdd, setShowAdvancedAdd] = useState(false);
   const [showAvatarUrlInput, setShowAvatarUrlInput] = useState(false);
+  const [avatarPreviewFailed, setAvatarPreviewFailed] = useState(false);
+  const [hostingerStorage, setHostingerStorage] = useState<HostingerStorageStatus | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
@@ -238,6 +247,12 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
     setHeadline(p.headline);
     setBioText(p.bioText);
     setAvatarUrl(p.avatarUrl || '');
+    setAvatarShape(p.avatarShape === 'square' || p.avatarShape === 'banner' ? p.avatarShape : 'circle');
+    setAvatarSize(
+      typeof p.avatarSize === 'number' && Number.isFinite(p.avatarSize)
+        ? Math.min(180, Math.max(64, Math.round(p.avatarSize)))
+        : 96
+    );
     setThemePreset(p.themePreset);
     setButtonStyle(p.buttonStyle);
     setQrFg(p.qrForegroundHex);
@@ -265,6 +280,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
         activePdfs: BioActivePdfOption[];
         publicUrl: string;
         qrTargetUrl: string;
+        hostingerStorage?: HostingerStorageStatus;
       }>('/api/bio/profile', { token });
       syncDraftFromProfile(res.profile);
       setLinks(Array.isArray(res.links) ? res.links : []);
@@ -275,6 +291,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
       }
       setPublicUrl(res.publicUrl);
       setQrTargetUrl(res.qrTargetUrl);
+      setHostingerStorage(res.hostingerStorage ?? null);
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -309,6 +326,10 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
       loadAnalytics();
     }
   }, [mode, loadAnalytics]);
+
+  useEffect(() => {
+    setAvatarPreviewFailed(false);
+  }, [avatarUrl]);
 
   // Debounced handle check when changed from current saved handle
   useEffect(() => {
@@ -364,6 +385,8 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
           headline,
           bioText,
           avatarUrl: avatarUrl.trim() || null,
+          avatarShape,
+          avatarSize,
           themePreset,
           buttonStyle,
           qrForegroundHex: qrFg,
@@ -419,11 +442,14 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
     try {
       const fd = new FormData();
       fd.append('video', file);
-      const res = await apiRequest<{ videoUrl: string }>('/api/bio/video', {
-        method: 'POST',
-        token,
-        formData: fd,
-      });
+      const res = await apiRequest<{ videoUrl: string; storageTarget?: 'hostinger' | 'local' }>(
+        '/api/bio/video',
+        {
+          method: 'POST',
+          token,
+          formData: fd,
+        }
+      );
       if (target === 'new') {
         setNewBlockUrl(res.videoUrl);
         if (!newBlockTitle.trim()) {
@@ -435,7 +461,14 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
       }
       setFeedback({
         type: 'ok',
-        text: locale === 'ar' ? 'تم رفع الفيديو بنجاح، اضغط إضافة لعرضه.' : 'Video uploaded successfully.',
+        text:
+          res.storageTarget === 'hostinger'
+            ? locale === 'ar'
+              ? 'تم رفع الفيديو إلى Hostinger بنجاح، اضغط إضافة لعرضه.'
+              : 'Video uploaded to Hostinger successfully.'
+            : locale === 'ar'
+              ? 'تم رفع الفيديو بنجاح، اضغط إضافة لعرضه.'
+              : 'Video uploaded successfully.',
       });
     } catch (err) {
       setFeedback({
@@ -546,16 +579,28 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
     try {
       const fd = new FormData();
       fd.append('avatar', file);
-      const res = await apiRequest<{ avatarUrl: string; profile: BioProfile }>('/api/bio/avatar', {
+      const res = await apiRequest<{
+        avatarUrl: string;
+        profile: BioProfile;
+        storageTarget?: 'hostinger' | 'local';
+      }>('/api/bio/avatar', {
         method: 'POST',
         token,
         formData: fd,
       });
+      setAvatarPreviewFailed(false);
       setAvatarUrl(res.avatarUrl);
       setProfile(res.profile);
       setFeedback({
         type: 'ok',
-        text: locale === 'ar' ? 'تم رفع الصورة الشخصية وتحديثها بنجاح.' : 'Profile photo uploaded.',
+        text:
+          res.storageTarget === 'hostinger'
+            ? locale === 'ar'
+              ? 'تم رفع الصورة الشخصية إلى Hostinger وتحديثها بنجاح.'
+              : 'Profile photo uploaded to Hostinger.'
+            : locale === 'ar'
+              ? 'تم رفع الصورة الشخصية وتحديثها بنجاح.'
+              : 'Profile photo uploaded.',
       });
     } catch (err) {
       setFeedback({
@@ -778,6 +823,8 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
         headline,
         bioText,
         avatarUrl: avatarUrl.trim() || null,
+        avatarShape,
+        avatarSize,
         themePreset,
         buttonStyle,
         socialLinks,
@@ -801,6 +848,8 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
     headline,
     bioText,
     avatarUrl,
+    avatarShape,
+    avatarSize,
     themePreset,
     buttonStyle,
     socialLinks,
@@ -1436,81 +1485,208 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                 onSubmit={handleSaveProfile}
                 className="bg-white border border-[#E2DFD7] rounded-xl p-5 sm:p-6 space-y-5"
               >
-                {/* Avatar Upload Studio */}
-                <div className="bg-[#F8F7F4] border border-[#E2DFD7] rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-4 min-w-0">
-                    {avatarUrl ? (
-                      <img
-                        src={avatarUrl}
-                        alt={displayName || profile.handle}
-                        className="w-20 h-20 rounded-full object-cover border-2 border-[#D9AE57] bg-white shrink-0"
-                      />
-                    ) : (
-                      <div className="w-20 h-20 rounded-full bg-[#0B1221] text-[#D9AE57] flex items-center justify-center text-xl font-bold shrink-0">
-                        {(displayName || profile.handle).slice(0, 2).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-[#0F172A]">
-                        {locale === 'ar' ? 'الصورة الشخصية أو الشعار' : 'Profile Photo or Logo'}
-                      </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {locale === 'ar'
-                          ? 'صيغ PNG أو JPG أو WebP (بحد أقصى 4 ميجابايت)'
-                          : 'PNG, JPG, WebP, or GIF up to 4 MB'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      ref={avatarInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
-                      onChange={handleUploadAvatarFile}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      disabled={uploadingAvatar}
-                      onClick={() => avatarInputRef.current?.click()}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#0B1221] bg-[#D9AE57] hover:bg-[#E4BE70] rounded-lg cursor-pointer disabled:opacity-60"
-                    >
-                      {uploadingAvatar ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                {/* Avatar Upload & Layout Studio */}
+                <div className="bg-[#F8F7F4] border border-[#E2DFD7] rounded-xl p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                      {avatarUrl && !avatarPreviewFailed ? (
+                        <img
+                          src={avatarUrl}
+                          alt={displayName || profile.handle}
+                          referrerPolicy="no-referrer"
+                          onError={() => setAvatarPreviewFailed(true)}
+                          className={`object-cover border-2 border-[#D9AE57] bg-white shrink-0 transition-all ${
+                            avatarShape === 'banner'
+                              ? 'w-32 h-16 rounded-xl'
+                              : avatarShape === 'square'
+                                ? 'w-20 h-20 rounded-2xl'
+                                : 'w-20 h-20 rounded-full'
+                          }`}
+                        />
                       ) : (
-                        <Camera className="w-3.5 h-3.5" />
+                        <div
+                          className={`bg-[#0B1221] text-[#D9AE57] flex items-center justify-center text-xl font-bold shrink-0 transition-all ${
+                            avatarShape === 'banner'
+                              ? 'w-32 h-16 rounded-xl'
+                              : avatarShape === 'square'
+                                ? 'w-20 h-20 rounded-2xl'
+                                : 'w-20 h-20 rounded-full'
+                          }`}
+                        >
+                          {(displayName || profile.handle).slice(0, 2).toUpperCase()}
+                        </div>
                       )}
-                      <span>
-                        {uploadingAvatar
-                          ? locale === 'ar'
-                            ? 'جارٍ الرفع...'
-                            : 'Uploading...'
-                          : locale === 'ar'
-                            ? 'رفع صورة من الجهاز'
-                            : 'Upload Photo'}
-                      </span>
-                    </button>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-[#0F172A]">
+                          {locale === 'ar' ? 'الصورة الشخصية أو الشعار' : 'Profile Photo or Logo'}
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {locale === 'ar'
+                            ? 'صيغ PNG أو JPG أو WebP (بحد أقصى 4 ميجابايت)'
+                            : 'PNG, JPG, WebP, or GIF up to 4 MB'}
+                        </p>
+                        {hostingerStorage?.enabled && (
+                          <p className="text-[11px] font-medium mt-1 text-emerald-800">
+                            {locale === 'ar'
+                              ? `الحفظ السحابي مفعّل على Hostinger (${hostingerStorage.publicHost || hostingerStorage.mode.toUpperCase()})`
+                              : `Hostinger direct upload active (${hostingerStorage.publicHost || hostingerStorage.mode.toUpperCase()})`}
+                          </p>
+                        )}
+                      </div>
+                    </div>
 
-                    {avatarUrl && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={avatarInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={handleUploadAvatarFile}
+                        className="hidden"
+                      />
                       <button
                         type="button"
                         disabled={uploadingAvatar}
-                        onClick={handleRemoveAvatar}
-                        className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 rounded-lg cursor-pointer"
+                        onClick={() => avatarInputRef.current?.click()}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#0B1221] bg-[#D9AE57] hover:bg-[#E4BE70] rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>{locale === 'ar' ? 'حذف' : 'Remove'}</span>
+                        {uploadingAvatar ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Camera className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {uploadingAvatar
+                            ? locale === 'ar'
+                              ? 'جارٍ الرفع...'
+                              : 'Uploading...'
+                            : locale === 'ar'
+                              ? 'رفع صورة من الجهاز'
+                              : 'Upload Photo'}
+                        </span>
                       </button>
-                    )}
 
-                    <button
-                      type="button"
-                      onClick={() => setShowAvatarUrlInput((v) => !v)}
-                      className="text-xs font-semibold text-slate-600 hover:text-[#0F172A] px-2 py-1 cursor-pointer"
-                    >
-                      {locale === 'ar' ? 'رابط خارجي' : 'Or paste URL'}
-                    </button>
+                      {avatarUrl && (
+                        <button
+                          type="button"
+                          disabled={uploadingAvatar}
+                          onClick={handleRemoveAvatar}
+                          className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 rounded-lg cursor-pointer whitespace-nowrap"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{locale === 'ar' ? 'حذف' : 'Remove'}</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setShowAvatarUrlInput((v) => !v)}
+                        className="text-xs font-semibold text-slate-600 hover:text-[#0F172A] px-2 py-1 cursor-pointer whitespace-nowrap"
+                      >
+                        {locale === 'ar' ? 'رابط خارجي' : 'Or paste URL'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Shape & Size Controls */}
+                  <div className="pt-3 border-t border-[#E2DFD7] grid sm:grid-cols-2 gap-4 items-center">
+                    <div>
+                      <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        {locale === 'ar' ? 'شكل عرض الصورة' : 'Photo Shape'}
+                      </span>
+                      <div className="grid grid-cols-3 gap-1.5 bg-white border border-[#E2DFD7] rounded-lg p-1">
+                        {[
+                          {
+                            id: 'circle' as const,
+                            label: locale === 'ar' ? 'دائري' : 'Circle',
+                            icon: Circle,
+                          },
+                          {
+                            id: 'square' as const,
+                            label: locale === 'ar' ? 'مربع' : 'Square',
+                            icon: Square,
+                          },
+                          {
+                            id: 'banner' as const,
+                            label: locale === 'ar' ? 'بانر' : 'Banner',
+                            icon: RectangleHorizontal,
+                          },
+                        ].map((opt) => {
+                          const Icon = opt.icon;
+                          const selected = avatarShape === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setAvatarShape(opt.id)}
+                              className={`flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                                selected
+                                  ? 'bg-[#0B1221] text-[#F5F2EB]'
+                                  : 'text-slate-600 hover:bg-[#F8F7F4] hover:text-[#0F172A]'
+                              }`}
+                            >
+                              <Icon className={`w-3.5 h-3.5 ${selected ? 'text-[#D9AE57]' : ''}`} />
+                              <span>{opt.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label
+                          htmlFor="bio-avatar-size-slider"
+                          className="text-xs font-semibold text-slate-700"
+                        >
+                          {avatarShape === 'banner'
+                            ? locale === 'ar'
+                              ? 'ارتفاع البانر'
+                              : 'Banner Height'
+                            : locale === 'ar'
+                              ? 'حجم الصورة'
+                              : 'Photo Size'}
+                        </label>
+                        <span className="text-[11px] font-mono tabular-nums font-semibold text-[#0F172A]">
+                          {avatarShape === 'banner'
+                            ? `${Math.round(avatarSize * 1.45)} px`
+                            : `${avatarSize} px`}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          id="bio-avatar-size-slider"
+                          type="range"
+                          min={64}
+                          max={180}
+                          step={4}
+                          value={avatarSize}
+                          onChange={(e) => setAvatarSize(Number(e.target.value))}
+                          className="w-full accent-[#0B1221] cursor-pointer"
+                        />
+                        <div className="flex items-center gap-1 shrink-0">
+                          {[
+                            { label: 'S', val: 72 },
+                            { label: 'M', val: 96 },
+                            { label: 'L', val: 136 },
+                            { label: 'XL', val: 172 },
+                          ].map((preset) => (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => setAvatarSize(preset.val)}
+                              className={`px-2 py-1 text-[11px] font-mono font-bold rounded border cursor-pointer transition-colors ${
+                                Math.abs(avatarSize - preset.val) <= 4
+                                  ? 'bg-[#0B1221] text-[#D9AE57] border-[#0B1221]'
+                                  : 'bg-white text-slate-600 border-[#D4D0C5] hover:border-[#0B1221]'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
 

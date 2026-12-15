@@ -225,6 +225,23 @@ export function PublicBioPage({
       ? 'radial-gradient(circle at 50% 0%, rgba(217, 174, 87, 0.12), transparent 55%)'
       : 'radial-gradient(circle at 50% 0%, rgba(30, 64, 175, 0.06), transparent 55%)');
 
+  const avatarShape = profile.avatarShape || 'circle';
+  const rawAvatarSize = Number(profile.avatarSize);
+  const avatarSize = Number.isFinite(rawAvatarSize)
+    ? Math.min(180, Math.max(64, Math.round(rawAvatarSize)))
+    : 96;
+  const effectiveAvatarSize = compactPreview ? Math.round(avatarSize * 0.85) : avatarSize;
+  const bannerHeight = Math.round(avatarSize * (compactPreview ? 1.15 : 1.45));
+  const isBannerAvatar = avatarShape === 'banner';
+  const avatarRadiusClass = avatarShape === 'circle' ? 'rounded-full' : 'rounded-2xl';
+  const avatarBoxStyle = isBannerAvatar
+    ? { height: `${bannerHeight}px` }
+    : {
+        width: `${effectiveAvatarSize}px`,
+        height: `${effectiveAvatarSize}px`,
+        maxWidth: '100%',
+      };
+
   return (
     <div
       className={outerClass}
@@ -281,20 +298,26 @@ export function PublicBioPage({
 
         {/* Profile Identity Header */}
         <header className="text-center mb-7">
-          <div className="relative inline-block">
+          <div className={isBannerAvatar ? 'w-full' : 'relative inline-block'}>
             {profile.avatarUrl && !avatarFailed && isSafeDisplayUrl(profile.avatarUrl) ? (
               <img
                 src={profile.avatarUrl}
                 alt={profile.displayName}
                 referrerPolicy="no-referrer"
                 onError={() => setAvatarFailed(true)}
-                className="w-24 h-24 mx-auto rounded-full object-cover border-2 shadow-md"
-                style={{ borderColor: theme.isDark ? 'rgba(255,255,255,0.22)' : theme.accentBg }}
+                className={`${isBannerAvatar ? 'w-full border' : 'mx-auto border-2'} ${avatarRadiusClass} object-cover shadow-md transition-all`}
+                style={{
+                  ...avatarBoxStyle,
+                  borderColor: theme.isDark ? 'rgba(255,255,255,0.22)' : theme.accentBg,
+                }}
               />
             ) : (
               <div
-                className="w-24 h-24 mx-auto rounded-full flex items-center justify-center text-2xl font-bold tracking-tight border-2 shadow-md"
+                className={`${isBannerAvatar ? 'w-full border' : 'mx-auto border-2'} ${avatarRadiusClass} flex items-center justify-center font-bold tracking-tight shadow-md transition-all ${
+                  effectiveAvatarSize >= 128 || isBannerAvatar ? 'text-3xl' : 'text-2xl'
+                }`}
                 style={{
+                  ...avatarBoxStyle,
                   backgroundColor: theme.accentBg,
                   color: theme.accentText,
                   borderColor: theme.cardBorder,
