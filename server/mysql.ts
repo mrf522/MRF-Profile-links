@@ -39,6 +39,7 @@ import { decodeUploadedFilename } from './security.ts';
 declare global {
   var _mrfqrMysqlPool: Pool | undefined;
   var _mrfqrMysqlSchemaReady: Promise<void> | undefined;
+  var _mrfqrMysqlFilesSchemaReady: Promise<void> | undefined;
 }
 
 interface MySqlConnectionSettings {
@@ -723,6 +724,27 @@ const SCHEMA_STATEMENTS: string[] = [
     CONSTRAINT \`fk_be_link\`
       FOREIGN KEY (\`bio_link_id\`) REFERENCES \`bio_links\` (\`id\`)
       ON DELETE SET NULL ON UPDATE RESTRICT
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS \`stored_files\` (
+    \`storage_key\` VARCHAR(255) NOT NULL,
+    \`mime_type\` VARCHAR(120) NOT NULL DEFAULT 'application/octet-stream',
+    \`size_bytes\` BIGINT UNSIGNED NOT NULL,
+    \`sha256_hash\` CHAR(64) NOT NULL,
+    \`chunk_count\` INT UNSIGNED NOT NULL DEFAULT 1,
+    \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    \`updated_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (\`storage_key\`)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS \`stored_file_chunks\` (
+    \`storage_key\` VARCHAR(255) NOT NULL,
+    \`chunk_index\` INT UNSIGNED NOT NULL,
+    \`chunk_data\` MEDIUMBLOB NOT NULL,
+    PRIMARY KEY (\`storage_key\`, \`chunk_index\`),
+    CONSTRAINT \`fk_sfc_file\`
+      FOREIGN KEY (\`storage_key\`) REFERENCES \`stored_files\` (\`storage_key\`)
+      ON DELETE CASCADE ON UPDATE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
@@ -2080,3 +2102,111 @@ export async function persistDiffToMySql(
     await conn.query('DELETE FROM rate_limits WHERE bucket_key = ?', [bucketKey]);
   }
 }
+
+const STORED_FILE_CHUNK_BYTES = 512 * 1024;
+
+async function ensureStoredFilesSchema(): Promise<void> {
+  if (global._mrfqrMysqlFilesSchemaReady) {
+    return global._mrfqrMysqlFilesSchemaReady;
+  }
+  global._mrfqrMysqlFilesSchemaReady = (async () => {
+    const pool = getMySqlPool();
+    const conn = await pool.getConnection();
+    try {
+      await conn.query(`CREATE TABLE IF NOT EXISTS \`stored_files\` (
+        \`storage_key\` VARCHAR(255) NOT NULL,
+        \`mime_type\` VARCHAR(120) NOT NULL DEFAULT 'application/octet-stream',
+        \`size_bytes\` BIGINT UNSIGNED NOT NULL,
+        \`sha256_hash\` CHAR(64) NOT NULL,
+        \`chunk_count\` INT UNSIGNED NOT NULL DEFAULT 1,
+        \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (\`storage_key\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+
+      await conn.query(`CREATE TABLE IF NOT EXISTS \`stored_file_chunks\` (
+        \`storage_key\` VARCHAR(255) NOT NULL,
+        \`chunk_index\` INT UNSIGNED NOT NULL,
+        \`chunk_data\` MEDIUMBLOB NOT NULL,
+        PRIMARY KEY (\`storage_key\`, \`chunk_index\`),
+        CONSTRAINT \`fk_sfc_file\`
+          FOREIGN KEY (\`storage_key\`) REFERENCES \`stored_files\` (\`storage_key\`)
+          ON DELETE CASCADE ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    } catch (err) {
+      global._mrfqrMysqlFilesSchemaReady = undefined;
+      throw err;
+    } finally {
+      conn.release();
+    }
+  })();
+  return global._mrfqrMysqlFilesSchemaReady;
+}
+
+export async function saveStoredFileToMySql(
+  storageKey: string,
+  buffer: Buffer,
+  mimeType: string,
+  sha256Hash: string
+): Promise<void> {
+  await ensureStoredFilesSchema();
+  const pool = getMySqlPool();
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query('DELETE FROM stored_files WHERE storage_key = ?', [storageKey]);
+    const totalBytes = buffer.length;
+    const chunkCount = Math.max(1, Math.ceil(totalBytes / STORED_FILE_CHUNK_BYTES));
+    await conn.query(
+      `INSERT INTO stored_files (storage_key, mime_type, size_bytes, sha256_hash, chunk_count)
+       VALUES (?, ?, ?, ?, ?)`,
+      [storageKey, mimeType, totalBytes, sha256Hash, chunkCount]
+    );
+
+    if (totalBytes === 0) {
+      await conn.query(
+        'INSERT INTO stored_file_chunks (storage_key, chunk_index, chunk_data) VALUES (?, ?, ?)',
+        [storageKey, 0, Buffer.alloc(0)]
+      );
+    } else {
+      for (let idx = 0; idx < chunkCount; idx += 1) {
+        const start = idx * STORED_FILE_CHUNK_BYTES;
+        const end = Math.min(totalBytes, start + STORED_FILE_CHUNK_BYTES);
+        const slice = buffer.subarray(start, end);
+        await conn.query(
+          'INSERT INTO stored_file_chunks (storage_key, chunk_index, chunk_data) VALUES (?, ?, ?)',
+          [storageKey, idx, slice]
+        );
+      }
+    }
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+export async function loadStoredFileFromMySql(storageKey: string): Promise<Buffer | null> {
+  await ensureStoredFilesSchema();
+  const pool = getMySqlPool();
+  const [rows] = await pool.query<RowDataPacket[]>(
+    'SELECT chunk_data FROM stored_file_chunks WHERE storage_key = ? ORDER BY chunk_index ASC',
+    [storageKey]
+  );
+  if (rows.length === 0) {
+    return null;
+  }
+  const buffers = rows.map((r) =>
+    Buffer.isBuffer(r.chunk_data) ? r.chunk_data : Buffer.from(r.chunk_data)
+  );
+  return Buffer.concat(buffers);
+}
+
+export async function deleteStoredFileFromMySql(storageKey: string): Promise<void> {
+  await ensureStoredFilesSchema();
+  const pool = getMySqlPool();
+  await pool.query('DELETE FROM stored_files WHERE storage_key = ?', [storageKey]);
+}
+

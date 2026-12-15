@@ -2,6 +2,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { Readable } from 'node:stream';
+import {
+  deleteStoredFileFromMySql,
+  isMySqlConfigured,
+  loadStoredFileFromMySql,
+  saveStoredFileToMySql,
+} from './mysql.ts';
+
+function inferMimeTypeFromKey(storageKey: string): string {
+  const lower = storageKey.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  if (lower.endsWith('.mp4')) return 'video/mp4';
+  if (lower.endsWith('.webm')) return 'video/webm';
+  if (lower.endsWith('.mov')) return 'video/quicktime';
+  return 'application/octet-stream';
+}
 
 export interface StoredObjectMeta {
   storageKey: string;
@@ -24,6 +43,7 @@ export class LocalDiskStorageAdapter implements StorageAdapter {
   public readonly providerCode = 'hostinger_local';
   public readonly driver = 'local' as const;
   private readonly baseDir: string;
+  private readonly inFlightHydrations = new Map<string, Promise<boolean>>();
 
   constructor(baseDir: string) {
     this.baseDir = path.resolve(baseDir);
@@ -42,16 +62,29 @@ export class LocalDiskStorageAdapter implements StorageAdapter {
     return resolved;
   }
 
-  async putBuffer(storageKey: string, buffer: Buffer): Promise<StoredObjectMeta> {
-    const targetPath = this.resolveSafePath(storageKey);
+  private async writeLocalAtomic(targetPath: string, buffer: Buffer): Promise<void> {
     const parentDir = path.dirname(targetPath);
     await fs.promises.mkdir(parentDir, { recursive: true, mode: 0o750 });
-
     const tmpPath = `${targetPath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
     await fs.promises.writeFile(tmpPath, buffer, { mode: 0o640 });
     await fs.promises.rename(tmpPath, targetPath);
+  }
 
+  async putBuffer(storageKey: string, buffer: Buffer): Promise<StoredObjectMeta> {
+    const targetPath = this.resolveSafePath(storageKey);
     const sha256Hash = crypto.createHash('sha256').update(buffer).digest('hex');
+
+    if (isMySqlConfigured()) {
+      await saveStoredFileToMySql(
+        storageKey,
+        buffer,
+        inferMimeTypeFromKey(storageKey),
+        sha256Hash
+      );
+    }
+
+    await this.writeLocalAtomic(targetPath, buffer);
+
     return {
       storageKey,
       sizeBytes: buffer.length,
@@ -71,23 +104,64 @@ export class LocalDiskStorageAdapter implements StorageAdapter {
   }
 
   async exists(storageKey: string): Promise<boolean> {
+    let targetPath: string;
     try {
-      const targetPath = this.resolveSafePath(storageKey);
+      targetPath = this.resolveSafePath(storageKey);
+    } catch {
+      return false;
+    }
+
+    try {
       await fs.promises.access(targetPath, fs.constants.R_OK);
       return true;
     } catch {
+      // Cache miss on local disk: re-hydrate from MySQL if configured
+    }
+
+    if (!isMySqlConfigured()) {
       return false;
     }
+
+    const existingPromise = this.inFlightHydrations.get(storageKey);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const hydrationPromise = (async () => {
+      try {
+        const buffer = await loadStoredFileFromMySql(storageKey);
+        if (!buffer) return false;
+        await this.writeLocalAtomic(targetPath, buffer);
+        return true;
+      } catch (err) {
+        console.error(`Failed to re-hydrate stored file ${storageKey} from MySQL:`, err);
+        return false;
+      } finally {
+        this.inFlightHydrations.delete(storageKey);
+      }
+    })();
+
+    this.inFlightHydrations.set(storageKey, hydrationPromise);
+    return hydrationPromise;
   }
 
   async delete(storageKey: string): Promise<boolean> {
+    let deletedLocal = false;
     try {
       const targetPath = this.resolveSafePath(storageKey);
       await fs.promises.unlink(targetPath);
-      return true;
+      deletedLocal = true;
     } catch {
-      return false;
+      deletedLocal = false;
     }
+
+    if (isMySqlConfigured()) {
+      await deleteStoredFileFromMySql(storageKey).catch((err) => {
+        console.error(`Failed to delete stored file ${storageKey} from MySQL:`, err);
+      });
+    }
+
+    return deletedLocal;
   }
 
   async getSize(storageKey: string): Promise<number> {

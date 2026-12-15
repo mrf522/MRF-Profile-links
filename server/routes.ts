@@ -832,40 +832,55 @@ export function registerRoutes(rawApp: Express) {
       return res.status(400).json({ error: 'NO_FILE', message: 'Please attach a replacement PDF file' });
     }
 
-    const check = await db.withTransaction((state) => {
+    const meta = await db.read((state) => {
       const doc = state.pdfDocuments.find(
         (d) => d.id === pdfId && d.userId === userId && d.status !== 'deleted'
       );
       if (!doc) {
-        return { ok: false as const, status: 404, error: 'NOT_FOUND', message: 'Document not found' };
+        return { found: false as const };
       }
       const hasActivatedSerial = state.serialActivations.some((a) => a.userId === userId);
-      if (!hasActivatedSerial) {
-        return {
-          ok: false as const,
-          status: 402,
-          error: 'SERIAL_REQUIRED',
-          message:
-            'Replacing PDF files requires purchasing and activating a Serial Number first.',
-        };
-      }
       const activeSub = getActiveSubscription(state, userId);
       const wallet = state.creditWallets.find((w) => w.userId === userId);
-      if (!activeSub && hasAnyExpiredSubscription(state, userId) && (!wallet || wallet.trialCreditsBalance === 0)) {
-        return {
-          ok: false as const,
-          status: 402,
-          error: 'SUBSCRIPTION_REQUIRED_EXPIRED',
-          message: 'Active serial subscription required to replace files. Existing QR links continue working normally.',
-        };
-      }
-      const maxMb = activeSub ? activeSub.plan.maxPdfSizeMb : 15;
-      return { ok: true as const, maxMb, oldStorageKey: doc.storageKey, oldSize: doc.fileSizeBytes };
+      const expiredNeedsSub =
+        !activeSub &&
+        hasAnyExpiredSubscription(state, userId) &&
+        (!wallet || wallet.trialCreditsBalance === 0);
+      return {
+        found: true as const,
+        storageKey: doc.storageKey,
+        fileSizeBytes: doc.fileSizeBytes,
+        hasActivatedSerial,
+        expiredNeedsSub,
+        maxMb: activeSub ? activeSub.plan.maxPdfSizeMb : 15,
+      };
     });
 
-    if (!check.ok) {
-      return res.status(check.status).json({ error: check.error, message: check.message });
+    if (!meta.found) {
+      return res.status(404).json({ error: 'NOT_FOUND', message: 'Document not found' });
     }
+
+    const hasFileOnStorage = await localStorageAdapter.exists(meta.storageKey);
+    if (hasFileOnStorage && !meta.hasActivatedSerial) {
+      return res.status(402).json({
+        error: 'SERIAL_REQUIRED',
+        message: 'Replacing PDF files requires purchasing and activating a Serial Number first.',
+      });
+    }
+    if (hasFileOnStorage && meta.expiredNeedsSub) {
+      return res.status(402).json({
+        error: 'SUBSCRIPTION_REQUIRED_EXPIRED',
+        message:
+          'Active serial subscription required to replace files. Existing QR links continue working normally.',
+      });
+    }
+
+    const check = {
+      ok: true as const,
+      maxMb: meta.maxMb,
+      oldStorageKey: meta.storageKey,
+      oldSize: meta.fileSizeBytes,
+    };
 
     const decodedOriginalName = decodeUploadedFilename(file.originalname);
     const validation = validatePdfBuffer(file.buffer, decodedOriginalName, check.maxMb * 1024 * 1024);
@@ -1103,7 +1118,9 @@ export function registerRoutes(rawApp: Express) {
     try {
       const exists = await localStorageAdapter.exists(doc.storageKey);
       if (!exists) {
-        return res.status(404).send('Document file missing from storage.');
+        return res
+          .status(404)
+          .send('Document file missing from storage. Re-upload this PDF from your dashboard to restore the link.');
       }
 
       await db.withTransaction((state) => {
