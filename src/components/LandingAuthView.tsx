@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { ArrowDownLeft, ArrowUpRight, ShieldCheck, Volume2, VolumeX, Sparkles } from 'lucide-react';
 import type { CreditPackage, LocaleCode, SubscriptionPlan, UserSummary } from '../types';
 import { getCopy } from '../i18n/translations';
-import { OrbitCardsHero } from './ui/orbit-cards-hero';
+import heroSapphireImage from '../assets/images/hero_sapphire_qr_studio_1796687471754.jpg';
 import { apiRequest, ApiError } from '../lib/api';
 import {
   InstantSwapEmblem,
@@ -70,6 +70,7 @@ export function LandingAuthView({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const [heroImgError, setHeroImgError] = useState(false);
   const [dossierImgError, setDossierImgError] = useState(false);
   const [keycardImgError, setKeycardImgError] = useState(false);
 
@@ -256,15 +257,36 @@ export function LandingAuthView({
                 </motion.div>
               </div>
 
-              {/* Animated orbit-card product visual */}
+              {/* Original MRF-QR hero photograph, restored with subtle motion */}
               <motion.div
-                className="relative aspect-[16/9] overflow-hidden rounded-2xl shadow-[0_28px_80px_-34px_rgba(42,55,125,0.48)]"
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 28, rotateX: 4 }}
-                animate={prefersReducedMotion ? {} : { opacity: 1, y: [0, -7, 0], rotateX: 0 }}
-                transition={{ opacity: { duration: 0.8, delay: 0.2 }, y: { duration: 7, repeat: Infinity, ease: 'easeInOut' }, rotateX: { duration: 0.8 } }}
-                whileHover={prefersReducedMotion ? {} : { scale: 1.015, rotateY: -1 }}
+                className="group relative aspect-[16/9] overflow-hidden rounded-2xl border border-white/70 bg-[#111B30] shadow-[0_28px_80px_-34px_rgba(42,55,125,0.48)]"
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 28, rotateX: 3 }}
+                animate={prefersReducedMotion ? {} : { opacity: 1, y: [0, -5, 0], rotateX: 0 }}
+                transition={{ opacity: { duration: 0.8, delay: 0.2 }, y: { duration: 8, repeat: Infinity, ease: 'easeInOut' }, rotateX: { duration: 0.8 } }}
+                whileHover={prefersReducedMotion ? {} : { scale: 1.012 }}
               >
-                <OrbitCardsHero locale={locale} />
+                {heroImgError ? (
+                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#111B30] to-[#26365F] p-6 text-center">
+                    <MrfQrBrandLogo size={52} variant="gold" />
+                  </div>
+                ) : (
+                  <motion.img
+                    src={heroSapphireImage}
+                    onError={() => setHeroImgError(true)}
+                    alt={isAr ? 'مكتب تنفيذي يعرض لوحة تحقق QR وجهازاً لوحياً لملفات PDF' : 'Original MRF-QR executive desk photograph with a QR verification plaque and PDF report tablet'}
+                    className="h-full w-full object-cover object-center"
+                    initial={false}
+                    animate={prefersReducedMotion ? {} : { scale: [1, 1.045, 1], x: [0, -5, 0] }}
+                    transition={{ duration: 22, repeat: Infinity, ease: 'easeInOut' }}
+                  />
+                )}
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-[#071126]/30 via-transparent to-[#D7B56D]/10" />
+                <motion.div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 skew-x-[-18deg] bg-gradient-to-r from-transparent via-white/20 to-transparent"
+                  animate={prefersReducedMotion ? {} : { x: ['0%', '520%'] }}
+                  transition={{ duration: 7, repeat: Infinity, repeatDelay: 3, ease: 'easeInOut' }}
+                />
               </motion.div>
             </motion.div>
 
