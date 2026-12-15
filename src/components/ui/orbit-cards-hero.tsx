@@ -151,7 +151,7 @@ const STYLES = `
 .orbit-halo{position:absolute;left:50%;top:50%;border:1px solid #9daeff35;border-radius:50%;transform:translate(-50%,-50%) rotateX(68deg)}
 .orbit-halo-one{width:590px;height:590px;box-shadow:0 0 50px #697eea12,inset 0 0 40px #697eea0c;animation:orbit-halo 18s linear infinite}
 .orbit-halo-two{width:710px;height:710px;border-style:dashed;border-color:#d5b66b2a;animation:orbit-halo 32s linear infinite reverse}
-.orbit-ring-plane{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d;transform:rotateX(-7deg)}
+.orbit-ring-plane{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
 .orbit-ring{position:absolute;left:0;top:0;transform-style:preserve-3d;will-change:transform}
 .orbit-panel{position:absolute;left:0;top:0;width:184px;height:142px;margin:0;border-radius:18px;padding:17px 18px;background:linear-gradient(145deg,#ffffffed,#e9edffdf);border:1px solid #ffffffa8;color:#19213c;box-shadow:0 20px 55px #03071888,inset 0 1px #fff;backface-visibility:hidden;overflow:hidden}
 .orbit-panel:after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 25%,#fff9 48%,transparent 70%);transform:translateX(-130%);animation:orbit-shine 6s ease-in-out infinite}
