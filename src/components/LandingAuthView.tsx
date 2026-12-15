@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { ArrowDownLeft, ArrowUpRight, ShieldCheck } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ShieldCheck, Volume2, VolumeX, Sparkles } from 'lucide-react';
 import type { CreditPackage, LocaleCode, SubscriptionPlan, UserSummary } from '../types';
 import { getCopy } from '../i18n/translations';
 import { apiRequest, ApiError } from '../lib/api';
@@ -31,6 +31,36 @@ export function LandingAuthView({
   const isAr = locale === 'ar';
   const prefersReducedMotion = useReducedMotion();
   const [mode, setMode] = useState<'register' | 'login'>('login');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const audioContextRef = useRef<AudioContext | null>(null);
+
+  // Synthesized click feedback; created only after a user gesture.
+  const playClickSound = () => {
+    if (!soundEnabled || prefersReducedMotion) return;
+    try {
+      const AudioContextClass = window.AudioContext;
+      if (!AudioContextClass) return;
+      const context = audioContextRef.current ?? new AudioContextClass();
+      audioContextRef.current = context;
+      if (context.state === 'suspended') void context.resume();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const now = context.currentTime;
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(620, now);
+      oscillator.frequency.exponentialRampToValueAtTime(880, now + 0.055);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.055, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.1);
+    } catch {
+      // Sound must never interrupt navigation or form submission.
+    }
+  };
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -158,10 +188,16 @@ export function LandingAuthView({
   ];
 
   return (
-    <div className="pb-20">
+    <div className="pb-20 overflow-hidden" onClickCapture={(event) => {
+      const target = event.target as HTMLElement;
+      if (target.closest('button, a, [role="button"]')) playClickSound();
+    }}>
       {/* 1. Executive Obsidian Navy Hero & Client Authentication Portal */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#F8FAFF] via-[#F3F5FC] to-[#EAF0FF] text-[#172033] border-b border-[#E5EAF5]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 lg:py-16">
+      <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#F8FAFF] via-[#F3F5FC] to-[#EAF0FF] text-[#172033] border-b border-[#E5EAF5]">
+        <motion.div aria-hidden="true" className="pointer-events-none absolute -top-40 -right-32 h-[34rem] w-[34rem] rounded-full bg-[#9BA7FF]/20 blur-3xl" animate={prefersReducedMotion ? {} : { x: [0, 32, 0], y: [0, 22, 0], scale: [1, 1.08, 1] }} transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }} />
+        <motion.div aria-hidden="true" className="pointer-events-none absolute -bottom-48 -left-32 h-[30rem] w-[30rem] rounded-full bg-[#73D5D0]/20 blur-3xl" animate={prefersReducedMotion ? {} : { x: [0, -26, 0], y: [0, -18, 0] }} transition={{ duration: 17, repeat: Infinity, ease: 'easeInOut' }} />
+        <div className="pointer-events-none absolute inset-0 opacity-[0.22] [background-image:linear-gradient(rgba(83,99,217,0.08)_1px,transparent_1px),linear-gradient(90deg,rgba(83,99,217,0.08)_1px,transparent_1px)] [background-size:42px_42px]" />
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-12 lg:py-16">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
             {/* Executive Proposition & Studio Frame */}
             <motion.div
@@ -171,6 +207,17 @@ export function LandingAuthView({
               className="lg:col-span-7 flex flex-col justify-between gap-7"
             >
               <div className="space-y-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-[#DCE2F4] bg-white/75 px-3 py-1.5 text-[11px] font-semibold text-[#5363D9] shadow-sm backdrop-blur">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {isAr ? 'منصة رقمية أكثر ذكاءً' : 'A smarter digital presence'}
+                  </div>
+                  <button type="button" aria-label={soundEnabled ? (isAr ? 'إيقاف أصوات النقر' : 'Mute click sounds') : (isAr ? 'تشغيل أصوات النقر' : 'Enable click sounds')} aria-pressed={soundEnabled} onClick={() => setSoundEnabled((value) => !value)} className="inline-flex items-center gap-2 rounded-full border border-[#DCE2F0] bg-white/80 px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm backdrop-blur transition hover:-translate-y-0.5 hover:border-[#8B96FF] hover:text-[#4353C7]">
+                    {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                    <span>{soundEnabled ? (isAr ? 'الصوت يعمل' : 'Sound on') : (isAr ? 'الصوت متوقف' : 'Sound off')}</span>
+                  </button>
+                </div>
+                <motion.div initial={prefersReducedMotion ? false : { opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }} className="space-y-5">
                 <div className="text-xs font-semibold tracking-wide text-[#5363D9]">
                   {isAr
                     ? '01. منظومة الروابط الموحدة وبطاقات الأعمال الرقمية وملفات PDF'
@@ -206,10 +253,11 @@ export function LandingAuthView({
                     {t.heroSecondaryCta}
                   </button>
                 </div>
+                </motion.div>
               </div>
 
-              {/* Framed 16:9 Architectural Photography with CSS Fallback */}
-              <div className="rounded-xl overflow-hidden border border-[#223252] bg-[#111B30] aspect-[16/9]">
+              {/* Floating product visual */}
+              <motion.div className="relative rounded-2xl overflow-hidden border border-white/70 bg-[#111B30] aspect-[16/9] shadow-[0_28px_80px_-34px_rgba(42,55,125,0.48)]" initial={prefersReducedMotion ? false : { opacity: 0, y: 28, rotateX: 4 }} animate={prefersReducedMotion ? {} : { opacity: 1, y: [0, -7, 0], rotateX: 0 }} transition={{ opacity: { duration: 0.8, delay: 0.2 }, y: { duration: 7, repeat: Infinity, ease: 'easeInOut' }, rotateX: { duration: 0.8 } }} whileHover={prefersReducedMotion ? {} : { scale: 1.015, rotateY: -1 }}>
                 {heroImgError ? (
                   <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#121D33] to-[#0B1221]">
                     <MrfQrBrandLogo size={48} variant="gold" />
@@ -230,7 +278,7 @@ export function LandingAuthView({
                     className="w-full h-full object-cover"
                   />
                 )}
-              </div>
+              </motion.div>
             </motion.div>
 
             {/* Right Column: Corporate Client Portal Auth Card */}
@@ -238,7 +286,8 @@ export function LandingAuthView({
               id="auth-section"
               initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: 0.65, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
+              whileHover={prefersReducedMotion ? {} : { y: -5 }}
               className="lg:col-span-5 bg-white text-slate-900 border border-[#E5EAF2] rounded-2xl p-6 sm:p-8 shadow-[0_24px_70px_-32px_rgba(34,49,96,0.28)] flex flex-col justify-between"
             >
               <div>
@@ -260,7 +309,7 @@ export function LandingAuthView({
                 </div>
 
                 {/* Segmented Mode Control */}
-                <div className="flex items-center gap-1 p-1 bg-[#F4F6FB] rounded-xl border border-[#E5EAF2] my-5">
+                <motion.div layout className="flex items-center gap-1 p-1 bg-[#F4F6FB] rounded-xl border border-[#E5EAF2] my-5">
                   <button
                     type="button"
                     onClick={() => {
@@ -289,12 +338,12 @@ export function LandingAuthView({
                   >
                     {t.createAccount}
                   </button>
-                </div>
+                </motion.div>
 
                 {error && (
-                  <div className="mb-4 text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
+                  <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="mb-4 text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
                     {error}
-                  </div>
+                  </motion.div>
                 )}
 
                 <form onSubmit={handleSubmit} className="space-y-4">
@@ -397,7 +446,7 @@ export function LandingAuthView({
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:rtl:divide-x-reverse divide-[#E8E5DC]">
             {guarantees.map((item) => (
-              <div key={item.num} className="py-6 sm:px-6 first:ps-0 last:pe-0">
+              <motion.div key={item.num} initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.35 }} transition={{ duration: 0.5, delay: Number(item.num) * 0.07 }} whileHover={prefersReducedMotion ? {} : { y: -4 }} className="py-6 sm:px-6 first:ps-0 last:pe-0">
                 <div className="text-xs font-mono font-semibold text-[#5363D9] tabular-nums">
                   {item.num}
                 </div>
@@ -407,7 +456,7 @@ export function LandingAuthView({
                 <p className="mt-1 text-xs text-slate-600 leading-relaxed">
                   {isAr ? item.detailAr : item.detailEn}
                 </p>
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
@@ -521,9 +570,14 @@ export function LandingAuthView({
           {capabilities.map((cap) => {
             const Emblem = cap.Emblem;
             return (
-              <div
+              <motion.div
                 key={cap.index}
-                className="bg-white border border-[#E5EAF2] rounded-xl p-6 flex flex-col gap-4"
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 24, scale: 0.97 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.55, delay: Number.parseInt(cap.index, 10) * 0.07 }}
+                whileHover={prefersReducedMotion ? {} : { y: -8, scale: 1.02 }}
+                className="bg-white border border-[#E5EAF2] rounded-2xl p-6 flex flex-col gap-4 shadow-[0_14px_38px_-32px_rgba(30,45,100,0.5)]"
               >
                 <div className="flex items-center justify-between">
                   <Emblem />
@@ -539,7 +593,7 @@ export function LandingAuthView({
                     {isAr ? cap.descAr : cap.descEn}
                   </p>
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>
@@ -567,9 +621,14 @@ export function LandingAuthView({
           {safePlans.map((plan, idx) => {
             const isExecutiveTier = idx === 1;
             return (
-              <div
+              <motion.div
                 key={plan.id}
-                className={`rounded-xl p-7 flex flex-col justify-between border ${
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 28 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.6, delay: idx * 0.1 }}
+                whileHover={prefersReducedMotion ? {} : { y: -9, scale: 1.015 }}
+                className={`rounded-2xl p-7 flex flex-col justify-between border shadow-[0_18px_45px_-35px_rgba(30,45,100,0.6)] ${
                   isExecutiveTier
                     ? 'bg-[#0B1221] text-[#F5F2EB] border-[#AAB4FF]'
                     : 'bg-white text-slate-900 border-[#E5EAF2]'
@@ -649,7 +708,7 @@ export function LandingAuthView({
                 >
                   {t.heroPrimaryCta}
                 </button>
-              </div>
+              </motion.div>
             );
           })}
         </div>
