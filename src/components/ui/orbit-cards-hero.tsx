@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import {
   Activity, ArrowUpRight, BarChart3, FileCheck2, FileText, Globe2,
   Layers3, Link2, QrCode, ScanLine, ShieldCheck, Sparkles, Zap,
@@ -159,7 +159,7 @@ const STYLES = `
 .tone-gold .orbit-panel-top span{background:#d4a94d22;color:#a77c2f}.tone-violet .orbit-panel-top span{background:#8c6cdb22;color:#7953c6}.tone-mint .orbit-panel-top span{background:#34ad8b22;color:#23866d}
 .orbit-panel-line{position:absolute;left:18px;bottom:14px;width:55px;height:3px;border-radius:3px;background:linear-gradient(90deg,#5368c9,#a8b7ff)}
 .orbit-core{position:absolute;left:50%;top:50%;width:250px;height:250px;transform:translate(-50%,-50%);border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#ffffff14 0 46%,#91a4ff15 47% 58%,transparent 59%);box-shadow:0 0 90px #7489ff2a;animation:orbit-core-float 6s ease-in-out infinite}
-.orbit-core:before,.orbit-core:after{content:"";position:absolute;inset:16px;border-radius:50%;border:1px solid #b8c6ff66;animation:orbit-halo 16s linear infinite}.orbit-core:after{inset:0;border-style:dashed;border-color:#d8b66a77;animation-direction:reverse;animation-duration:26s}
+.orbit-core:before,.orbit-core:after{content:"";position:absolute;inset:16px;border-radius:50%;border:1px solid #b8c6ff66;animation:orbit-core-spin 16s linear infinite}.orbit-core:after{inset:0;border-style:dashed;border-color:#d8b66a77;animation-direction:reverse;animation-duration:26s}
 .orbit-core-inner{width:142px;height:142px;border-radius:38px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(145deg,#26365f,#111a34);border:1px solid #ffffff38;box-shadow:0 22px 65px #020614aa,inset 0 1px #ffffff40;transform:rotate(-8deg)}
 .orbit-core-icon{width:54px;height:54px;border-radius:17px;display:grid;place-items:center;background:linear-gradient(145deg,#f2dba7,#bb914b);color:#11182b;box-shadow:0 8px 25px #d8b66b55}.orbit-core-icon svg{width:32px;height:32px}
 .orbit-core-inner b{margin-top:8px;font-size:16px;letter-spacing:.13em}.orbit-core-inner small{margin-top:3px;font-size:7px;letter-spacing:.18em;color:#d8b66b}
@@ -172,7 +172,7 @@ const STYLES = `
 .orbit-bottom{position:absolute;z-index:5;left:70px;right:70px;bottom:30px;display:flex;justify-content:space-between;color:#8592b8;font-size:10px;letter-spacing:.12em}.orbit-bottom span{display:flex;align-items:center;gap:8px}.orbit-bottom svg{width:14px;color:#d9b76f}
 @keyframes orbit-breathe{0%,100%{transform:scale(.92);opacity:.65}50%{transform:scale(1.08);opacity:1}}
 @keyframes orbit-pulse{0%,100%{opacity:.5;box-shadow:0 0 0 0 #72e2b066}50%{opacity:1;box-shadow:0 0 0 7px #72e2b000}}
-@keyframes orbit-halo{to{transform:translate(-50%,-50%) rotateX(68deg) rotateZ(360deg)}}
+@keyframes orbit-halo{to{transform:translate(-50%,-50%) rotateX(68deg) rotateZ(360deg)}}\n@keyframes orbit-core-spin{to{transform:rotateZ(360deg)}}
 @keyframes orbit-shine{0%,65%,100%{transform:translateX(-130%)}82%{transform:translateX(130%)}}
 @keyframes orbit-core-float{0%,100%{translate:0 0}50%{translate:0 -12px}}
 @keyframes orbit-card-float{0%,100%{translate:0 0}50%{translate:0 -13px}}
