@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { ArrowDownLeft, ArrowUpRight, ShieldCheck, Volume2, VolumeX, Sparkles } from 'lucide-react';
 import type { CreditPackage, LocaleCode, SubscriptionPlan, UserSummary } from '../types';
 import { getCopy } from '../i18n/translations';
+import { OrbitCardsHero } from './ui/orbit-cards-hero';
 import { apiRequest, ApiError } from '../lib/api';
 import {
   InstantSwapEmblem,
@@ -69,7 +70,6 @@ export function LandingAuthView({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const [heroImgError, setHeroImgError] = useState(false);
   const [dossierImgError, setDossierImgError] = useState(false);
   const [keycardImgError, setKeycardImgError] = useState(false);
 
@@ -256,28 +256,15 @@ export function LandingAuthView({
                 </motion.div>
               </div>
 
-              {/* Floating product visual */}
-              <motion.div className="relative rounded-2xl overflow-hidden border border-white/70 bg-[#111B30] aspect-[16/9] shadow-[0_28px_80px_-34px_rgba(42,55,125,0.48)]" initial={prefersReducedMotion ? false : { opacity: 0, y: 28, rotateX: 4 }} animate={prefersReducedMotion ? {} : { opacity: 1, y: [0, -7, 0], rotateX: 0 }} transition={{ opacity: { duration: 0.8, delay: 0.2 }, y: { duration: 7, repeat: Infinity, ease: 'easeInOut' }, rotateX: { duration: 0.8 } }} whileHover={prefersReducedMotion ? {} : { scale: 1.015, rotateY: -1 }}>
-                {heroImgError ? (
-                  <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#121D33] to-[#0B1221]">
-                    <MrfQrBrandLogo size={48} variant="gold" />
-                    <div className="mt-3 text-sm font-semibold text-[#F5F2EB]">
-                      {isAr ? 'لوحة التحقق والتوجيه المؤسسي' : 'Executive Document Verification Desk'}
-                    </div>
-                  </div>
-                ) : (
-                  <img
-                    src="/src/assets/images/hero_sapphire_qr_studio_1796687471754.jpg"
-                    referrerPolicy="no-referrer"
-                    onError={() => setHeroImgError(true)}
-                    alt={
-                      isAr
-                        ? 'مكتب تنفيذي يضم لوحة تحقق QR معدنية وجهاز لوحي لعرض تقارير PDF'
-                        : 'Executive dark slate desk featuring brass QR verification plaque and PDF report tablet'
-                    }
-                    className="w-full h-full object-cover"
-                  />
-                )}
+              {/* Animated orbit-card product visual */}
+              <motion.div
+                className="relative aspect-[16/9] overflow-hidden rounded-2xl shadow-[0_28px_80px_-34px_rgba(42,55,125,0.48)]"
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 28, rotateX: 4 }}
+                animate={prefersReducedMotion ? {} : { opacity: 1, y: [0, -7, 0], rotateX: 0 }}
+                transition={{ opacity: { duration: 0.8, delay: 0.2 }, y: { duration: 7, repeat: Infinity, ease: 'easeInOut' }, rotateX: { duration: 0.8 } }}
+                whileHover={prefersReducedMotion ? {} : { scale: 1.015, rotateY: -1 }}
+              >
+                <OrbitCardsHero locale={locale} />
               </motion.div>
             </motion.div>
 
