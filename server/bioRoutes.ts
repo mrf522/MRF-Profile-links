@@ -4,8 +4,10 @@ import QRCode from 'qrcode';
 import {
   db,
   type BioAvatarShape,
+  type BioBackgroundEffect,
   type BioBlockType,
   type BioButtonStyle,
+  type BioCardShadow,
   type BioInquiryStatus,
   type BioLinkRecord,
   type BioProfileRecord,
@@ -108,6 +110,33 @@ const VALID_THEMES = new Set<BioThemePreset>([
   'cobalt_studio',
   'forest_slate',
   'pure_monochrome',
+  'royal_emerald',
+  'aurora_indigo',
+  'crimson_velvet',
+  'cyber_slate',
+  'desert_sand',
+  'ocean_breeze',
+  'rose_quartz',
+  'arctic_frost',
+]);
+
+const VALID_CARD_SHADOWS = new Set<BioCardShadow>([
+  'none',
+  'soft',
+  'elevated',
+  'hard',
+  'glow',
+]);
+
+const VALID_BACKGROUND_EFFECTS = new Set<BioBackgroundEffect>([
+  'none',
+  'aurora',
+  'mesh_shift',
+  'particles',
+  'grid_pulse',
+  'spotlight',
+  'waves',
+  'starfield',
 ]);
 
 const VALID_ICON_KEYS = new Set<string>([
@@ -232,6 +261,9 @@ function ensureUserBioProfile(state: StoreState, userId: number): BioProfileReco
     avatarSize: 96,
     themePreset: 'dark_espresso',
     buttonStyle: 'soft',
+    cardShadow: 'soft',
+    backgroundEffect: 'none',
+    customAccentHex: null,
     qrForegroundHex: '#0F172A',
     qrBackgroundHex: '#FFFFFF',
     qrErrorCorrection: 'M',
@@ -614,6 +646,20 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
 
         if (typeof body.buttonStyle === 'string' && VALID_BUTTON_STYLES.has(body.buttonStyle as BioButtonStyle)) {
           profile.buttonStyle = body.buttonStyle as BioButtonStyle;
+        }
+
+        if (typeof body.cardShadow === 'string' && VALID_CARD_SHADOWS.has(body.cardShadow as BioCardShadow)) {
+          profile.cardShadow = body.cardShadow as BioCardShadow;
+        }
+
+        if (typeof body.backgroundEffect === 'string' && VALID_BACKGROUND_EFFECTS.has(body.backgroundEffect as BioBackgroundEffect)) {
+          profile.backgroundEffect = body.backgroundEffect as BioBackgroundEffect;
+        }
+
+        if (body.customAccentHex === null || body.customAccentHex === '') {
+          profile.customAccentHex = null;
+        } else if (isValidHexColor(body.customAccentHex)) {
+          profile.customAccentHex = body.customAccentHex.trim().toUpperCase();
         }
 
         if (isValidHexColor(body.qrForegroundHex)) {
@@ -1632,6 +1678,9 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
             avatarSize: normalizeAvatarSize(profile.avatarSize) ?? 96,
             themePreset: profile.themePreset,
             buttonStyle: profile.buttonStyle,
+            cardShadow: profile.cardShadow || 'soft',
+            backgroundEffect: profile.backgroundEffect || 'none',
+            customAccentHex: profile.customAccentHex || null,
             socialLinks: profile.socialLinks,
             vcardAvailable,
             vcardSummary: {

@@ -19,10 +19,13 @@ import {
   BIO_THEMES,
   detectLinkIconKey,
   getButtonRadiusClass,
+  getCardShadowValue,
   isSafeDisplayUrl,
+  resolveEffectiveBioTheme,
 } from '../lib/bioThemes';
 import { BioSocialIcon } from './BioSocialIcon';
 import { BioLinkBadge } from './BioLinkBadge';
+import { BioLiveBackground } from './BioLiveBackground';
 
 interface PublicBioPageProps {
   handle: string;
@@ -52,6 +55,7 @@ interface BioInquiryFormCardProps {
   locale: LocaleCode;
   isPreview: boolean;
   radiusClass: string;
+  cardShadowCss: string;
   theme: (typeof BIO_THEMES)[keyof typeof BIO_THEMES];
 }
 
@@ -64,6 +68,7 @@ function BioInquiryFormCard({
   locale,
   isPreview,
   radiusClass,
+  cardShadowCss,
   theme,
 }: BioInquiryFormCardProps) {
   const isAr = locale === 'ar';
@@ -117,11 +122,12 @@ function BioInquiryFormCard({
 
   return (
     <div
-      className={`border p-4 shadow-sm ${radiusClass}`}
+      className={`border p-4 transition-shadow ${radiusClass}`}
       style={{
         backgroundColor: theme.surfaceBg,
         borderColor: theme.cardBorder,
         color: theme.textPrimary,
+        boxShadow: cardShadowCss,
       }}
     >
       <div className="flex items-start gap-2.5 mb-3">
@@ -416,7 +422,8 @@ export function PublicBioPage({
   }
 
   const { profile, links } = payload;
-  const theme = BIO_THEMES[profile.themePreset] || BIO_THEMES.dark_espresso;
+  const theme = resolveEffectiveBioTheme(profile.themePreset, profile.customAccentHex);
+  const cardShadowCss = getCardShadowValue(profile.cardShadow, theme.isDark, theme.accentBg);
   const radiusClass = getButtonRadiusClass(profile.buttonStyle);
   const initials = (profile.displayName || profile.handle)
     .trim()
@@ -430,8 +437,8 @@ export function PublicBioPage({
     : `/api/public/bio/${encodeURIComponent(profile.handle)}/vcard`;
 
   const outerClass = compactPreview
-    ? 'w-full min-h-full px-3.5 py-5 transition-colors'
-    : 'min-h-screen w-full px-4 py-8 sm:py-10 transition-colors flex flex-col justify-between';
+    ? 'relative overflow-hidden w-full min-h-full px-3.5 py-5 transition-colors'
+    : 'relative overflow-hidden min-h-screen w-full px-4 py-8 sm:py-10 transition-colors flex flex-col justify-between';
 
   const LinkArrow = locale === 'ar' ? ArrowUpLeft : ArrowUpRight;
 
@@ -467,7 +474,8 @@ export function PublicBioPage({
         backgroundImage,
       }}
     >
-      <div className="w-full max-w-[520px] mx-auto">
+      <BioLiveBackground effect={profile.backgroundEffect} theme={theme} compact={compactPreview} />
+      <div className="relative z-10 w-full max-w-[520px] mx-auto">
         {/* Top Utility Strip (Hidden inside compact builder preview) */}
         {!compactPreview && (
           <div className="flex items-center justify-between gap-3 mb-6">
@@ -479,6 +487,7 @@ export function PublicBioPage({
                 backgroundColor: theme.surfaceBg,
                 borderColor: theme.cardBorder,
                 color: theme.textPrimary,
+                boxShadow: cardShadowCss,
               }}
             >
               {copiedUrl ? (
@@ -503,6 +512,7 @@ export function PublicBioPage({
                   backgroundColor: theme.surfaceBg,
                   borderColor: theme.cardBorder,
                   color: theme.textPrimary,
+                  boxShadow: cardShadowCss,
                 }}
               >
                 <Globe className="w-3.5 h-3.5" />
@@ -521,15 +531,16 @@ export function PublicBioPage({
                 alt={profile.displayName}
                 referrerPolicy="no-referrer"
                 onError={() => setAvatarFailed(true)}
-                className={`${isBannerAvatar ? 'w-full border' : 'mx-auto border-2'} ${avatarRadiusClass} object-cover shadow-md transition-all`}
+                className={`${isBannerAvatar ? 'w-full border' : 'mx-auto border-2'} ${avatarRadiusClass} object-cover transition-all`}
                 style={{
                   ...avatarBoxStyle,
                   borderColor: theme.isDark ? 'rgba(255,255,255,0.22)' : theme.accentBg,
+                  boxShadow: cardShadowCss,
                 }}
               />
             ) : (
               <div
-                className={`${isBannerAvatar ? 'w-full border' : 'mx-auto border-2'} ${avatarRadiusClass} flex items-center justify-center font-bold tracking-tight shadow-md transition-all ${
+                className={`${isBannerAvatar ? 'w-full border' : 'mx-auto border-2'} ${avatarRadiusClass} flex items-center justify-center font-bold tracking-tight transition-all ${
                   effectiveAvatarSize >= 128 || isBannerAvatar ? 'text-3xl' : 'text-2xl'
                 }`}
                 style={{
@@ -537,6 +548,7 @@ export function PublicBioPage({
                   backgroundColor: theme.accentBg,
                   color: theme.accentText,
                   borderColor: theme.cardBorder,
+                  boxShadow: cardShadowCss,
                 }}
               >
                 {initials}
@@ -601,11 +613,12 @@ export function PublicBioPage({
                     rel="noopener noreferrer"
                     title={social.label || social.platform}
                     aria-label={social.label || social.platform}
-                    className="w-11 h-11 rounded-full border flex items-center justify-center transition-all hover:-translate-y-0.5 shadow-xs"
+                    className="w-11 h-11 rounded-full border flex items-center justify-center transition-all hover:-translate-y-0.5"
                     style={{
                       backgroundColor: theme.socialBg,
                       color: theme.socialText,
                       borderColor: theme.cardBorder,
+                      boxShadow: cardShadowCss,
                     }}
                   >
                     <BioSocialIcon platform={social.platform} className="w-[18px] h-[18px]" />
@@ -621,11 +634,12 @@ export function PublicBioPage({
               <a
                 href={vcardDownloadHref}
                 download={`${profile.handle}.vcf`}
-                className={`inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold border shadow-sm transition-all hover:opacity-95 hover:-translate-y-0.5 ${radiusClass}`}
+                className={`inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold border transition-all hover:opacity-95 hover:-translate-y-0.5 ${radiusClass}`}
                 style={{
                   backgroundColor: theme.accentBg,
                   color: theme.accentText,
                   borderColor: theme.accentBg,
+                  boxShadow: cardShadowCss,
                 }}
               >
                 <Download className="w-3.5 h-3.5" />
@@ -674,10 +688,11 @@ export function PublicBioPage({
                 return (
                   <div
                     key={item.id}
-                    className={`border overflow-hidden shadow-sm ${radiusClass}`}
+                    className={`border overflow-hidden transition-shadow ${radiusClass}`}
                     style={{
                       backgroundColor: theme.surfaceBg,
                       borderColor: theme.cardBorder,
+                      boxShadow: cardShadowCss,
                     }}
                   >
                     <div
@@ -785,6 +800,7 @@ export function PublicBioPage({
                     locale={locale}
                     isPreview={Boolean(previewData)}
                     radiusClass={radiusClass}
+                    cardShadowCss={cardShadowCss}
                     theme={theme}
                   />
                 );
@@ -807,11 +823,12 @@ export function PublicBioPage({
                   rel="noopener noreferrer"
                   dir="ltr"
                   onClick={() => handleTrackClick(item.id)}
-                  className={`group flex items-center justify-between gap-2 px-3 py-2.5 border shadow-sm transition-transform duration-150 hover:scale-[1.01] ${radiusClass}`}
+                  className={`group flex items-center justify-between gap-2 px-3 py-2.5 border transition-all duration-150 hover:scale-[1.01] ${radiusClass}`}
                   style={{
                     backgroundColor: cardBg,
                     borderColor: borderCol,
                     color: cardText,
+                    boxShadow: cardShadowCss,
                   }}
                 >
                   <BioLinkBadge
@@ -866,7 +883,7 @@ export function PublicBioPage({
 
       {/* Subtle Brand Attribution */}
       {!compactPreview && (
-        <footer className="mt-10 text-center">
+        <footer className="relative z-10 mt-10 text-center">
           <button
             type="button"
             onClick={onBackHome}

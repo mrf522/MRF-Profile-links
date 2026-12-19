@@ -664,6 +664,9 @@ const SCHEMA_STATEMENTS: string[] = [
     \`avatar_size\` SMALLINT UNSIGNED NOT NULL DEFAULT 96,
     \`theme_preset\` VARCHAR(32) NOT NULL DEFAULT 'dark_espresso',
     \`button_style\` ENUM('sharp', 'soft', 'pill') NOT NULL DEFAULT 'soft',
+    \`card_shadow\` VARCHAR(24) NOT NULL DEFAULT 'soft',
+    \`background_effect\` VARCHAR(24) NOT NULL DEFAULT 'none',
+    \`custom_accent_hex\` VARCHAR(7) NULL DEFAULT NULL,
     \`qr_foreground_hex\` CHAR(7) NOT NULL DEFAULT '#0F172A',
     \`qr_background_hex\` CHAR(7) NOT NULL DEFAULT '#FFFFFF',
     \`qr_error_correction\` ENUM('L', 'M', 'Q', 'H') NOT NULL DEFAULT 'M',
@@ -841,6 +844,29 @@ export async function ensureMySqlSchema(defaults: StoreState): Promise<void> {
       if (!bpColNames.has('avatar_size')) {
         await conn.query(
           `ALTER TABLE bio_profiles ADD COLUMN avatar_size SMALLINT UNSIGNED NOT NULL DEFAULT 96 AFTER avatar_shape`
+        );
+      }
+
+      // Ensure bio_profiles appearance columns (card_shadow, background_effect, custom_accent_hex) exist
+      const [bpAppearanceCols] = await conn.query<RowDataPacket[]>(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bio_profiles'
+           AND COLUMN_NAME IN ('card_shadow', 'background_effect', 'custom_accent_hex')`
+      );
+      const bpAppearanceNames = new Set(bpAppearanceCols.map((c) => String(c.COLUMN_NAME)));
+      if (!bpAppearanceNames.has('card_shadow')) {
+        await conn.query(
+          `ALTER TABLE bio_profiles ADD COLUMN card_shadow VARCHAR(24) NOT NULL DEFAULT 'soft' AFTER button_style`
+        );
+      }
+      if (!bpAppearanceNames.has('background_effect')) {
+        await conn.query(
+          `ALTER TABLE bio_profiles ADD COLUMN background_effect VARCHAR(24) NOT NULL DEFAULT 'none' AFTER card_shadow`
+        );
+      }
+      if (!bpAppearanceNames.has('custom_accent_hex')) {
+        await conn.query(
+          `ALTER TABLE bio_profiles ADD COLUMN custom_accent_hex VARCHAR(7) NULL DEFAULT NULL AFTER background_effect`
         );
       }
 
@@ -1310,6 +1336,9 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
         : 96,
     themePreset: (r.theme_preset || 'editorial_ivory') as BioThemePreset,
     buttonStyle: (r.button_style || 'soft') as BioButtonStyle,
+    cardShadow: (r.card_shadow || 'soft') as BioProfileRecord['cardShadow'],
+    backgroundEffect: (r.background_effect || 'none') as BioProfileRecord['backgroundEffect'],
+    customAccentHex: r.custom_accent_hex ? String(r.custom_accent_hex) : null,
     qrForegroundHex: String(r.qr_foreground_hex || '#0F172A'),
     qrBackgroundHex: String(r.qr_background_hex || '#FFFFFF'),
     qrErrorCorrection: (r.qr_error_correction || 'M') as 'L' | 'M' | 'Q' | 'H',
@@ -1858,8 +1887,8 @@ export async function persistDiffToMySql(
   }
   for (const bp of bioProfilesDiff.inserted) {
     await conn.query(
-      `INSERT INTO bio_profiles (id, user_id, handle, display_name, headline, bio_text, avatar_url, avatar_shape, avatar_size, theme_preset, button_style, qr_foreground_hex, qr_background_hex, qr_error_correction, social_links_json, vcard_fields_json, is_published, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO bio_profiles (id, user_id, handle, display_name, headline, bio_text, avatar_url, avatar_shape, avatar_size, theme_preset, button_style, card_shadow, background_effect, custom_accent_hex, qr_foreground_hex, qr_background_hex, qr_error_correction, social_links_json, vcard_fields_json, is_published, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         bp.id,
         bp.userId,
@@ -1872,6 +1901,9 @@ export async function persistDiffToMySql(
         bp.avatarSize ?? 96,
         bp.themePreset,
         bp.buttonStyle,
+        bp.cardShadow || 'soft',
+        bp.backgroundEffect || 'none',
+        bp.customAccentHex || null,
         bp.qrForegroundHex,
         bp.qrBackgroundHex,
         bp.qrErrorCorrection,
@@ -2130,7 +2162,7 @@ export async function persistDiffToMySql(
   }
   for (const bp of bioProfilesDiff.updated) {
     await conn.query(
-      `UPDATE bio_profiles SET handle = ?, display_name = ?, headline = ?, bio_text = ?, avatar_url = ?, avatar_shape = ?, avatar_size = ?, theme_preset = ?, button_style = ?, qr_foreground_hex = ?, qr_background_hex = ?, qr_error_correction = ?, social_links_json = ?, vcard_fields_json = ?, is_published = ?, updated_at = ? WHERE id = ?`,
+      `UPDATE bio_profiles SET handle = ?, display_name = ?, headline = ?, bio_text = ?, avatar_url = ?, avatar_shape = ?, avatar_size = ?, theme_preset = ?, button_style = ?, card_shadow = ?, background_effect = ?, custom_accent_hex = ?, qr_foreground_hex = ?, qr_background_hex = ?, qr_error_correction = ?, social_links_json = ?, vcard_fields_json = ?, is_published = ?, updated_at = ? WHERE id = ?`,
       [
         bp.handle,
         bp.displayName,
@@ -2141,6 +2173,9 @@ export async function persistDiffToMySql(
         bp.avatarSize ?? 96,
         bp.themePreset,
         bp.buttonStyle,
+        bp.cardShadow || 'soft',
+        bp.backgroundEffect || 'none',
+        bp.customAccentHex || null,
         bp.qrForegroundHex,
         bp.qrBackgroundHex,
         bp.qrErrorCorrection,

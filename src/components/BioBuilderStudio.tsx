@@ -53,8 +53,10 @@ import type {
   BioActivePdfOption,
   BioAnalyticsData,
   BioAvatarShape,
+  BioBackgroundEffect,
   BioBlockType,
   BioButtonStyle,
+  BioCardShadow,
   BioInquiryItem,
   BioLinkIconKey,
   BioLinkItem,
@@ -71,12 +73,18 @@ import { getCopy } from '../i18n/translations';
 import { apiRequest, ApiError } from '../lib/api';
 import { downloadCsvFile } from '../lib/csvExport';
 import {
+  BIO_ACCENT_SWATCHES,
+  BIO_BACKGROUND_EFFECT_OPTIONS,
+  BIO_CARD_SHADOW_OPTIONS,
   BIO_ICON_OPTIONS,
   BIO_THEMES,
   buildEmailSignatureHtml,
+  getCardShadowValue,
   getLinkInputHint,
+  resolveEffectiveBioTheme,
   SOCIAL_PLATFORM_META,
 } from '../lib/bioThemes';
+import { BioLiveBackground } from './BioLiveBackground';
 import { PublicBioPage } from './PublicBioPage';
 import { BioSocialIcon } from './BioSocialIcon';
 import { BioLinkBadge } from './BioLinkBadge';
@@ -183,6 +191,10 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
   const [avatarSize, setAvatarSize] = useState<number>(96);
   const [themePreset, setThemePreset] = useState<BioThemePreset>('dark_espresso');
   const [buttonStyle, setButtonStyle] = useState<BioButtonStyle>('soft');
+  const [cardShadow, setCardShadow] = useState<BioCardShadow>('soft');
+  const [backgroundEffect, setBackgroundEffect] = useState<BioBackgroundEffect>('none');
+  const [customAccentHex, setCustomAccentHex] = useState<string>('');
+  const [themeFilter, setThemeFilter] = useState<'all' | 'dark' | 'light'>('all');
   const [qrFg, setQrFg] = useState('#0F172A');
   const [qrBg, setQrBg] = useState('#FFFFFF');
   const [qrEcc, setQrEcc] = useState<'L' | 'M' | 'Q' | 'H'>('M');
@@ -273,6 +285,9 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
     );
     setThemePreset(p.themePreset);
     setButtonStyle(p.buttonStyle);
+    setCardShadow(p.cardShadow || 'soft');
+    setBackgroundEffect(p.backgroundEffect || 'none');
+    setCustomAccentHex(p.customAccentHex || '');
     setQrFg(p.qrForegroundHex);
     setQrBg(p.qrBackgroundHex);
     setQrEcc(p.qrErrorCorrection);
@@ -512,6 +527,9 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
           avatarSize,
           themePreset,
           buttonStyle,
+          cardShadow,
+          backgroundEffect,
+          customAccentHex: customAccentHex.trim() || null,
           qrForegroundHex: qrFg,
           qrBackgroundHex: qrBg,
           qrErrorCorrection: qrEcc,
@@ -951,6 +969,9 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
         avatarSize,
         themePreset,
         buttonStyle,
+        cardShadow,
+        backgroundEffect,
+        customAccentHex: customAccentHex.trim() || null,
         socialLinks,
         vcardAvailable: Boolean(
           displayName || vcardFields.email || vcardFields.phone || vcardFields.company || vcardFields.website
@@ -976,6 +997,9 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
     avatarSize,
     themePreset,
     buttonStyle,
+    cardShadow,
+    backgroundEffect,
+    customAccentHex,
     socialLinks,
     vcardFields,
     publicUrl,
@@ -2253,118 +2277,367 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
             )}
 
             {/* SUB-TAB 3: APPEARANCE & THEMES */}
-            {hubSubTab === 'design' && (
-              <form
-                onSubmit={handleSaveProfile}
-                className="bg-white border border-[#E2DFD7] rounded-xl p-5 sm:p-6 space-y-6"
-              >
-                <div className="space-y-3">
-                  <h2 className="text-sm font-bold text-[#0F172A] pb-2 border-b border-[#ECEAE3]">
-                    {t.bioThemesSection}
-                  </h2>
+            {hubSubTab === 'design' && (() => {
+              const activeTheme = resolveEffectiveBioTheme(themePreset, customAccentHex || null);
+              const filteredThemes = Object.values(BIO_THEMES).filter((th) => {
+                if (themeFilter === 'dark') return th.isDark;
+                if (themeFilter === 'light') return !th.isDark;
+                return true;
+              });
+              const isAr = locale === 'ar';
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {Object.values(BIO_THEMES).map((theme) => {
-                      const selected = themePreset === theme.id;
-                      return (
-                        <button
-                          key={theme.id}
-                          type="button"
-                          onClick={() => setThemePreset(theme.id)}
-                          className={`rounded-xl border p-3 text-start transition-all cursor-pointer ${
-                            selected
-                              ? 'border-[#1E40AF] ring-2 ring-[#1E40AF]/20'
-                              : 'border-[#E2DFD7] hover:border-slate-400'
-                          }`}
-                        >
-                          {/* Miniature Visual Theme Preview */}
-                          <div
-                            className="rounded-lg p-3 mb-2.5 border space-y-1.5"
-                            style={{
-                              backgroundColor: theme.pageBg,
-                              borderColor: theme.cardBorder,
-                            }}
+              return (
+                <form
+                  onSubmit={handleSaveProfile}
+                  className="bg-white border border-[#E2DFD7] rounded-xl p-5 sm:p-6 space-y-7"
+                >
+                  {/* 1. COLOR THEMES (14 CURATED PALETTES) */}
+                  <div className="space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#ECEAE3]">
+                      <div>
+                        <h2 className="text-sm font-bold text-[#0F172A]">{t.bioThemesSection}</h2>
+                        <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                          {isAr
+                            ? `${Object.keys(BIO_THEMES).length} قالب ألوان جاهز`
+                            : `${Object.keys(BIO_THEMES).length} curated color palettes`}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1 p-1 rounded-lg bg-[#ECEAE3]">
+                        {(
+                          [
+                            { id: 'all', ar: 'الكل', en: 'All' },
+                            { id: 'dark', ar: 'داكن', en: 'Dark' },
+                            { id: 'light', ar: 'فاتح', en: 'Light' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setThemeFilter(opt.id)}
+                            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                              themeFilter === opt.id
+                                ? 'bg-[#00D25B] text-[#052212]'
+                                : 'text-slate-600 hover:text-[#0F172A]'
+                            }`}
                           >
+                            {isAr ? opt.ar : opt.en}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                      {filteredThemes.map((theme) => {
+                        const selected = themePreset === theme.id;
+                        const miniShadow = getCardShadowValue(cardShadow, theme.isDark, theme.accentBg);
+                        return (
+                          <button
+                            key={theme.id}
+                            type="button"
+                            onClick={() => setThemePreset(theme.id)}
+                            className={`rounded-xl border p-2.5 text-start transition-all cursor-pointer ${
+                              selected
+                                ? 'border-[#00D25B] ring-2 ring-[#00D25B]/25'
+                                : 'border-[#E2DFD7] hover:border-slate-400'
+                            }`}
+                          >
+                            {/* Miniature Visual Theme Preview */}
                             <div
-                              className="w-6 h-6 rounded-full mx-auto"
-                              style={{ backgroundColor: theme.accentBg }}
-                            />
-                            <div
-                              className="h-2.5 rounded-sm border"
+                              className="rounded-lg p-2.5 mb-2 border space-y-1.5 relative overflow-hidden"
                               style={{
-                                backgroundColor: theme.surfaceBg,
+                                backgroundColor: theme.pageBg,
+                                backgroundImage: theme.pageGradient,
                                 borderColor: theme.cardBorder,
                               }}
-                            />
-                            <div
-                              className="h-2.5 rounded-sm"
-                              style={{ backgroundColor: theme.accentBg }}
-                            />
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-[#0F172A] truncate">
-                              {locale === 'ar' ? theme.nameAr : theme.nameEn}
-                            </span>
-                            {selected && <Check className="w-3.5 h-3.5 text-[#1E40AF] shrink-0" />}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                            >
+                              <div
+                                className="w-6 h-6 rounded-full mx-auto"
+                                style={{
+                                  backgroundColor: theme.accentBg,
+                                  boxShadow: miniShadow,
+                                }}
+                              />
+                              <div
+                                className="h-2.5 rounded-sm border"
+                                style={{
+                                  backgroundColor: theme.surfaceBg,
+                                  borderColor: theme.cardBorder,
+                                  boxShadow: miniShadow,
+                                }}
+                              />
+                              <div
+                                className="h-2.5 rounded-sm"
+                                style={{
+                                  backgroundColor: theme.accentBg,
+                                  boxShadow: miniShadow,
+                                }}
+                              />
+                            </div>
 
-                <div className="space-y-3 pt-2 border-t border-[#ECEAE3]">
-                  <span className="block text-xs font-bold text-[#0F172A]">{t.bioButtonShape}</span>
-                  <div className="grid grid-cols-3 gap-3">
-                    {(['sharp', 'soft', 'pill'] as BioButtonStyle[]).map((shape) => {
-                      const active = buttonStyle === shape;
-                      const radiusDemo =
-                        shape === 'sharp'
-                          ? 'rounded-none'
-                          : shape === 'pill'
-                            ? 'rounded-full'
-                            : 'rounded-lg';
-                      return (
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="text-xs font-bold text-[#0F172A] truncate">
+                                {isAr ? theme.nameAr : theme.nameEn}
+                              </span>
+                              {selected && <Check className="w-3.5 h-3.5 text-[#00D25B] shrink-0" />}
+                            </div>
+                            <div className="mt-1.5 flex items-center gap-1">
+                              {theme.swatchColors.map((swatch, idx) => (
+                                <span
+                                  key={idx}
+                                  className="w-3.5 h-3.5 rounded-full border border-white/20"
+                                  style={{ backgroundColor: swatch }}
+                                />
+                              ))}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 2. CUSTOM ACCENT COLOR */}
+                  <div className="space-y-3 pt-3 border-t border-[#ECEAE3]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="block text-xs font-bold text-[#0F172A]">
+                          {isAr ? 'لون التمييز والأزرار المخصّص' : 'Custom Accent Color'}
+                        </span>
+                        <span className="block text-[11px] text-slate-500 mt-0.5">
+                          {isAr
+                            ? 'يُطبّق على الأزرار الرئيسية، الأيقونات، والخلفيات الحية مع تباين نص تلقائي.'
+                            : 'Applied to primary buttons, badges, and live backgrounds with automatic text contrast.'}
+                        </span>
+                      </div>
+                      {customAccentHex ? (
                         <button
-                          key={shape}
                           type="button"
-                          onClick={() => setButtonStyle(shape)}
-                          className={`p-3 border rounded-xl text-center cursor-pointer transition-colors ${
-                            active
-                              ? 'border-[#0B1221] bg-[#F8F7F4]'
-                              : 'border-[#E2DFD7] bg-white hover:bg-[#F8F7F4]'
-                          }`}
+                          onClick={() => setCustomAccentHex('')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-[#E2DFD7] text-slate-600 hover:bg-[#F8F7F4] cursor-pointer whitespace-nowrap"
                         >
-                          <div
-                            className={`h-6 w-full mb-2 border border-[#0B1221] ${radiusDemo} ${
-                              active ? 'bg-[#0B1221]' : 'bg-white'
-                            }`}
-                          />
-                          <span className="text-xs font-semibold text-[#0F172A]">
-                            {shape === 'sharp'
-                              ? t.bioShapeSharp
-                              : shape === 'soft'
-                                ? t.bioShapeSoft
-                                : t.bioShapePill}
-                          </span>
+                          <RefreshCw className="w-3 h-3" />
+                          <span>{isAr ? 'استعادة لون القالب' : 'Reset to theme'}</span>
                         </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                      ) : null}
+                    </div>
 
-                <div className="pt-2 flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={savingProfile}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-[#F5F2EB] bg-[#0B1221] hover:bg-[#16223B] rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                  >
-                    <Save className="w-3.5 h-3.5 text-[#D9AE57]" />
-                    <span>{savingProfile ? '...' : t.bioSaveProfile}</span>
-                  </button>
-                </div>
-              </form>
-            )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {BIO_ACCENT_SWATCHES.map((swatch) => {
+                        const isPicked =
+                          (customAccentHex || '').toUpperCase() === swatch.toUpperCase();
+                        return (
+                          <button
+                            key={swatch}
+                            type="button"
+                            onClick={() => setCustomAccentHex(swatch)}
+                            aria-label={swatch}
+                            title={swatch}
+                            className={`w-8 h-8 rounded-full border-2 transition-transform hover:scale-110 cursor-pointer flex items-center justify-center ${
+                              isPicked ? 'scale-110 border-[#00D25B] ring-2 ring-[#00D25B]/35' : 'border-white/25'
+                            }`}
+                            style={{ backgroundColor: swatch }}
+                          >
+                            {isPicked && (
+                              <Check
+                                className="w-3.5 h-3.5"
+                                style={{
+                                  color: swatch.toUpperCase() === '#FFFFFF' ? '#0B1221' : '#FFFFFF',
+                                }}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+
+                      <label className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-[#E2DFD7] cursor-pointer hover:border-slate-400">
+                        <input
+                          type="color"
+                          value={/^#[0-9a-fA-F]{6}$/.test(customAccentHex) ? customAccentHex : activeTheme.accentBg}
+                          onChange={(e) => setCustomAccentHex(e.target.value.toUpperCase())}
+                          className="w-6 h-6 rounded border-0 cursor-pointer bg-transparent"
+                        />
+                        <span className="text-[11px] font-mono tabular-nums text-slate-600" dir="ltr">
+                          {customAccentHex || activeTheme.accentBg}
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* 3. LIVE ANIMATED BACKGROUNDS */}
+                  <div className="space-y-3 pt-3 border-t border-[#ECEAE3]">
+                    <div>
+                      <span className="block text-xs font-bold text-[#0F172A]">
+                        {isAr ? 'الخلفيات الحية المتحركة' : 'Live Animated Backgrounds'}
+                      </span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5">
+                        {isAr
+                          ? 'تأثيرات حركة ناعمة تتفاعل مع ألوان القالب المختار وتعمل بسلاسة على الجوال.'
+                          : 'Smooth motion effects tinted to your active theme palette and optimized for mobile.'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {BIO_BACKGROUND_EFFECT_OPTIONS.map((opt) => {
+                        const active = backgroundEffect === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setBackgroundEffect(opt.id)}
+                            className={`rounded-xl border p-2 text-start transition-all cursor-pointer ${
+                              active
+                                ? 'border-[#00D25B] ring-2 ring-[#00D25B]/25'
+                                : 'border-[#E2DFD7] hover:border-slate-400'
+                            }`}
+                          >
+                            <div
+                              className="relative h-16 rounded-lg overflow-hidden border mb-2"
+                              style={{
+                                backgroundColor: activeTheme.pageBg,
+                                borderColor: activeTheme.cardBorder,
+                              }}
+                            >
+                              <BioLiveBackground effect={opt.id} theme={activeTheme} compact />
+                              <div className="relative z-10 h-full flex items-center justify-center px-2">
+                                <div
+                                  className="w-full h-3.5 rounded-sm border opacity-85"
+                                  style={{
+                                    backgroundColor: activeTheme.surfaceBg,
+                                    borderColor: activeTheme.cardBorder,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-xs font-bold text-[#0F172A] truncate">
+                                {isAr ? opt.labelAr : opt.labelEn}
+                              </span>
+                              {active && <Check className="w-3.5 h-3.5 text-[#00D25B] shrink-0" />}
+                            </div>
+                            <span className="block text-[10px] text-slate-500 truncate mt-0.5">
+                              {isAr ? opt.descAr : opt.descEn}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 4. CARD SHADOWS & DEPTH */}
+                  <div className="space-y-3 pt-3 border-t border-[#ECEAE3]">
+                    <div>
+                      <span className="block text-xs font-bold text-[#0F172A]">
+                        {isAr ? 'ظل وعمق البطاقات' : 'Card Shadow & Depth'}
+                      </span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5">
+                        {isAr
+                          ? 'تحكم في بروز الروابط والصور والأيقونات داخل صفحتك العامة.'
+                          : 'Control elevation and shadow styling on links, avatar, and action buttons.'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                      {BIO_CARD_SHADOW_OPTIONS.map((opt) => {
+                        const active = cardShadow === opt.id;
+                        const shadowPreview = getCardShadowValue(
+                          opt.id,
+                          activeTheme.isDark,
+                          activeTheme.accentBg
+                        );
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setCardShadow(opt.id)}
+                            className={`rounded-xl border p-2.5 text-center transition-all cursor-pointer ${
+                              active
+                                ? 'border-[#00D25B] ring-2 ring-[#00D25B]/25'
+                                : 'border-[#E2DFD7] hover:border-slate-400'
+                            }`}
+                          >
+                            <div
+                              className="h-14 rounded-lg mb-2 flex items-center justify-center px-2.5"
+                              style={{ backgroundColor: activeTheme.pageBg }}
+                            >
+                              <div
+                                className="w-full h-7 rounded-md border"
+                                style={{
+                                  backgroundColor: activeTheme.surfaceBg,
+                                  borderColor: activeTheme.cardBorder,
+                                  boxShadow: shadowPreview,
+                                }}
+                              />
+                            </div>
+                            <span className="text-xs font-semibold text-[#0F172A] block truncate">
+                              {isAr ? opt.labelAr : opt.labelEn}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 5. BUTTON CORNERS */}
+                  <div className="space-y-3 pt-3 border-t border-[#ECEAE3]">
+                    <span className="block text-xs font-bold text-[#0F172A]">{t.bioButtonShape}</span>
+                    <div className="grid grid-cols-3 gap-3">
+                      {(['sharp', 'soft', 'pill'] as BioButtonStyle[]).map((shape) => {
+                        const active = buttonStyle === shape;
+                        const radiusDemo =
+                          shape === 'sharp'
+                            ? 'rounded-none'
+                            : shape === 'pill'
+                              ? 'rounded-full'
+                              : 'rounded-lg';
+                        return (
+                          <button
+                            key={shape}
+                            type="button"
+                            onClick={() => setButtonStyle(shape)}
+                            className={`p-3 border rounded-xl text-center cursor-pointer transition-all ${
+                              active
+                                ? 'border-[#00D25B] ring-2 ring-[#00D25B]/25'
+                                : 'border-[#E2DFD7] hover:border-slate-400'
+                            }`}
+                          >
+                            <div
+                              className={`h-7 w-full mb-2 border ${radiusDemo}`}
+                              style={{
+                                backgroundColor: active ? activeTheme.accentBg : activeTheme.surfaceBg,
+                                borderColor: active ? activeTheme.accentBg : activeTheme.cardBorder,
+                                boxShadow: getCardShadowValue(
+                                  cardShadow,
+                                  activeTheme.isDark,
+                                  activeTheme.accentBg
+                                ),
+                              }}
+                            />
+                            <span className="text-xs font-semibold text-[#0F172A]">
+                              {shape === 'sharp'
+                                ? t.bioShapeSharp
+                                : shape === 'soft'
+                                  ? t.bioShapeSoft
+                                  : t.bioShapePill}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="pt-2 flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingProfile}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-[#052212] bg-[#00D25B] hover:bg-[#00b84f] rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap transition-colors"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>{savingProfile ? '...' : t.bioSaveProfile}</span>
+                    </button>
+                  </div>
+                </form>
+              );
+            })()}
           </div>
 
           {/* Right Sticky Live Phone Preview */}

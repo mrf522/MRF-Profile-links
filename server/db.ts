@@ -313,8 +313,26 @@ export type BioThemePreset =
   | 'obsidian_gold'
   | 'cobalt_studio'
   | 'forest_slate'
-  | 'pure_monochrome';
+  | 'pure_monochrome'
+  | 'royal_emerald'
+  | 'aurora_indigo'
+  | 'crimson_velvet'
+  | 'cyber_slate'
+  | 'desert_sand'
+  | 'ocean_breeze'
+  | 'rose_quartz'
+  | 'arctic_frost';
 export type BioButtonStyle = 'sharp' | 'soft' | 'pill';
+export type BioCardShadow = 'none' | 'soft' | 'elevated' | 'hard' | 'glow';
+export type BioBackgroundEffect =
+  | 'none'
+  | 'aurora'
+  | 'mesh_shift'
+  | 'particles'
+  | 'grid_pulse'
+  | 'spotlight'
+  | 'waves'
+  | 'starfield';
 export type BioBlockType =
   | 'link'
   | 'header'
@@ -364,6 +382,9 @@ export interface BioProfileRecord {
   avatarSize: number;
   themePreset: BioThemePreset;
   buttonStyle: BioButtonStyle;
+  cardShadow?: BioCardShadow;
+  backgroundEffect?: BioBackgroundEffect;
+  customAccentHex?: string | null;
   qrForegroundHex: string;
   qrBackgroundHex: string;
   qrErrorCorrection: 'L' | 'M' | 'Q' | 'H';
@@ -703,6 +724,9 @@ class StoreManager {
             typeof bp.avatarSize === 'number' && Number.isFinite(bp.avatarSize)
               ? Math.min(180, Math.max(64, Math.round(bp.avatarSize)))
               : 96,
+          cardShadow: bp.cardShadow || 'soft',
+          backgroundEffect: bp.backgroundEffect || 'none',
+          customAccentHex: bp.customAccentHex || null,
         })),
         bioLinks: parsed.bioLinks ?? [],
         bioEvents: parsed.bioEvents ?? [],

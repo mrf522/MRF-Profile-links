@@ -1,6 +1,8 @@
 import type {
+  BioBackgroundEffect,
   BioBlockType,
   BioButtonStyle,
+  BioCardShadow,
   BioLinkIconKey,
   BioProfile,
   BioSocialPlatform,
@@ -132,7 +134,272 @@ export const BIO_THEMES: Record<BioThemePreset, BioThemeConfig> = {
     swatchColors: ['#FFFFFF', '#F8FAFC', '#09090B'],
     isDark: false,
   },
+  royal_emerald: {
+    id: 'royal_emerald',
+    nameAr: 'زمردي ملكي',
+    nameEn: 'Royal Emerald',
+    pageBg: '#061814',
+    pageGradient:
+      'radial-gradient(ellipse 100% 50% at 50% 0%, rgba(16, 185, 129, 0.24) 0%, rgba(6, 24, 20, 0.92) 60%, #061814 100%)',
+    surfaceBg: '#0B2620',
+    surfaceHoverBg: '#11352C',
+    cardBorder: '#1A4B3E',
+    textPrimary: '#ECFDF5',
+    textSecondary: '#9ED6C1',
+    accentBg: '#10B981',
+    accentText: '#052E16',
+    socialBg: '#11352C',
+    socialText: '#6EE7B7',
+    swatchColors: ['#061814', '#0B2620', '#10B981'],
+    isDark: true,
+  },
+  aurora_indigo: {
+    id: 'aurora_indigo',
+    nameAr: 'نيلي شفق',
+    nameEn: 'Aurora Indigo',
+    pageBg: '#0B1026',
+    pageGradient:
+      'radial-gradient(ellipse 95% 48% at 50% 0%, rgba(99, 102, 241, 0.34) 0%, rgba(11, 16, 38, 0.95) 62%, #0B1026 100%)',
+    surfaceBg: '#131A38',
+    surfaceHoverBg: '#1B254D',
+    cardBorder: '#283666',
+    textPrimary: '#EEF2FF',
+    textSecondary: '#A5B4FC',
+    accentBg: '#818CF8',
+    accentText: '#0B1026',
+    socialBg: '#1B254D',
+    socialText: '#C7D2FE',
+    swatchColors: ['#0B1026', '#131A38', '#818CF8'],
+    isDark: true,
+  },
+  crimson_velvet: {
+    id: 'crimson_velvet',
+    nameAr: 'مخملي قرمزي',
+    nameEn: 'Crimson Velvet',
+    pageBg: '#18080D',
+    pageGradient:
+      'radial-gradient(ellipse 100% 48% at 50% 0%, rgba(225, 29, 72, 0.28) 0%, rgba(24, 8, 13, 0.95) 62%, #18080D 100%)',
+    surfaceBg: '#271018',
+    surfaceHoverBg: '#361722',
+    cardBorder: '#4A202F',
+    textPrimary: '#FFF1F2',
+    textSecondary: '#FECDD3',
+    accentBg: '#FB7185',
+    accentText: '#1F070E',
+    socialBg: '#361722',
+    socialText: '#FDA4AF',
+    swatchColors: ['#18080D', '#271018', '#FB7185'],
+    isDark: true,
+  },
+  cyber_slate: {
+    id: 'cyber_slate',
+    nameAr: 'جرافيت عصري',
+    nameEn: 'Graphite Pulse',
+    pageBg: '#0E1117',
+    pageGradient:
+      'radial-gradient(ellipse 90% 44% at 50% 0%, rgba(56, 189, 248, 0.16) 0%, rgba(14, 17, 23, 0.96) 60%, #0E1117 100%)',
+    surfaceBg: '#161B22',
+    surfaceHoverBg: '#1F2631',
+    cardBorder: '#2C333F',
+    textPrimary: '#F0F6FC',
+    textSecondary: '#9CA7B8',
+    accentBg: '#00D25B',
+    accentText: '#052212',
+    socialBg: '#1F2631',
+    socialText: '#00D25B',
+    swatchColors: ['#0E1117', '#161B22', '#00D25B'],
+    isDark: true,
+  },
+  desert_sand: {
+    id: 'desert_sand',
+    nameAr: 'رمال الصحراء',
+    nameEn: 'Desert Sand',
+    pageBg: '#F6EFE6',
+    pageGradient:
+      'radial-gradient(ellipse 100% 45% at 50% 0%, rgba(217, 119, 6, 0.12) 0%, rgba(246, 239, 230, 0.98) 65%, #F6EFE6 100%)',
+    surfaceBg: '#FFFDF9',
+    surfaceHoverBg: '#F3E9DC',
+    cardBorder: '#E2D3C0',
+    textPrimary: '#291D12',
+    textSecondary: '#6F543D',
+    accentBg: '#B45309',
+    accentText: '#FFFFFF',
+    socialBg: '#EDE1D2',
+    socialText: '#78350F',
+    swatchColors: ['#F6EFE6', '#FFFDF9', '#B45309'],
+    isDark: false,
+  },
+  ocean_breeze: {
+    id: 'ocean_breeze',
+    nameAr: 'نسيم المحيط',
+    nameEn: 'Ocean Breeze',
+    pageBg: '#EAF4F8',
+    pageGradient:
+      'radial-gradient(ellipse 100% 46% at 50% 0%, rgba(14, 165, 233, 0.18) 0%, rgba(234, 244, 248, 0.98) 65%, #EAF4F8 100%)',
+    surfaceBg: '#FFFFFF',
+    surfaceHoverBg: '#E1F0F6',
+    cardBorder: '#C6DCE6',
+    textPrimary: '#082F49',
+    textSecondary: '#33617A',
+    accentBg: '#0284C7',
+    accentText: '#FFFFFF',
+    socialBg: '#DCEEF6',
+    socialText: '#0369A1',
+    swatchColors: ['#EAF4F8', '#FFFFFF', '#0284C7'],
+    isDark: false,
+  },
+  rose_quartz: {
+    id: 'rose_quartz',
+    nameAr: 'كوارتز وردي',
+    nameEn: 'Rose Quartz',
+    pageBg: '#FCF2F5',
+    pageGradient:
+      'radial-gradient(ellipse 100% 46% at 50% 0%, rgba(244, 114, 182, 0.18) 0%, rgba(252, 242, 245, 0.98) 65%, #FCF2F5 100%)',
+    surfaceBg: '#FFFFFF',
+    surfaceHoverBg: '#FAE6EC',
+    cardBorder: '#F2CFD9',
+    textPrimary: '#3B0D22',
+    textSecondary: '#7E415B',
+    accentBg: '#BE185D',
+    accentText: '#FFFFFF',
+    socialBg: '#F9E1E9',
+    socialText: '#9D174D',
+    swatchColors: ['#FCF2F5', '#FFFFFF', '#BE185D'],
+    isDark: false,
+  },
+  arctic_frost: {
+    id: 'arctic_frost',
+    nameAr: 'صقيع قطبي',
+    nameEn: 'Arctic Frost',
+    pageBg: '#F1F5F9',
+    pageGradient:
+      'radial-gradient(ellipse 100% 46% at 50% 0%, rgba(37, 99, 235, 0.12) 0%, rgba(241, 245, 249, 0.98) 65%, #F1F5F9 100%)',
+    surfaceBg: '#FFFFFF',
+    surfaceHoverBg: '#E6EDF5',
+    cardBorder: '#D5E0EC',
+    textPrimary: '#0F172A',
+    textSecondary: '#475569',
+    accentBg: '#2563EB',
+    accentText: '#FFFFFF',
+    socialBg: '#E2EBF6',
+    socialText: '#1D4ED8',
+    swatchColors: ['#F1F5F9', '#FFFFFF', '#2563EB'],
+    isDark: false,
+  },
 };
+
+export interface BioCardShadowOptionMeta {
+  id: BioCardShadow;
+  labelAr: string;
+  labelEn: string;
+}
+
+export const BIO_CARD_SHADOW_OPTIONS: BioCardShadowOptionMeta[] = [
+  { id: 'none', labelAr: 'بدون ظل', labelEn: 'Flat' },
+  { id: 'soft', labelAr: 'ناعم', labelEn: 'Soft' },
+  { id: 'elevated', labelAr: 'بارز عميق', labelEn: 'Elevated' },
+  { id: 'hard', labelAr: 'حاد عصري', labelEn: 'Crisp Offset' },
+  { id: 'glow', labelAr: 'توهج لوني', labelEn: 'Accent Glow' },
+];
+
+export interface BioBackgroundEffectMeta {
+  id: BioBackgroundEffect;
+  labelAr: string;
+  labelEn: string;
+  descAr: string;
+  descEn: string;
+}
+
+export const BIO_BACKGROUND_EFFECT_OPTIONS: BioBackgroundEffectMeta[] = [
+  { id: 'none', labelAr: 'ثابت', labelEn: 'Static', descAr: 'خلفية هادئة', descEn: 'Clean canvas' },
+  { id: 'aurora', labelAr: 'شفق متحرك', labelEn: 'Aurora Drift', descAr: 'أمواج ضوئية ناعمة', descEn: 'Soft glowing clouds' },
+  { id: 'mesh_shift', labelAr: 'تدرج سائل', labelEn: 'Liquid Mesh', descAr: 'ألوان تنساب ببطء', descEn: 'Flowing gradient field' },
+  { id: 'particles', labelAr: 'جسيمات مضيئة', labelEn: 'Floating Dust', descAr: 'نقاط ضوء صاعدة', descEn: 'Rising soft motes' },
+  { id: 'grid_pulse', labelAr: 'شبكة هندسية', labelEn: 'Ambient Grid', descAr: 'خطوط دقيقة نابضة', descEn: 'Fine sweeping grid' },
+  { id: 'spotlight', labelAr: 'إضاءة مسرحية', labelEn: 'Spotlight', descAr: 'هالة علوية تتنفس', descEn: 'Breathing overhead halo' },
+  { id: 'waves', labelAr: 'أمواج انسيابية', labelEn: 'Flowing Waves', descAr: 'موجات سفلية متحركة', descEn: 'Gliding layered waves' },
+  { id: 'starfield', labelAr: 'نجوم متلألئة', labelEn: 'Starfield', descAr: 'وميض ناعم في الخلفية', descEn: 'Subtle twinkling stars' },
+];
+
+export const BIO_ACCENT_SWATCHES: string[] = [
+  '#D9AE57',
+  '#00D25B',
+  '#10B981',
+  '#0284C7',
+  '#2563EB',
+  '#6366F1',
+  '#8B5CF6',
+  '#EC4899',
+  '#E11D48',
+  '#F97316',
+  '#0F172A',
+  '#FFFFFF',
+];
+
+export function hexToRgba(hex: string, alpha: number): string {
+  const clean = (hex || '').replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) {
+    return `rgba(217, 174, 87, ${alpha})`;
+  }
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export function getContrastTextHex(bgHex: string): string {
+  const clean = (bgHex || '').replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '#FFFFFF';
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const lum = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+  return lum > 0.45 ? '#0B1221' : '#FFFFFF';
+}
+
+export function resolveEffectiveBioTheme(
+  preset: BioThemePreset,
+  customAccentHex?: string | null
+): BioThemeConfig {
+  const base = BIO_THEMES[preset] || BIO_THEMES.dark_espresso;
+  const trimmed = (customAccentHex || '').trim();
+  if (!/^#[0-9a-fA-F]{6}$/.test(trimmed)) return base;
+  const upper = trimmed.toUpperCase();
+  return {
+    ...base,
+    accentBg: upper,
+    accentText: getContrastTextHex(upper),
+  };
+}
+
+export function getCardShadowValue(
+  shadow: BioCardShadow | undefined,
+  isDark: boolean,
+  accentHex: string
+): string {
+  switch (shadow || 'soft') {
+    case 'none':
+      return 'none';
+    case 'elevated':
+      return isDark
+        ? '0 14px 32px -6px rgba(0, 0, 0, 0.72), 0 6px 14px -4px rgba(0, 0, 0, 0.5)'
+        : '0 14px 30px -8px rgba(15, 23, 42, 0.18), 0 6px 12px -4px rgba(15, 23, 42, 0.08)';
+    case 'hard':
+      return isDark
+        ? `4px 4px 0px ${hexToRgba(accentHex, 0.75)}`
+        : `4px 4px 0px rgba(15, 23, 42, 0.85)`;
+    case 'glow':
+      return isDark
+        ? `0 0 0 1px ${hexToRgba(accentHex, 0.32)}, 0 10px 28px -4px ${hexToRgba(accentHex, 0.42)}`
+        : `0 0 0 1px ${hexToRgba(accentHex, 0.25)}, 0 10px 26px -6px ${hexToRgba(accentHex, 0.32)}`;
+    case 'soft':
+    default:
+      return isDark
+        ? '0 6px 18px -4px rgba(0, 0, 0, 0.48)'
+        : '0 6px 16px -4px rgba(15, 23, 42, 0.09)';
+  }
+}
 
 export interface BioIconOptionMeta {
   id: BioLinkIconKey;

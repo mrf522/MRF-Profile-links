@@ -220,7 +220,27 @@ export type BioThemePreset =
   | 'obsidian_gold'
   | 'cobalt_studio'
   | 'forest_slate'
-  | 'pure_monochrome';
+  | 'pure_monochrome'
+  | 'royal_emerald'
+  | 'aurora_indigo'
+  | 'crimson_velvet'
+  | 'cyber_slate'
+  | 'desert_sand'
+  | 'ocean_breeze'
+  | 'rose_quartz'
+  | 'arctic_frost';
+
+export type BioCardShadow = 'none' | 'soft' | 'elevated' | 'hard' | 'glow';
+
+export type BioBackgroundEffect =
+  | 'none'
+  | 'aurora'
+  | 'mesh_shift'
+  | 'particles'
+  | 'grid_pulse'
+  | 'spotlight'
+  | 'waves'
+  | 'starfield';
 
 export type BioLinkIconKey =
   | 'auto'
@@ -304,6 +324,9 @@ export interface BioProfile {
   avatarSize?: number;
   themePreset: BioThemePreset;
   buttonStyle: BioButtonStyle;
+  cardShadow?: BioCardShadow;
+  backgroundEffect?: BioBackgroundEffect;
+  customAccentHex?: string | null;
   qrForegroundHex: string;
   qrBackgroundHex: string;
   qrErrorCorrection: 'L' | 'M' | 'Q' | 'H';
@@ -353,6 +376,9 @@ export interface BioPublicPayload {
     avatarSize?: number;
     themePreset: BioThemePreset;
     buttonStyle: BioButtonStyle;
+    cardShadow?: BioCardShadow;
+    backgroundEffect?: BioBackgroundEffect;
+    customAccentHex?: string | null;
     socialLinks: BioSocialItem[];
     vcardAvailable: boolean;
     vcardSummary: {
