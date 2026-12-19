@@ -82,7 +82,7 @@ export function BioLiveBackground({ effect = 'none', theme, compact = false }: B
         className={`${containerClass} bio-bg-mesh`}
         aria-hidden="true"
         style={{
-          background: `linear-gradient(125deg, ${hexToRgba(accent, theme.isDark ? 0.28 : 0.18)}, ${hexToRgba(
+          backgroundImage: `linear-gradient(125deg, ${hexToRgba(accent, theme.isDark ? 0.28 : 0.18)}, ${hexToRgba(
             secondary,
             theme.isDark ? 0.2 : 0.14
           )}, ${hexToRgba(tertiary, theme.isDark ? 0.26 : 0.16)}, ${hexToRgba(
