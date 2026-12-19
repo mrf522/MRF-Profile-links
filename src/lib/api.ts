@@ -18,8 +18,10 @@ export async function apiRequest<T>(
     formData?: FormData;
   } = {}
 ): Promise<T> {
-  const headers: Record<string, string> = {};
-  if (options.token) {
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'XMLHttpRequest',
+  };
+  if (options.token && options.token !== 'cookie') {
     headers.Authorization = `Bearer ${options.token}`;
   }
 
@@ -35,6 +37,7 @@ export async function apiRequest<T>(
     method: options.method || 'GET',
     headers,
     body: fetchBody,
+    credentials: 'include',
   });
 
   const text = await res.text();

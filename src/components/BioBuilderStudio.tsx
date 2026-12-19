@@ -845,7 +845,8 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
     if (!profile) return;
     try {
       const res = await fetch(`/api/bio/qr?format=${format}&download=1`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: token && token !== 'cookie' ? { Authorization: `Bearer ${token}` } : undefined,
+        credentials: 'include',
       });
       if (!res.ok) throw new Error('Download failed');
       const blob = await res.blob();

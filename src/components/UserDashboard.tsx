@@ -201,7 +201,8 @@ export function UserDashboard({
   const handleDownloadQr = async (doc: PdfDocumentItem, format: 'svg' | 'png') => {
     try {
       const res = await fetch(`/api/pdfs/${doc.id}/qr?format=${format}&download=1`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: token && token !== 'cookie' ? { Authorization: `Bearer ${token}` } : undefined,
+        credentials: 'include',
       });
       if (!res.ok) throw new Error('Download failed');
       const blob = await res.blob();

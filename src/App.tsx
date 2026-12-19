@@ -34,10 +34,11 @@ export default function App() {
     return match ? (match[1] as LocaleCode) : 'ar';
   });
 
-  // Auth tokens kept strictly in React memory (never localStorage/sessionStorage)
+  // Session credentials are held in HttpOnly server cookies; React holds active auth state in memory
   const [userToken, setUserToken] = useState<string | null>(null);
   const [userSummary, setUserSummary] = useState<UserSummary | null>(null);
   const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [restoringSession, setRestoringSession] = useState<boolean>(true);
 
   // Admin portal is hidden from customers and accessible strictly via /admin
   const [activeArea, setActiveArea] = useState<'app' | 'admin'>(() =>
@@ -112,6 +113,42 @@ export default function App() {
     loadCatalog();
   }, [loadCatalog]);
 
+  // Restore existing HttpOnly cookie session on page refresh (no localStorage/sessionStorage)
+  useEffect(() => {
+    let active = true;
+    const restoreSessions = async () => {
+      try {
+        const onAdmin = isAdminPath(window.location.pathname);
+        if (onAdmin) {
+          try {
+            await apiRequest('/api/admin/me');
+            if (active) setAdminToken('cookie');
+          } catch {
+            // Not signed in as admin
+          }
+        }
+        try {
+          const summary = await apiRequest<UserSummary>('/api/auth/me');
+          if (active && summary?.user) {
+            setUserToken('cookie');
+            setUserSummary(summary);
+            if (summary.profile?.preferredLocale) {
+              setLocale(summary.profile.preferredLocale);
+            }
+          }
+        } catch {
+          // Not signed in as user
+        }
+      } finally {
+        if (active) setRestoringSession(false);
+      }
+    };
+    restoreSessions();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleToggleLocale = async () => {
     const next: LocaleCode = locale === 'ar' ? 'en' : 'ar';
     setLocale(next);
@@ -138,16 +175,23 @@ export default function App() {
   };
 
   const handleUserLogout = async () => {
-    if (userToken) {
-      try {
-        await apiRequest('/api/auth/logout', { method: 'POST', token: userToken });
-      } catch {
-        // ignore
-      }
+    try {
+      await apiRequest('/api/auth/logout', { method: 'POST', token: userToken });
+    } catch {
+      // ignore
     }
     setUserToken(null);
     setUserSummary(null);
   };
+
+  const handleAdminLogout = useCallback(async () => {
+    try {
+      await apiRequest('/api/admin/logout', { method: 'POST' });
+    } catch {
+      // ignore
+    }
+    setAdminToken(null);
+  }, []);
 
   const handleRefreshSummary = useCallback((next?: UserSummary) => {
     if (next) {
@@ -315,12 +359,16 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1">
-        {activeArea === 'admin' ? (
+        {restoringSession ? (
+          <div className="min-h-[60vh] flex items-center justify-center px-4">
+            <div className="w-8 h-8 rounded-full border-2 border-[#D9AE57]/30 border-t-[#D9AE57] animate-spin" />
+          </div>
+        ) : activeArea === 'admin' ? (
           <AdminConsole
             locale={locale}
             adminToken={adminToken}
             onAdminAuthenticated={setAdminToken}
-            onAdminLogout={() => setAdminToken(null)}
+            onAdminLogout={handleAdminLogout}
             onCatalogUpdated={loadCatalog}
           />
         ) : userToken && userSummary ? (

@@ -35,6 +35,7 @@ interface PasskeyRouteDeps {
   ) => { allowed: boolean; retryAfterSec?: number };
   resetRateLimit: (state: StoreState, bucketKey: string) => void;
   createSession: (role: 'user' | 'admin', userId?: number) => string;
+  setUserSessionCookie?: (res: Response, req: Request, token: string) => void;
   serializeUserSummary: (state: StoreState, userId: number) => {
     user: { id: number } | null;
     [key: string]: unknown;
@@ -152,6 +153,7 @@ export function registerPasskeyRoutes(app: RouteRegistrar, deps: PasskeyRouteDep
     checkAndIncrementRateLimit,
     resetRateLimit,
     createSession,
+    setUserSessionCookie,
     serializeUserSummary,
     writeAuditLog,
   } = deps;
@@ -553,6 +555,7 @@ export function registerPasskeyRoutes(app: RouteRegistrar, deps: PasskeyRouteDep
       }
 
       const token = createSession('user', summary.user.id);
+      setUserSessionCookie?.(res, req, token);
       res.json({ token, ...summary });
     } catch (err) {
       console.error('Passkey login verify error:', err);

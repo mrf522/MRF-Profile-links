@@ -59,7 +59,10 @@ interface SessionEntry {
 }
 
 const sessions = new Map<string, SessionEntry>();
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_TTL_SEC = Math.floor(SESSION_TTL_MS / 1000);
+const USER_SESSION_COOKIE = 'mrfqr_user_session';
+const ADMIN_SESSION_COOKIE = 'mrfqr_admin_session';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -118,7 +121,86 @@ function createSession(role: 'user' | 'admin', userId?: number): string {
 function getBearerToken(req: Request): string | null {
   const auth = req.headers.authorization;
   if (!auth || !auth.startsWith('Bearer ')) return null;
-  return auth.slice(7).trim() || null;
+  const val = auth.slice(7).trim();
+  if (!val || val === 'cookie') return null;
+  return val;
+}
+
+function getCookieValue(req: Request, name: string): string | null {
+  const raw = req.headers.cookie;
+  if (!raw) return null;
+  for (const part of raw.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    const key = part.slice(0, eq).trim();
+    if (key === name) {
+      const value = part.slice(eq + 1).trim();
+      return value ? decodeURIComponent(value) : null;
+    }
+  }
+  return null;
+}
+
+function isHttpsRequest(req: Request): boolean {
+  const proto = req.headers['x-forwarded-proto'];
+  if (typeof proto === 'string' && proto.split(',')[0].trim().toLowerCase() === 'https') {
+    return true;
+  }
+  return req.secure || req.protocol === 'https';
+}
+
+function setCookieHeader(res: Response, cookieLine: string) {
+  const existing = res.getHeader('Set-Cookie');
+  if (!existing) {
+    res.setHeader('Set-Cookie', cookieLine);
+  } else if (Array.isArray(existing)) {
+    res.setHeader('Set-Cookie', [...existing, cookieLine]);
+  } else {
+    res.setHeader('Set-Cookie', [String(existing), cookieLine]);
+  }
+}
+
+function setSessionCookie(res: Response, req: Request, name: string, token: string) {
+  const base = `${name}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_TTL_SEC}; HttpOnly`;
+  const attrs = isHttpsRequest(req) ? `${base}; Secure; SameSite=None; Partitioned` : `${base}; SameSite=Lax`;
+  setCookieHeader(res, attrs);
+}
+
+function clearSessionCookie(res: Response, req: Request, name: string) {
+  const base = `${name}=; Path=/; Max-Age=0; HttpOnly`;
+  const attrs = isHttpsRequest(req) ? `${base}; Secure; SameSite=None; Partitioned` : `${base}; SameSite=Lax`;
+  setCookieHeader(res, attrs);
+}
+
+function isCsrfSafeForCookieMutation(req: Request): boolean {
+  const method = req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+  if (req.headers['x-requested-with'] === 'XMLHttpRequest') return true;
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+      const reqHost = String(req.get('host') || '').toLowerCase();
+      if ((fwdHost && originHost === fwdHost) || (reqHost && originHost === reqHost)) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function extractAuthToken(
+  req: Request,
+  cookieName: string
+): { token: string; source: 'bearer' | 'cookie' } | null {
+  const bearer = getBearerToken(req);
+  if (bearer) return { token: bearer, source: 'bearer' };
+  const cookie = getCookieValue(req, cookieName);
+  if (cookie) return { token: cookie, source: 'cookie' };
+  return null;
 }
 
 interface AuthenticatedRequest extends Request {
@@ -127,31 +209,37 @@ interface AuthenticatedRequest extends Request {
 }
 
 function requireUser(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  const token = getBearerToken(req);
-  if (!token) {
+  const extracted = extractAuthToken(req, USER_SESSION_COOKIE);
+  if (!extracted) {
     return res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
   }
-  const session = sessions.get(token);
+  if (extracted.source === 'cookie' && !isCsrfSafeForCookieMutation(req)) {
+    return res.status(403).json({ error: 'CSRF_REJECTED', message: 'Request origin check failed' });
+  }
+  const session = sessions.get(extracted.token);
   if (!session || session.role !== 'user' || !session.userId || session.expiresAt < Date.now()) {
-    if (session) sessions.delete(token);
+    if (session) sessions.delete(extracted.token);
     return res.status(401).json({ error: 'UNAUTHORIZED', message: 'Session expired or invalid' });
   }
   req.authUserId = session.userId;
-  req.authToken = token;
+  req.authToken = extracted.token;
   next();
 }
 
 function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  const token = getBearerToken(req);
-  if (!token) {
+  const extracted = extractAuthToken(req, ADMIN_SESSION_COOKIE);
+  if (!extracted) {
     return res.status(401).json({ error: 'ADMIN_UNAUTHORIZED', message: 'Admin authentication required' });
   }
-  const session = sessions.get(token);
+  if (extracted.source === 'cookie' && !isCsrfSafeForCookieMutation(req)) {
+    return res.status(403).json({ error: 'CSRF_REJECTED', message: 'Request origin check failed' });
+  }
+  const session = sessions.get(extracted.token);
   if (!session || session.role !== 'admin' || session.expiresAt < Date.now()) {
-    if (session) sessions.delete(token);
+    if (session) sessions.delete(extracted.token);
     return res.status(401).json({ error: 'ADMIN_UNAUTHORIZED', message: 'Admin session expired or invalid' });
   }
-  req.authToken = token;
+  req.authToken = extracted.token;
   next();
 }
 
@@ -468,6 +556,7 @@ export function registerRoutes(rawApp: Express) {
       });
 
       const token = createSession('user', result.user!.id);
+      setSessionCookie(res, req, USER_SESSION_COOKIE, token);
       res.status(201).json({ token, ...result });
     } catch (err) {
       if (err instanceof Error && err.message === 'EMAIL_EXISTS') {
@@ -518,6 +607,7 @@ export function registerRoutes(rawApp: Express) {
       });
 
       const token = createSession('user', result.user!.id);
+      setSessionCookie(res, req, USER_SESSION_COOKIE, token);
       res.json({ token, ...result });
     } catch (err) {
       if (err instanceof Error) {
@@ -539,8 +629,14 @@ export function registerRoutes(rawApp: Express) {
   });
 
   app.post('/api/auth/logout', (req: AuthenticatedRequest, res) => {
-    const token = getBearerToken(req);
-    if (token) sessions.delete(token);
+    const bearer = getBearerToken(req);
+    const cookie = getCookieValue(req, USER_SESSION_COOKIE);
+    if (!bearer && cookie && !isCsrfSafeForCookieMutation(req)) {
+      return res.status(403).json({ error: 'CSRF_REJECTED', message: 'Request origin check failed' });
+    }
+    if (bearer) sessions.delete(bearer);
+    if (cookie) sessions.delete(cookie);
+    clearSessionCookie(res, req, USER_SESSION_COOKIE);
     res.json({ ok: true });
   });
 
@@ -1696,6 +1792,7 @@ export function registerRoutes(rawApp: Express) {
         writeAuditLog(state, 'admin', null, 'admin.passcode_claimed', 'admin_config', 1);
       });
       const token = createSession('admin');
+      setSessionCookie(res, req, ADMIN_SESSION_COOKIE, token);
       res.status(201).json({ ok: true, token });
     } catch (err) {
       if (err instanceof Error && err.message === 'ALREADY_CLAIMED') {
@@ -1740,7 +1837,24 @@ export function registerRoutes(rawApp: Express) {
       writeAuditLog(state, 'admin', null, 'admin.login', null, null);
     });
     const token = createSession('admin');
+    setSessionCookie(res, req, ADMIN_SESSION_COOKIE, token);
     res.json({ ok: true, token });
+  });
+
+  app.get('/api/admin/me', requireAdmin, (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.post('/api/admin/logout', (req: AuthenticatedRequest, res) => {
+    const bearer = getBearerToken(req);
+    const cookie = getCookieValue(req, ADMIN_SESSION_COOKIE);
+    if (!bearer && cookie && !isCsrfSafeForCookieMutation(req)) {
+      return res.status(403).json({ error: 'CSRF_REJECTED', message: 'Request origin check failed' });
+    }
+    if (bearer) sessions.delete(bearer);
+    if (cookie) sessions.delete(cookie);
+    clearSessionCookie(res, req, ADMIN_SESSION_COOKIE);
+    res.json({ ok: true });
   });
 
   app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
@@ -2967,6 +3081,8 @@ export function registerRoutes(rawApp: Express) {
     checkAndIncrementRateLimit,
     resetRateLimit,
     createSession,
+    setUserSessionCookie: (res, req, token) =>
+      setSessionCookie(res, req, USER_SESSION_COOKIE, token),
     serializeUserSummary,
     writeAuditLog,
   });
