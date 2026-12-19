@@ -48,6 +48,16 @@ export interface UserSummary {
   } | null;
 }
 
+export interface PasskeyItem {
+  id: number;
+  label: string;
+  deviceType: 'singleDevice' | 'multiDevice';
+  backedUp: boolean;
+  transports: string[];
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
 export interface SubscriptionPlan {
   id: number;
   code: string;

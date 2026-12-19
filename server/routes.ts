@@ -36,6 +36,7 @@ import {
 } from './security.ts';
 import { checkMySqlHealth, isMySqlConfigured } from './mysql.ts';
 import { registerBioRoutes } from './bioRoutes.ts';
+import { registerPasskeyRoutes } from './passkeyRoutes.ts';
 import {
   buildPeakHours,
   buildUtcDayKeys,
@@ -2899,6 +2900,7 @@ export function registerRoutes(rawApp: Express) {
         state.creditTransactions = state.creditTransactions.filter((t) => t.userId !== userId);
         state.creditWallets = state.creditWallets.filter((w) => w.userId !== userId);
         state.userProfiles = state.userProfiles.filter((p) => p.userId !== userId);
+        state.userPasskeys = state.userPasskeys.filter((pk) => pk.userId !== userId);
         state.users.splice(userIdx, 1);
 
         writeAuditLog(state, 'admin', null, 'user.deleted_by_admin', 'users', userId, {
@@ -2952,6 +2954,16 @@ export function registerRoutes(rawApp: Express) {
     getClientIp,
     buildPublicBaseUrl,
     checkAndIncrementRateLimit,
+  });
+
+  registerPasskeyRoutes(app, {
+    requireUser,
+    getClientIp,
+    checkAndIncrementRateLimit,
+    resetRateLimit,
+    createSession,
+    serializeUserSummary,
+    writeAuditLog,
   });
 
   rawApp.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {

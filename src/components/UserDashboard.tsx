@@ -8,6 +8,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Fingerprint,
   KeyRound,
   Link2,
   Lock,
@@ -43,6 +44,7 @@ import { buildTelegramUrl, buildWhatsAppUrl } from '../lib/whatsapp';
 import { downloadCsvFile } from '../lib/csvExport';
 import { QrPreviewImage } from './QrPreviewSvg';
 import { BioBuilderStudio } from './BioBuilderStudio';
+import { PasskeySecurityPanel } from './PasskeySecurityPanel';
 import { AnalyticsTrendChart } from './AnalyticsTrendChart';
 import { QrPosterStudioModal } from './QrPosterStudioModal';
 import {
@@ -59,7 +61,8 @@ type DashboardTab =
   | 'upload'
   | 'billing'
   | 'serial'
-  | 'ledger';
+  | 'ledger'
+  | 'security';
 
 interface UserDashboardProps {
   locale: LocaleCode;
@@ -574,6 +577,7 @@ export function UserDashboard({
     { id: 'serial', label: t.tabSerial, icon: KeyRound },
     { id: 'billing', label: t.tabBilling, icon: CreditCard },
     { id: 'ledger', label: t.tabLedger, icon: BarChart3 },
+    { id: 'security', label: locale === 'ar' ? 'الأمان والبصمة' : 'Passkeys & Security', icon: Fingerprint },
   ] as const;
 
   const activePlanName = summary.activeSubscription
@@ -1621,6 +1625,9 @@ export function UserDashboard({
               </div>
             </section>
           )}
+
+          {/* TAB: Passkeys & Biometric Security */}
+          {tab === 'security' && <PasskeySecurityPanel locale={locale} token={token} />}
         </div>
       </div>
 

@@ -415,6 +415,20 @@ export interface BioInquiryRecord {
   createdAt: string;
 }
 
+export interface UserPasskeyRecord {
+  id: number;
+  userId: number;
+  credentialId: string;
+  publicKey: string;
+  counter: number;
+  deviceType: 'singleDevice' | 'multiDevice';
+  backedUp: boolean;
+  transports: string[];
+  label: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
 export interface StoreState {
   counters: Record<string, number>;
   adminConfig: AdminConfigRecord;
@@ -441,6 +455,7 @@ export interface StoreState {
   bioLinks: BioLinkRecord[];
   bioEvents: BioEventRecord[];
   bioInquiries: BioInquiryRecord[];
+  userPasskeys: UserPasskeyRecord[];
   auditLogs: AuditLogRecord[];
   rateLimits: RateLimitRecord[];
 }
@@ -471,6 +486,7 @@ function createInitialState(): StoreState {
       bioLinks: 0,
       bioEvents: 0,
       bioInquiries: 0,
+      userPasskeys: 0,
       auditLogs: 0,
     },
     adminConfig: {
@@ -627,6 +643,7 @@ function createInitialState(): StoreState {
     bioLinks: [],
     bioEvents: [],
     bioInquiries: [],
+    userPasskeys: [],
     auditLogs: [],
     rateLimits: [],
   };
@@ -682,6 +699,7 @@ class StoreManager {
         bioLinks: parsed.bioLinks ?? [],
         bioEvents: parsed.bioEvents ?? [],
         bioInquiries: parsed.bioInquiries ?? [],
+        userPasskeys: parsed.userPasskeys ?? [],
       };
     } catch {
       const initial = createInitialState();

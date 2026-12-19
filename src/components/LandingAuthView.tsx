@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Contact,
   FileText,
+  Fingerprint,
   Globe,
   Info,
   Instagram,
@@ -24,6 +25,7 @@ import {
 } from 'lucide-react';
 import type { CreditPackage, LocaleCode, SubscriptionPlan, UserSummary } from '../types';
 import { apiRequest, ApiError } from '../lib/api';
+import { formatPasskeyError, isPasskeySupported, loginWithPasskey } from '../lib/passkey';
 
 interface LandingAuthViewProps {
   locale: LocaleCode;
@@ -69,6 +71,21 @@ export function LandingAuthView({
   const [companyName, setCompanyName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const passkeySupported = isPasskeySupported();
+
+  const handlePasskeyLogin = async () => {
+    setError(null);
+    setPasskeyLoading(true);
+    try {
+      const res = await loginWithPasskey(email);
+      onAuthenticated(res.token, res);
+    } catch (err) {
+      setError(formatPasskeyError(err, locale));
+    } finally {
+      setPasskeyLoading(false);
+    }
+  };
 
   // Image fallback state
   const [badgeImgError, setBadgeImgError] = useState(false);
@@ -1400,7 +1417,7 @@ export function LandingAuthView({
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || passkeyLoading}
                   className="w-full py-3 px-5 rounded-xl text-sm font-bold text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 shadow-[0_10px_28px_rgba(59,111,245,0.34)] disabled:opacity-60 transition-all cursor-pointer"
                 >
                   {loading
@@ -1415,6 +1432,33 @@ export function LandingAuthView({
                         ? 'دخول إلى لوحة التحكم'
                         : 'Sign in to dashboard'}
                 </button>
+
+                {mode === 'login' && passkeySupported && (
+                  <>
+                    <div className="flex items-center gap-3 py-0.5 text-[11px] text-[#7D8BA1]">
+                      <span className="h-px flex-1 bg-white/[0.1]" aria-hidden="true" />
+                      <span>{isAr ? 'أو دخول سريع وآمن' : 'or quick biometric sign-in'}</span>
+                      <span className="h-px flex-1 bg-white/[0.1]" aria-hidden="true" />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={loading || passkeyLoading}
+                      onClick={handlePasskeyLogin}
+                      className="w-full py-3 px-5 rounded-xl text-sm font-bold text-[#F5E4B2] bg-white/[0.04] border border-[#D7B46A]/45 hover:bg-[#D7B46A]/15 hover:border-[#D7B46A] inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-all cursor-pointer"
+                    >
+                      <Fingerprint className="w-4 h-4 shrink-0" />
+                      <span>
+                        {passkeyLoading
+                          ? isAr
+                            ? 'انتظر التحقق بالبصمة...'
+                            : 'Waiting for biometric prompt...'
+                          : isAr
+                            ? 'الدخول بالبصمة / مفتاح المرور'
+                            : 'Sign in with Face ID / Passkey'}
+                      </span>
+                    </button>
+                  </>
+                )}
               </form>
             </div>
           </div>

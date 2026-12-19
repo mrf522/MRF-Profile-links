@@ -1415,14 +1415,10 @@ export function AdminConsole({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-bold text-[#0B1221]">
                       {locale === 'ar'
-                        ? 'استضافة صور وفيديو صفحة الروابط (Hostinger)'
-                        : 'Hostinger Bio Hub Media Storage'}
+                        ? 'تخزين صور وفيديو صفحة الروابط'
+                        : 'Bio Hub Media Storage'}
                     </span>
-                    <span
-                      className={`text-xs font-mono font-semibold ${
-                        overview.hostingerStorage.enabled ? 'text-emerald-700' : 'text-emerald-700'
-                      }`}
-                    >
+                    <span className="text-xs font-mono font-semibold text-emerald-700">
                       {overview.hostingerStorage.enabled
                         ? `ACTIVE (${overview.hostingerStorage.mode.toUpperCase()})`
                         : 'BUILT-IN SERVER STORAGE'}
@@ -1431,11 +1427,11 @@ export function AdminConsole({
                   <p className="mt-2 text-xs text-slate-600">
                     {overview.hostingerStorage.enabled
                       ? locale === 'ar'
-                        ? `يتم رفع صور البروفايل والفيديو مباشرة إلى Hostinger${overview.hostingerStorage.publicHost ? ` (${overview.hostingerStorage.publicHost})` : ''}.`
-                        : `Bio profile photos and videos upload directly to Hostinger${overview.hostingerStorage.publicHost ? ` (${overview.hostingerStorage.publicHost})` : ''}.`
+                        ? `يتم رفع صور البروفايل والفيديو مباشرة إلى التخزين الخارجي${overview.hostingerStorage.publicHost ? ` (${overview.hostingerStorage.publicHost})` : ''}.`
+                        : `Bio profile photos and videos upload directly to external storage${overview.hostingerStorage.publicHost ? ` (${overview.hostingerStorage.publicHost})` : ''}.`
                       : locale === 'ar'
-                        ? 'يتم حفظ صور البروفايل والفيديو مباشرة على مساحة الخادم المدمجة دون الحاجة لأي إعدادات إضافية. (اختياري: يمكن ربط حساب FTP خارجي من Hostinger عبر متغيرات البيئة).'
-                        : 'Bio profile photos and videos are stored directly on the app server with no extra setup required. (Optional: remote Hostinger FTP/HTTP can be connected later via server environment variables).'}
+                        ? 'يتم حفظ صور البروفايل والفيديو مباشرة على مساحة التخزين المدمجة في الخادم دون الحاجة لأي إعدادات إضافية.'
+                        : 'Bio profile photos and videos are stored automatically on the built-in app server storage with no extra setup required.'}
                   </p>
                 </div>
               )}

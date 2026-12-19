@@ -33,6 +33,7 @@ import type {
   StoreState,
   SubscriptionPlanRecord,
   SubscriptionRecord,
+  UserPasskeyRecord,
   UserProfileRecord,
   UserRecord,
 } from './db.ts';
@@ -749,6 +750,26 @@ const SCHEMA_STATEMENTS: string[] = [
       ON DELETE SET NULL ON UPDATE RESTRICT
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+  `CREATE TABLE IF NOT EXISTS \`user_passkeys\` (
+    \`id\` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    \`user_id\` BIGINT UNSIGNED NOT NULL,
+    \`credential_id\` VARCHAR(512) NOT NULL,
+    \`public_key\` TEXT NOT NULL,
+    \`counter\` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    \`device_type\` ENUM('singleDevice', 'multiDevice') NOT NULL DEFAULT 'multiDevice',
+    \`backed_up\` TINYINT(1) NOT NULL DEFAULT 0,
+    \`transports_json\` TEXT NOT NULL,
+    \`label\` VARCHAR(120) NOT NULL DEFAULT 'Passkey',
+    \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    \`last_used_at\` DATETIME NULL,
+    PRIMARY KEY (\`id\`),
+    UNIQUE KEY \`uq_user_passkeys_cred\` (\`credential_id\`(255)),
+    KEY \`idx_user_passkeys_user\` (\`user_id\`),
+    CONSTRAINT \`fk_up_user\`
+      FOREIGN KEY (\`user_id\`) REFERENCES \`users\` (\`id\`)
+      ON DELETE CASCADE ON UPDATE RESTRICT
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
   `CREATE TABLE IF NOT EXISTS \`stored_files\` (
     \`storage_key\` VARCHAR(255) NOT NULL,
     \`mime_type\` VARCHAR(120) NOT NULL DEFAULT 'application/octet-stream',
@@ -968,6 +989,7 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
     [bioLinkRows],
     [bioEventRows],
     [bioInquiryRows],
+    [userPasskeyRows],
     [auditRows],
     [rateRows],
   ] = await Promise.all([
@@ -994,6 +1016,7 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
     conn.query<RowDataPacket[]>('SELECT * FROM bio_links ORDER BY sort_order ASC, id ASC'),
     conn.query<RowDataPacket[]>('SELECT * FROM bio_events ORDER BY id ASC'),
     conn.query<RowDataPacket[]>('SELECT * FROM bio_inquiries ORDER BY id DESC'),
+    conn.query<RowDataPacket[]>('SELECT * FROM user_passkeys ORDER BY id DESC'),
     conn.query<RowDataPacket[]>('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 500'),
     conn.query<RowDataPacket[]>('SELECT * FROM rate_limits'),
   ]);
@@ -1349,6 +1372,26 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
     createdAt: fromMysqlDateTimeRequired(r.created_at),
   }));
 
+  const userPasskeys: UserPasskeyRecord[] = userPasskeyRows.map((r) => {
+    const rawTransports = parseJsonColumn<unknown>(r.transports_json, []);
+    const transports = Array.isArray(rawTransports)
+      ? rawTransports.filter((t): t is string => typeof t === 'string')
+      : [];
+    return {
+      id: Number(r.id),
+      userId: Number(r.user_id),
+      credentialId: String(r.credential_id || ''),
+      publicKey: String(r.public_key || ''),
+      counter: Number(r.counter || 0),
+      deviceType: r.device_type === 'singleDevice' ? 'singleDevice' : 'multiDevice',
+      backedUp: Boolean(r.backed_up),
+      transports,
+      label: String(r.label || 'Passkey'),
+      createdAt: fromMysqlDateTimeRequired(r.created_at),
+      lastUsedAt: fromMysqlDateTime(r.last_used_at),
+    };
+  });
+
   const rateLimits: RateLimitRecord[] = rateRows.map((r) => ({
     bucketKey: String(r.bucket_key),
     attempts: Number(r.attempts),
@@ -1378,6 +1421,7 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
       bioLinks: maxId(bioLinks),
       bioEvents: maxId(bioEvents),
       bioInquiries: maxId(bioInquiries),
+      userPasskeys: maxId(userPasskeys),
       auditLogs: maxId(auditLogs),
     },
     adminConfig,
@@ -1404,6 +1448,7 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
     bioLinks,
     bioEvents,
     bioInquiries,
+    userPasskeys,
     auditLogs,
     rateLimits,
   };
@@ -1490,6 +1535,7 @@ export async function persistDiffToMySql(
   const bioLinksDiff = diffByKey(before.bioLinks, after.bioLinks, (r) => r.id);
   const bioEventsDiff = diffByKey(before.bioEvents, after.bioEvents, (r) => r.id);
   const bioInquiriesDiff = diffByKey(before.bioInquiries, after.bioInquiries, (r) => r.id);
+  const userPasskeysDiff = diffByKey(before.userPasskeys, after.userPasskeys, (r) => r.id);
   const auditsDiff = diffByKey(before.auditLogs, after.auditLogs, (r) => r.id);
   const ratesDiff = diffByKey(before.rateLimits, after.rateLimits, (r) => r.bucketKey);
 
@@ -1896,6 +1942,25 @@ export async function persistDiffToMySql(
       ]
     );
   }
+  for (const pk of userPasskeysDiff.inserted) {
+    await conn.query(
+      `INSERT INTO user_passkeys (id, user_id, credential_id, public_key, counter, device_type, backed_up, transports_json, label, created_at, last_used_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        pk.id,
+        pk.userId,
+        pk.credentialId,
+        pk.publicKey,
+        pk.counter,
+        pk.deviceType,
+        pk.backedUp ? 1 : 0,
+        JSON.stringify(pk.transports || []),
+        pk.label.slice(0, 120),
+        toMysqlDateTime(pk.createdAt),
+        toMysqlDateTime(pk.lastUsedAt),
+      ]
+    );
+  }
   for (const log of auditsDiff.inserted) {
     await conn.query(
       `INSERT INTO audit_logs (id, actor_type, actor_id, action, target_type, target_id, metadata_json, created_at)
@@ -2114,6 +2179,12 @@ export async function persistDiffToMySql(
       [bi.status, bi.id]
     );
   }
+  for (const pk of userPasskeysDiff.updated) {
+    await conn.query(
+      `UPDATE user_passkeys SET counter = ?, backed_up = ?, label = ?, last_used_at = ? WHERE id = ?`,
+      [pk.counter, pk.backedUp ? 1 : 0, pk.label.slice(0, 120), toMysqlDateTime(pk.lastUsedAt), pk.id]
+    );
+  }
   for (const rl of ratesDiff.updated) {
     await conn.query(
       `UPDATE rate_limits SET attempts = ?, window_reset_at = ?, blocked_until = ? WHERE bucket_key = ?`,
@@ -2122,6 +2193,9 @@ export async function persistDiffToMySql(
   }
 
   // 4. Deletions in child-before-parent FK order
+  for (const id of userPasskeysDiff.deletedKeys) {
+    await conn.query('DELETE FROM user_passkeys WHERE id = ?', [id]);
+  }
   for (const id of bioInquiriesDiff.deletedKeys) {
     await conn.query('DELETE FROM bio_inquiries WHERE id = ?', [id]);
   }
