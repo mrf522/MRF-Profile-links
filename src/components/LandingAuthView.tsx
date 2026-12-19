@@ -1,16 +1,26 @@
-import { useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import QRCode from 'qrcode';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
   Contact,
   FileText,
+  Globe,
   Info,
+  Instagram,
   Link2,
   Lock,
+  Mail,
+  MapPin,
+  Package,
+  Phone,
   Play,
-  ShieldCheck,
+  QrCode,
+  RefreshCw,
+  UtensilsCrossed,
 } from 'lucide-react';
 import type { CreditPackage, LocaleCode, SubscriptionPlan, UserSummary } from '../types';
 import { apiRequest, ApiError } from '../lib/api';
@@ -22,6 +32,8 @@ interface LandingAuthViewProps {
   onAuthenticated: (token: string, summary: UserSummary) => void;
   onOpenDemo?: () => void;
 }
+
+type MiniFrameStyle = 'solid' | 'double' | 'corners';
 
 export function LandingAuthView({
   locale,
@@ -36,6 +48,18 @@ export function LandingAuthView({
   const prefersReducedMotion = useReducedMotion();
   const DirArrow = isAr ? ArrowLeft : ArrowRight;
 
+  // Interactive mini QR studio state in the hero
+  const [miniFrame, setMiniFrame] = useState<MiniFrameStyle>('corners');
+  const [miniCtaIdx, setMiniCtaIdx] = useState(0);
+  const [demoQrLight, setDemoQrLight] = useState<string>('');
+  const [demoQrDark, setDemoQrDark] = useState<string>('');
+
+  // Dynamic PDF swap preview toggle
+  const [pdfVersion, setPdfVersion] = useState<'v1' | 'v2'>('v2');
+
+  // FAQ Accordion state
+  const [openFaq, setOpenFaq] = useState<number>(0);
+
   // Auth state
   const [mode, setMode] = useState<'register' | 'login'>('register');
   const [email, setEmail] = useState('');
@@ -46,25 +70,44 @@ export function LandingAuthView({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Asset fallback flags (Zero-Broken-Image Policy)
+  // Image fallback state
   const [badgeImgError, setBadgeImgError] = useState(false);
   const [phoneImgError, setPhoneImgError] = useState(false);
 
-  // Subtle desktop mouse parallax for hero preview frame
-  const visualRef = useRef<HTMLDivElement | null>(null);
-  const [parallax, setParallax] = useState({ x: 0, y: 0 });
+  const miniCtaLabels = isAr
+    ? ['امسح الرمز', 'تصفح القائمة', 'افتح الملف']
+    : ['SCAN ME', 'VIEW MENU', 'OPEN PDF'];
 
-  const handleVisualMove = (e: MouseEvent<HTMLDivElement>) => {
-    if (prefersReducedMotion || !visualRef.current) return;
-    const rect = visualRef.current.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width - 0.5;
-    const y = (e.clientY - rect.top) / rect.height - 0.5;
-    setParallax({ x, y });
-  };
-
-  const handleVisualLeave = () => {
-    setParallax({ x: 0, y: 0 });
-  };
+  // Generate real scannable QR codes for the interactive showcase
+  useEffect(() => {
+    let active = true;
+    const url = 'https://mrf-qr.shop/@mrfcorb';
+    Promise.all([
+      QRCode.toDataURL(url, {
+        width: 240,
+        margin: 1,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#0B1221', light: '#FFFFFF' },
+      }),
+      QRCode.toDataURL(url, {
+        width: 240,
+        margin: 1,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#F5E4B2', light: '#101A2B' },
+      }),
+    ])
+      .then(([lightUrl, darkUrl]) => {
+        if (!active) return;
+        setDemoQrLight(lightUrl);
+        setDemoQrDark(darkUrl);
+      })
+      .catch(() => {
+        // Fallback icon rendered if canvas QR generation fails
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const scrollToAuth = (targetMode: 'register' | 'login') => {
     setMode(targetMode);
@@ -115,7 +158,11 @@ export function LandingAuthView({
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError(isAr ? 'حدث خطأ غير متوقع، يرجى المحاولة مرة أخرى.' : 'Unexpected error occurred. Please try again.');
+        setError(
+          isAr
+            ? 'حدث خطأ غير متوقع، يرجى المحاولة مرة أخرى.'
+            : 'Unexpected error occurred. Please try again.'
+        );
       }
     } finally {
       setLoading(false);
@@ -126,27 +173,87 @@ export function LandingAuthView({
     prefersReducedMotion
       ? {}
       : {
-          initial: { opacity: 0, y: 22 },
+          initial: { opacity: 0, y: 18 },
           whileInView: { opacity: 1, y: 0 },
-          viewport: { once: true, amount: 0.18 },
-          transition: { duration: 0.55, delay, ease: [0.16, 1, 0.3, 1] as const },
+          viewport: { once: true, amount: 0.15 },
+          transition: { duration: 0.48, delay, ease: [0.16, 1, 0.3, 1] as const },
         };
+
+  const faqItems = isAr
+    ? [
+        {
+          q: 'هل يحتاج الزائر إلى تحميل تطبيق لمسح رمز QR؟',
+          a: 'لا أبداً. تعمل جميع رموز QR مباشرة عبر كاميرا أي هاتف ذكي (iPhone أو Android) وتفتح صفحتك أو ملف PDF فوراً داخل المتصفح.',
+        },
+        {
+          q: 'ماذا يحدث لرمز QR المطبوع عندما أستبدل ملف PDF؟',
+          a: 'يبقى الرمز المطبوع كما هو تماماً. بمجرد رفع النسخة الجديدة في لوحة التحكم، سيفتح كل من يمسح الرمز السابق الملف المحدّث تلقائياً دون أي إعادة طباعة.',
+        },
+        {
+          q: 'هل عمليات المسح والنقرات مجانية فعلاً؟',
+          a: 'نعم. جميع عمليات مسح QR وزيارات صفحة الروابط والنقرات على روابطك مجانية دائماً وبلا حدود. تُستخدم الأرصدة فقط لرفع وتحديث ملفات PDF (1 رصيد = 1 ميجابايت).',
+        },
+        {
+          q: 'كيف أقوم بتفعيل باقة أو شحن رصيد إضافي؟',
+          a: 'بمجرد شراء رقم تسلسلي من الإدارة أو فريق المبيعات، أدخله في لوحة التحكم ليتم تفعيل الباقة أو إضافة الرصيد إلى محفظتك فوراً.',
+        },
+      ]
+    : [
+        {
+          q: 'Do visitors need an app to scan my QR code?',
+          a: 'No. Every MRF-QR code opens instantly in any smartphone camera (iPhone or Android) straight in the browser — no downloads required.',
+        },
+        {
+          q: 'What happens to my printed QR when I replace a PDF?',
+          a: 'Your printed code never changes. Upload a new PDF version inside your dashboard and every existing printed menu, card, or brochure automatically serves the new file.',
+        },
+        {
+          q: 'Are scans and link clicks really free forever?',
+          a: 'Yes. Bio page visits, QR scans, and link clicks are always free and unlimited. Credits are only used when uploading or replacing PDF files (1 credit = 1 MB).',
+        },
+        {
+          q: 'How do plan upgrades and credit packs activate?',
+          a: 'Enter your purchased serial number right inside your dashboard wallet to instantly activate a subscription plan or add credit packs to your balance.',
+        },
+      ];
+
+  const renderQrThumb = (dark = false, sizeClass = 'w-16 h-16') => {
+    const src = dark ? demoQrDark : demoQrLight;
+    if (!src) {
+      return (
+        <div
+          className={`${sizeClass} rounded-lg flex items-center justify-center ${
+            dark ? 'bg-[#101A2B] text-[#F5E4B2]' : 'bg-white text-[#0B1221]'
+          }`}
+        >
+          <QrCode className="w-8 h-8" />
+        </div>
+      );
+    }
+    return (
+      <img
+        src={src}
+        alt="MRF-QR code preview"
+        className={`${sizeClass} rounded-md object-contain block`}
+      />
+    );
+  };
 
   return (
     <div className="mrf-landing relative overflow-x-clip">
-      {/* Ambient background orbs & subtle geometric grid */}
+      {/* Ambient glowing orbs & subtle architectural grid */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
         <div
-          className="mrf-orb-drift absolute -top-32 -end-20 w-[640px] h-[640px] rounded-full opacity-80"
+          className="mrf-orb-drift absolute -top-28 -end-20 w-[620px] h-[620px] rounded-full opacity-75"
           style={{
             background:
-              'radial-gradient(circle at 30% 30%, rgba(215, 180, 106, 0.22), rgba(215, 180, 106, 0) 68%)',
+              'radial-gradient(circle at 30% 30%, rgba(215, 180, 106, 0.2), rgba(215, 180, 106, 0) 68%)',
           }}
         />
         <div
-          className="mrf-orb-drift absolute top-[24%] -start-32 w-[540px] h-[540px] rounded-full opacity-75"
+          className="mrf-orb-drift absolute top-[28%] -start-28 w-[520px] h-[520px] rounded-full opacity-70"
           style={{
-            animationDelay: '-5s',
+            animationDelay: '-6s',
             background:
               'radial-gradient(circle at 40% 40%, rgba(80, 130, 255, 0.16), rgba(80, 130, 255, 0) 70%)',
           }}
@@ -154,435 +261,786 @@ export function LandingAuthView({
         <div className="mrf-grid-pattern absolute inset-0" />
       </div>
 
-      {/* 1. HERO SECTION */}
-      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-12 lg:pb-16">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-          {/* Hero Copy */}
-          <div className="lg:col-span-6 space-y-6">
-            {/* Assyrian Lamassu Signature Badge with Animated Glowing Eyes */}
-            {!badgeImgError && (
-              <div className="relative w-36 sm:w-44 -mb-4 select-none">
-                <img
-                  src="/assets/aistudio/smart-badge-trim_e4aebe46.png"
-                  alt="MRF digital emblem"
-                  referrerPolicy="no-referrer"
-                  onError={() => setBadgeImgError(true)}
-                  className="relative z-10 w-full h-auto object-contain block"
-                  style={{
-                    filter:
-                      'drop-shadow(0 12px 24px rgba(0,0,0,0.45)) drop-shadow(0 0 18px rgba(0,210,255,0.28)) saturate(1.06)',
-                  }}
-                />
-                <img
-                  src="/assets/aistudio/smart-badge-eyes_8d41c332.png"
-                  alt=""
-                  aria-hidden="true"
-                  referrerPolicy="no-referrer"
-                  className="mrf-lamassu-eyes pointer-events-none absolute inset-0 z-20 w-full h-full object-contain"
-                />
-              </div>
-            )}
+      {/* ================================================================
+          BAND 1: DENSE BALANCED HERO + INTERACTIVE LIVE SHOWCASE
+      ================================================================ */}
+      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-7 sm:pt-9 pb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-6 items-stretch">
+          {/* LEFT COLUMN: Crest Lockup + Headline + CTAs + Capability Trio */}
+          <div className="lg:col-span-6 flex flex-col justify-between gap-5">
+            <div className="space-y-4">
+              {/* Integrated Lamassu Crest + Eyebrow Lockup (eliminates dead top space) */}
+              <div className="flex items-center gap-4">
+                {!badgeImgError && (
+                  <div className="relative w-24 sm:w-28 shrink-0 select-none">
+                    <img
+                      src="/assets/aistudio/smart-badge-trim_e4aebe46.png"
+                      alt="MRF digital emblem"
+                      referrerPolicy="no-referrer"
+                      onError={() => setBadgeImgError(true)}
+                      className="relative z-10 w-full h-auto object-contain block"
+                      style={{
+                        filter:
+                          'drop-shadow(0 10px 20px rgba(0,0,0,0.45)) drop-shadow(0 0 14px rgba(0,210,255,0.28)) saturate(1.08)',
+                      }}
+                    />
+                    <img
+                      src="/assets/aistudio/smart-badge-eyes_8d41c332.png"
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      className="mrf-lamassu-eyes pointer-events-none absolute inset-0 z-20 w-full h-full object-contain"
+                    />
+                  </div>
+                )}
 
-            <div className="text-xs font-bold tracking-wide text-[#F0DCA0]">
-              {isAr ? 'هوية رقمية أذكى' : 'A smarter digital identity'}
+                <div className="space-y-1.5 min-w-0">
+                  <div className="text-xs font-bold tracking-wide text-[#F0DCA0]">
+                    {isAr ? 'هوية رقمية أذكى · MRF-QR' : 'A smarter digital identity · MRF-QR'}
+                  </div>
+                  <p className="text-xs sm:text-[13px] text-[#9EB0CA] leading-relaxed">
+                    {isAr
+                      ? 'صفحة روابط حيوية، بطاقة عمل vCard، ورموز QR ديناميكية لملفات PDF في منصة واحدة.'
+                      : 'Link-in-bio hub, digital vCard, and dynamic PDF QR codes unified in one platform.'}
+                  </p>
+                </div>
+              </div>
+
+              <h1 className="text-4xl sm:text-5xl xl:text-[56px] font-extrabold leading-[1.12] tracking-tight text-[#F5F7FB] [text-wrap:balance]">
+                {isAr ? (
+                  <>
+                    رابط واحد. رمز QR واحد.{' '}
+                    <span className="mrf-gold-text">محدّث دائماً.</span>
+                  </>
+                ) : (
+                  <>
+                    One link. One QR.{' '}
+                    <span className="mrf-gold-text">Always up to date.</span>
+                  </>
+                )}
+              </h1>
+
+              <p className="text-[15px] sm:text-base text-[#C5CFDE] leading-[1.8] max-w-xl">
+                {isAr
+                  ? 'اطبع رمز QR مرة واحدة لبطاقات العمل أو القوائم أو الكتالوجات — وحدّث محتواه وملفات PDF في أي وقت مع تحليلات مسح ونقرات حقيقية دون إعادة طباعة.'
+                  : 'Print your QR once for business cards, menus, or brochures — and update links or PDF files anytime with real scan and click analytics and zero reprinting.'}
+              </p>
+
+              {/* Primary CTAs */}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => scrollToAuth('register')}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 shadow-[0_12px_28px_rgba(59,111,245,0.34)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>{isAr ? 'أنشئ صفحتك — مجاناً' : "Create your page — it's free"}</span>
+                  <DirArrow className="w-4 h-4 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenDemo}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold text-[#F5F7FB] border border-white/20 hover:border-[#D7B46A]/50 hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Play className="w-4 h-4 text-[#D7B46A] fill-[#D7B46A]" />
+                  <span>{isAr ? 'شاهد عرضاً حياً' : 'View a live demo'}</span>
+                </button>
+              </div>
             </div>
 
-            <h1 className="text-4xl sm:text-5xl xl:text-[58px] font-extrabold leading-[1.12] tracking-tight text-[#F5F7FB] max-w-xl [text-wrap:balance]">
-              {isAr ? (
-                <>
-                  رابط واحد. رمز QR واحد.
-                  <br />
-                  <span className="mrf-gold-text">محدّث دائماً.</span>
-                </>
-              ) : (
-                <>
-                  One link. One QR.
-                  <br />
-                  <span className="mrf-gold-text">Always up to date.</span>
-                </>
-              )}
-            </h1>
+            {/* Bottom-anchored Capability Bento Strip (fills left column symmetrically!) */}
+            <div className="space-y-3.5 pt-2">
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  {
+                    mono: '/@handle',
+                    title: isAr ? 'صفحة روابط' : 'Bio Hub',
+                    sub: isAr ? 'تخصيص كامل' : 'Custom styled',
+                    target: 'capabilities-section',
+                  },
+                  {
+                    mono: '.vcf',
+                    title: isAr ? 'بطاقة اتصال' : 'vCard Save',
+                    sub: isAr ? 'بلمسة واحدة' : 'One-tap add',
+                    target: 'capabilities-section',
+                  },
+                  {
+                    mono: 'PDF→QR',
+                    title: isAr ? 'تحديث فوري' : 'Instant Swap',
+                    sub: isAr ? 'بلا إعادة طباعة' : 'No reprinting',
+                    target: 'pdf-swap-section',
+                  },
+                ].map((item) => (
+                  <button
+                    key={item.mono}
+                    type="button"
+                    onClick={() => scrollToSection(item.target)}
+                    className="text-start rounded-xl p-3.5 border border-white/[0.09] bg-[#121D33]/80 hover:border-[#D7B46A]/45 transition-colors cursor-pointer"
+                  >
+                    <div
+                      className="text-xs font-mono font-semibold text-[#F0D58A] mb-1 truncate"
+                      dir="ltr"
+                    >
+                      {item.mono}
+                    </div>
+                    <div className="text-xs sm:text-[13px] font-bold text-white truncate">
+                      {item.title}
+                    </div>
+                    <div className="text-[11px] text-[#9EB0CA] truncate mt-0.5">{item.sub}</div>
+                  </button>
+                ))}
+              </div>
 
-            <p className="text-base sm:text-[17px] text-[#C5CFDE] leading-[1.85] max-w-lg">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs font-medium text-[#B8C5D9]">
+                {[
+                  isAr ? 'لا يحتاج تطبيق للمسح' : 'No app needed to scan',
+                  isAr ? 'المسح مجاني دائماً' : 'Free scanning, always',
+                  isAr ? 'ملصقات QR جاهزة للطباعة' : 'Print-ready QR frames',
+                ].map((benefit) => (
+                  <span key={benefit} className="inline-flex items-center gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-[#6EE7A8] shrink-0" strokeWidth={2.5} />
+                    <span>{benefit}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN: Dense Balanced 2-Column Showcase (Browser + Interactive QR Studio | Real iPhone Preview) */}
+          <div className="lg:col-span-6 relative">
+            {/* Subtle neon MRF watermark accent */}
+            <div
+              aria-hidden="true"
+              className="mrf-neon-bg hidden sm:block pointer-events-none select-none absolute -top-5 end-4 text-7xl xl:text-8xl -rotate-6 z-0"
+              dir="ltr"
+            >
+              MRF
+            </div>
+
+            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-12 gap-4 h-full items-stretch">
+              {/* Stacked Browser Card + Interactive Live QR Frame Studio */}
+              <div className="sm:col-span-6 flex flex-col gap-4 justify-between">
+                {/* Browser Address Card */}
+                <div
+                  className="rounded-2xl overflow-hidden border border-white/[0.1] shadow-[0_18px_40px_rgba(0,0,0,0.4)]"
+                  style={{ background: 'linear-gradient(180deg, #19263F 0%, #111B2E 100%)' }}
+                >
+                  <div
+                    className="h-9 flex items-center gap-1.5 px-3 bg-white/[0.04] border-b border-white/[0.08]"
+                    dir="ltr"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-[#F87171]/90" />
+                    <span className="w-2 h-2 rounded-full bg-[#FBBF24]/90" />
+                    <span className="w-2 h-2 rounded-full bg-[#4ADE80]/90" />
+                    <div className="ms-1.5 flex-1 h-5 rounded bg-black/30 px-2 flex items-center gap-1 text-[10px] font-mono text-[#9FB0CA] truncate">
+                      <Lock className="w-2.5 h-2.5 text-[#86EFAC] shrink-0" />
+                      <span className="truncate">mrf-qr.shop/@mrfcorb</span>
+                    </div>
+                  </div>
+                  <div className="p-4 space-y-2">
+                    <div className="text-[11px] font-bold text-[#F0D58A]">
+                      {isAr ? 'صفحة عامة جاهزة للجوال' : 'Mobile-ready public bio page'}
+                    </div>
+                    <div className="text-base font-extrabold text-white leading-snug">
+                      {isAr
+                        ? 'كل روابطك وملفاتك في مكان واحد.'
+                        : 'All your links & files in one hub.'}
+                    </div>
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[11px] text-[#9EB0CA] font-mono" dir="ltr">
+                        HTTPS · Fast · RTL/LTR
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleOpenDemo}
+                        className="text-[11px] font-bold text-[#6FA0FF] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        {isAr ? 'افتح الصفحة' : 'Open demo'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Interactive Live QR Frame Studio Mini-Widget */}
+                <div
+                  className="flex-1 rounded-2xl p-4 border border-[#D7B46A]/35 shadow-[0_18px_40px_rgba(0,0,0,0.38)] flex flex-col justify-between gap-3"
+                  style={{
+                    background:
+                      'linear-gradient(160deg, rgba(28, 39, 60, 0.96) 0%, rgba(14, 22, 37, 0.98) 100%)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white">
+                      {isAr ? 'جرّب إطار QR مباشرة' : 'Try a QR frame live'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMiniCtaIdx((i) => (i + 1) % miniCtaLabels.length)}
+                      className="text-[11px] font-semibold text-[#F0D58A] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {isAr ? 'تبديل النص' : 'Next label'}
+                    </button>
+                  </div>
+
+                  {/* Live Framed QR Canvas Preview */}
+                  <div className="flex items-center justify-center py-1">
+                    <div
+                      className="relative bg-white rounded-xl p-2.5 flex flex-col items-center gap-1.5 transition-all"
+                      style={
+                        miniFrame === 'solid'
+                          ? { border: '3px solid #966B1D' }
+                          : miniFrame === 'double'
+                            ? { border: '6px double #0B1221' }
+                            : { boxShadow: '0 8px 20px rgba(0,0,0,0.35)' }
+                      }
+                    >
+                      {/* Corner viewfinder SVG brackets */}
+                      {miniFrame === 'corners' && (
+                        <>
+                          <span className="absolute -top-1 -left-1 w-4 h-4 border-t-[3px] border-l-[3px] border-[#D7B46A] rounded-tl-md" />
+                          <span className="absolute -top-1 -right-1 w-4 h-4 border-t-[3px] border-r-[3px] border-[#D7B46A] rounded-tr-md" />
+                          <span className="absolute -bottom-1 -left-1 w-4 h-4 border-b-[3px] border-l-[3px] border-[#D7B46A] rounded-bl-md" />
+                          <span className="absolute -bottom-1 -right-1 w-4 h-4 border-b-[3px] border-r-[3px] border-[#D7B46A] rounded-br-md" />
+                        </>
+                      )}
+                      {renderQrThumb(false, 'w-[104px] h-[104px]')}
+                      <div className="w-full py-1 px-3 rounded-md bg-[#0B1221] text-[#F5E4B2] text-[10px] font-bold text-center tracking-wider">
+                        {miniCtaLabels[miniCtaIdx]}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Interactive Frame Selector */}
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-black/25 border border-white/[0.08]">
+                    {(
+                      [
+                        { id: 'corners' as MiniFrameStyle, en: 'Corners', ar: 'زوايا' },
+                        { id: 'solid' as MiniFrameStyle, en: 'Solid', ar: 'متصل' },
+                        { id: 'double' as MiniFrameStyle, en: 'Double', ar: 'مزدوج' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setMiniFrame(opt.id)}
+                        className={`py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          miniFrame === opt.id
+                            ? 'bg-[#D7B46A] text-[#09111D]'
+                            : 'text-[#A8B3C7] hover:text-white'
+                        }`}
+                      >
+                        {isAr ? opt.ar : opt.en}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Real iPhone @mrfcorb Preview Column */}
+              <div className="sm:col-span-6 flex items-stretch justify-center">
+                <div
+                  className="relative w-full max-w-[290px] sm:max-w-none min-h-[450px] rounded-[42px] p-2.5 flex flex-col"
+                  style={{
+                    background:
+                      'linear-gradient(180deg, #6B7280 0%, #3A3F48 6%, #1B1F27 45%, #2A2F39 100%)',
+                    boxShadow:
+                      '0 28px 70px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.16), inset 0 0 0 1px rgba(255,255,255,0.1)',
+                  }}
+                >
+                  <div
+                    className="relative flex-1 rounded-[34px] overflow-hidden bg-[#0E1525]"
+                    dir="ltr"
+                  >
+                    <div
+                      aria-hidden="true"
+                      className="absolute top-2.5 left-1/2 -translate-x-1/2 w-[78px] h-[22px] rounded-full bg-[#050608] z-20"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="absolute top-3 left-5 right-5 flex items-center justify-between text-[10px] font-bold text-white/90 z-10 font-mono"
+                    >
+                      <span>9:41</span>
+                      <span>5G</span>
+                    </div>
+                    {!phoneImgError ? (
+                      <img
+                        src="/assets/aistudio/mrfcorb-phone_b4a82227.png"
+                        alt={
+                          isAr
+                            ? 'معاينة حية لصفحة mrf-qr.shop/@mrfcorb'
+                            : 'Live preview of mrf-qr.shop/@mrfcorb bio page'
+                        }
+                        referrerPolicy="no-referrer"
+                        onError={() => setPhoneImgError(true)}
+                        className="absolute inset-0 w-full h-full object-cover object-top pt-7 bg-[#0E1525]"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-[#CBD5E1] gap-2">
+                        <Link2 className="w-8 h-8 text-[#D7B46A]" />
+                        <span className="text-sm font-bold text-white">@mrfcorb</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ================================================================
+          BAND 2: "ONE QR, EVERY SURFACE" CREATIVE SHOWCASE GALLERY
+      ================================================================ */}
+      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0D1628]/80 p-5 sm:p-6">
+          <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
+            <div>
+              <div className="text-xs font-bold text-[#D7B46A]">
+                {isAr ? 'رمز واحد، لكل الاستخدامات' : 'One QR, every surface'}
+              </div>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5">
+                {isAr
+                  ? 'مصمم للطباعة اليومية والمشاركة الرقمية.'
+                  : 'Designed for real-world print and digital sharing.'}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => scrollToAuth('register')}
+              className="text-xs font-bold text-[#F0D58A] hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>{isAr ? 'افتح استوديو الملصقات' : 'Open QR poster studio'}</span>
+              <DirArrow className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Mockup 1: Restaurant Table Tent */}
+            <div className="rounded-xl p-4 bg-[#F8F7F4] text-[#0F172A] flex flex-col justify-between gap-3 border border-[#DFDCD2]/30">
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#966B1D]">
+                <span className="inline-flex items-center gap-1.5">
+                  <UtensilsCrossed className="w-3.5 h-3.5" />
+                  {isAr ? 'بطاقة طاولة' : 'Table Tent'}
+                </span>
+                <span className="font-mono">A5</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="p-1.5 rounded-lg border-2 border-[#966B1D] bg-white shrink-0">
+                  {renderQrThumb(false, 'w-14 h-14')}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold truncate">
+                    {isAr ? 'قائمة الطعام' : 'Digital Menu'}
+                  </div>
+                  <div className="text-[11px] text-slate-600 leading-snug mt-0.5">
+                    {isAr
+                      ? 'بدّل الأسعار دون تغيير البطاقة'
+                      : 'Update prices without reprinting'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Mockup 2: Executive Business Card */}
+            <div
+              className="rounded-xl p-4 text-white flex flex-col justify-between gap-3 border border-[#D7B46A]/45"
+              style={{
+                background: 'linear-gradient(135deg, #0B1221 0%, #192642 100%)',
+              }}
+            >
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#F0D58A]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Contact className="w-3.5 h-3.5" />
+                  {isAr ? 'بطاقة أعمال' : 'Business Card'}
+                </span>
+                <span className="font-mono">vCard</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="p-1 rounded-lg border border-[#D7B46A]/50 bg-[#101A2B] shrink-0">
+                  {renderQrThumb(true, 'w-14 h-14')}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-[#F5E4B2] truncate">
+                    {isAr ? 'محمد رمزي' : 'MRF Studio'}
+                  </div>
+                  <div className="text-[11px] text-[#B8C5D9] font-mono truncate mt-0.5" dir="ltr">
+                    /@mrfcorb
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Mockup 3: Email Signature */}
+            <div className="rounded-xl p-4 bg-[#142038] text-white flex flex-col justify-between gap-3 border border-white/[0.1]">
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#93B4FF]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5" />
+                  {isAr ? 'توقيع البريد' : 'Email Signature'}
+                </span>
+                <span className="font-mono">HTML</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="p-1 rounded-lg bg-white shrink-0">
+                  {renderQrThumb(false, 'w-14 h-14')}
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-xs font-bold text-white truncate">
+                    {isAr ? 'نسخ بضغطة واحدة' : 'Copy-ready block'}
+                  </div>
+                  <div className="text-[11px] text-[#9EB0CA] leading-snug">
+                    {isAr
+                      ? 'متوافق مع Gmail و Outlook'
+                      : 'Works in Gmail & Outlook'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Mockup 4: Packaging / Brochure */}
+            <div className="rounded-xl p-4 bg-[#1A263D] text-white flex flex-col justify-between gap-3 border border-[#6EE7A8]/25">
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#6EE7A8]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Package className="w-3.5 h-3.5" />
+                  {isAr ? 'تغليف وكتالوجات' : 'Packaging & PDF'}
+                </span>
+                <span className="font-mono">SVG</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="p-1 rounded-lg border border-dashed border-[#6EE7A8]/60 bg-white shrink-0">
+                  {renderQrThumb(false, 'w-14 h-14')}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold truncate">
+                    {isAr ? 'دليل الاستخدام' : 'Product Guide'}
+                  </div>
+                  <div className="text-[11px] text-[#B8C5D9] leading-snug mt-0.5">
+                    {isAr
+                      ? 'تصدير متجه بدقة طباعة'
+                      : 'Crisp vector SVG export'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ================================================================
+          BAND 3: BENTO FEATURES + INTERACTIVE PDF-TO-QR SWAP DEMO
+      ================================================================ */}
+      <section
+        id="capabilities-section"
+        className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-5"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <div className="text-xs font-bold text-[#D7B46A] mb-1.5">
+              {isAr ? 'ماذا ستحصل' : 'What you get'}
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight [text-wrap:balance]">
               {isAr
-                ? 'اجمع روابطك، بطاقة عملك الرقمية، وملفات PDF في صفحة احترافية واحدة. اطبع رمز QR مرة واحدة — وحدّث محتواه في أي وقت مع تحليلات مسح ونقرات حقيقية.'
-                : 'Unify your links, digital business card, and PDF documents in one professional page. Print your QR once — update what it opens anytime, with real scan and click analytics.'}
-            </p>
+                ? 'كل ما يحتاجه جمهورك، خلف مسحة واحدة.'
+                : 'Everything your audience needs, behind one scan.'}
+            </h2>
+          </div>
+        </div>
 
-            {/* Primary & Secondary CTAs */}
-            <div className="flex flex-wrap items-center gap-3.5 pt-1">
-              <button
-                type="button"
-                onClick={() => scrollToAuth('register')}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm font-bold text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 shadow-[0_12px_30px_rgba(59,111,245,0.34)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <span>{isAr ? 'أنشئ صفحتك — مجاناً' : "Create your page — it's free"}</span>
-                <DirArrow className="w-4 h-4 shrink-0" />
-              </button>
-
+        {/* Row 1: Asymmetric Bento Cards */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Wide Card: Link-in-Bio Hub with Mini Link Stack */}
+          <motion.div
+            {...revealProps(0)}
+            className="lg:col-span-7 rounded-2xl p-6 border border-white/[0.08] grid grid-cols-1 sm:grid-cols-12 gap-6 items-center"
+            style={{
+              background: 'linear-gradient(180deg, rgba(24,36,59,0.9), rgba(16,25,42,0.94))',
+            }}
+          >
+            <div className="sm:col-span-7 space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-[#D7B46A]/[0.12] border border-[#D7B46A]/25 text-[#F0D58A] flex items-center justify-center">
+                <Link2 className="w-5 h-5" />
+              </div>
+              <h3 className="text-xl font-bold text-white">
+                {isAr ? 'صفحة رابط حيوي متكاملة' : 'Link-in-Bio Hub'}
+              </h3>
+              <p className="text-sm text-[#B7C4D8] leading-relaxed">
+                {isAr
+                  ? 'صفحة عامة أنيقة على /@yourname لكل روابطك وحساباتك، ملفات PDF، ونموذج تواصل مباشر مع جدولة وتخصيص كامل للألوان والخطوط.'
+                  : 'A polished public hub at /@yourname for your social links, PDFs, media embeds, and inquiry inbox — with full theme control and link scheduling.'}
+              </p>
               <button
                 type="button"
                 onClick={handleOpenDemo}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl text-sm font-semibold text-[#F5F7FB] border border-white/20 hover:border-white/40 hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F0D58A] hover:text-white transition-colors cursor-pointer"
               >
-                <Play className="w-4 h-4 text-[#D7B46A] fill-[#D7B46A]" />
-                <span>{isAr ? 'شاهد عرضاً حياً' : 'View a live demo'}</span>
+                <span>{isAr ? 'استعرض صفحة حية (@mrfcorb)' : 'Inspect live page (@mrfcorb)'}</span>
+                <DirArrow className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* Quiet Unboxed Benefit Row */}
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5 pt-2 text-[13px] font-medium text-[#B8C5D9]">
+            {/* Realistic Mini Link Preview Stack */}
+            <div className="sm:col-span-5 space-y-2">
               {[
-                isAr ? 'لا يحتاج تطبيق للمسح' : 'No app needed to scan',
-                isAr ? 'المسح مجاني دائماً' : 'Free scanning, always',
-                isAr ? 'تحديث دون إعادة الطباعة' : 'Update without reprinting',
-              ].map((benefit) => (
-                <span key={benefit} className="inline-flex items-center gap-2">
-                  <Check className="w-4 h-4 text-[#6EE7A8] shrink-0" strokeWidth={2.5} />
-                  <span>{benefit}</span>
-                </span>
-              ))}
+                { Icon: Instagram, label: 'Instagram', accent: 'text-pink-400' },
+                { Icon: Phone, label: isAr ? 'اتصال مباشر' : 'Call Now', accent: 'text-violet-400' },
+                { Icon: MapPin, label: isAr ? 'موقعنا على الخريطة' : 'Google Maps', accent: 'text-sky-400' },
+                { Icon: FileText, label: isAr ? 'كتالوج PDF التفاعلي' : 'Interactive PDF', accent: 'text-[#F0D58A]' },
+              ].map((link) => {
+                const Icon = link.Icon;
+                return (
+                  <div
+                    key={link.label}
+                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[#0D1628] border border-white/[0.08] text-xs font-semibold text-[#E8EDF5]"
+                  >
+                    <Icon className={`w-4 h-4 shrink-0 ${link.accent}`} />
+                    <span className="truncate">{link.label}</span>
+                  </div>
+                );
+              })}
             </div>
-          </div>
+          </motion.div>
 
-          {/* Hero Visual Composition (Browser Preview + iPhone @mrfcorb Preview) */}
-          <div
-            ref={visualRef}
-            onMouseMove={handleVisualMove}
-            onMouseLeave={handleVisualLeave}
-            className="lg:col-span-6 relative min-h-[460px] sm:min-h-[520px] flex items-center justify-center"
-            dir="ltr"
+          {/* Compact Card: Digital Business Card */}
+          <motion.div
+            {...revealProps(0.08)}
+            className="lg:col-span-5 rounded-2xl p-6 border border-white/[0.08] flex flex-col justify-between gap-4"
+            style={{
+              background: 'linear-gradient(180deg, rgba(24,36,59,0.9), rgba(16,25,42,0.94))',
+            }}
           >
-            {/* Ambient radial glow */}
-            <div
-              aria-hidden="true"
-              className="mrf-glow-pulse pointer-events-none absolute inset-6 rounded-full"
-              style={{
-                background:
-                  'radial-gradient(closest-side, rgba(215, 180, 106, 0.24), transparent 72%)',
-                filter: 'blur(12px)',
-              }}
-            />
-
-            {/* Tilted Browser Preview Card */}
-            <div
-              className="hidden sm:block mrf-float-card relative sm:absolute sm:left-0 sm:top-10 w-[340px] lg:w-[360px] xl:w-[400px] rounded-2xl overflow-hidden border border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.45)] z-10"
-              style={{
-                background: 'linear-gradient(180deg, #1A2740 0%, #121C30 100%)',
-                transform:
-                  parallax.x !== 0 || parallax.y !== 0
-                    ? `perspective(1200px) rotateY(${-6 + parallax.x * 5}deg) rotateX(${2 - parallax.y * 4}deg) translateY(${parallax.y * -8}px)`
-                    : undefined,
-                transition: parallax.x === 0 && parallax.y === 0 ? 'transform 0.35s ease' : undefined,
-              }}
-            >
-              <div className="h-10 flex items-center gap-1.5 px-3.5 bg-white/[0.04] border-b border-white/[0.08]">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#F87171]/90" />
-                <span className="w-2.5 h-2.5 rounded-full bg-[#FBBF24]/90" />
-                <span className="w-2.5 h-2.5 rounded-full bg-[#4ADE80]/90" />
-                <div className="ms-2 flex-1 h-6 rounded-md bg-black/30 border border-white/[0.06] px-2.5 flex items-center gap-1.5 text-[10px] font-mono text-[#9FB0CA] truncate">
-                  <Lock className="w-2.5 h-2.5 text-[#86EFAC] shrink-0" />
-                  <span className="truncate">mrf-qr.shop/@yourname</span>
-                </div>
+            <div className="space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-[#5B8CFF]/15 border border-[#5B8CFF]/30 text-[#93B4FF] flex items-center justify-center">
+                <Contact className="w-5 h-5" />
               </div>
-              <div className="p-6" dir={isAr ? 'rtl' : 'ltr'}>
-                <div className="text-[11px] font-bold text-[#D7B46A] mb-2">
-                  {isAr ? 'صفحتك العامة' : 'Your public bio page'}
-                </div>
-                <div className="text-2xl font-extrabold leading-tight text-white mb-2.5">
-                  {isAr ? (
-                    <>
-                      كل ما تشاركه،
-                      <br />
-                      <span className="text-[#F0D58A]">في مكان واحد.</span>
-                    </>
-                  ) : (
-                    <>
-                      Everything you share,
-                      <br />
-                      <span className="text-[#F0D58A]">in one place.</span>
-                    </>
-                  )}
-                </div>
-                <p className="text-xs text-[#AEBAD0] leading-relaxed mb-5 max-w-[260px]">
-                  {isAr
-                    ? 'صفحة أنيقة لروابطك، بطاقة الاتصال، والملفات — جاهزة للطباعة والجوال.'
-                    : 'A clean, branded page for your links, contact card, and documents — ready for print and mobile.'}
-                </p>
-                <div className="flex items-center gap-2.5">
-                  <span className="px-3.5 py-2 rounded-lg text-[11px] font-bold text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5]">
-                    {isAr ? 'أنشئ صفحتك' : 'Create your page'}
-                  </span>
-                  <span className="px-3.5 py-2 rounded-lg text-[11px] font-semibold text-[#E6EBF3] border border-white/20">
-                    {isAr ? 'اطّلع على الخطط' : 'See plans'}
-                  </span>
-                </div>
-              </div>
+              <h3 className="text-xl font-bold text-white">
+                {isAr ? 'بطاقة عمل رقمية وتوقيع بريد' : 'Digital Business Card'}
+              </h3>
+              <p className="text-sm text-[#B7C4D8] leading-relaxed">
+                {isAr
+                  ? 'يحفظ عملاؤك رقمك وبريدك وموقعك مباشرة في جهات الاتصال (vCard) بلمسة واحدة، مع توقيع HTML جاهز للنسخ في بريدك.'
+                  : 'Visitors save your phone, email, and company straight to their contacts (.vcf) in one tap — plus a ready-to-paste HTML email signature.'}
+              </p>
             </div>
-
-            {/* Realistic iPhone Mockup with Real @mrfcorb Screenshot */}
-            <div
-              className="mrf-float-phone relative sm:absolute sm:right-2 xl:right-0 sm:top-2 w-[268px] sm:w-[285px] xl:w-[304px] h-[510px] sm:h-[536px] rounded-[50px] p-2.5 z-20"
-              style={{
-                background:
-                  'linear-gradient(180deg, #6B7280 0%, #3A3F48 6%, #1B1F27 45%, #2A2F39 100%)',
-                boxShadow:
-                  '0 34px 90px rgba(0,0,0,0.58), 0 0 0 1px rgba(255,255,255,0.16), inset 0 0 0 1px rgba(255,255,255,0.1)',
-                transform:
-                  parallax.x !== 0 || parallax.y !== 0
-                    ? `rotate(${2 + parallax.x * 3}deg) translateY(${parallax.y * -10}px) translateX(${parallax.x * 8}px)`
-                    : undefined,
-                transition: parallax.x === 0 && parallax.y === 0 ? 'transform 0.35s ease' : undefined,
-              }}
-            >
-              <div className="relative w-full h-full rounded-[41px] overflow-hidden bg-[#12192B]">
-                {/* Dynamic Island */}
-                <div
-                  aria-hidden="true"
-                  className="absolute top-2.5 left-1/2 -translate-x-1/2 w-[84px] h-[24px] rounded-full bg-[#050608] z-20"
-                />
-                {/* Status Bar */}
-                <div
-                  aria-hidden="true"
-                  className="absolute top-3 left-6 right-6 flex items-center justify-between text-[10px] font-bold text-white/90 z-10 font-mono"
-                >
-                  <span>9:41</span>
-                  <span>5G</span>
-                </div>
-                {!phoneImgError ? (
-                  <img
-                    src="/assets/aistudio/mrfcorb-phone_b4a82227.png"
-                    alt={
-                      isAr
-                        ? 'معاينة حية لصفحة mrf-qr.shop/@mrfcorb'
-                        : 'Live preview of mrf-qr.shop/@mrfcorb bio page'
-                    }
-                    referrerPolicy="no-referrer"
-                    onError={() => setPhoneImgError(true)}
-                    className="w-full h-full object-cover object-top pt-8 bg-[#0E1525]"
-                  />
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-[#CBD5E1] gap-2">
-                    <Link2 className="w-8 h-8 text-[#D7B46A]" />
-                    <span className="text-sm font-bold text-white">@mrfcorb</span>
-                    <span className="text-xs text-[#94A3B8]">mrf-qr.shop/@mrfcorb</span>
+            <div className="rounded-xl p-3.5 bg-[#0D1628] border border-white/[0.08] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Globe className="w-4 h-4 text-[#D7B46A] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white truncate">
+                    {isAr ? 'حفظ جهة الاتصال' : 'Save Contact Card'}
                   </div>
-                )}
-              </div>
-            </div>
-
-            {/* Subtle Floating Feature Callout (no fabricated stats) */}
-            <div
-              className="hidden xl:flex mrf-bob items-center gap-3 absolute left-4 bottom-8 z-30 px-4 py-3 rounded-xl border border-white/10 shadow-[0_14px_30px_rgba(0,0,0,0.38)] backdrop-blur-md"
-              style={{ background: 'rgba(18, 28, 46, 0.9)' }}
-              dir={isAr ? 'rtl' : 'ltr'}
-            >
-              <ShieldCheck className="w-5 h-5 text-[#D7B46A] shrink-0" />
-              <div className="text-xs">
-                <div className="font-bold text-white">
-                  {isAr ? 'رمز QR دائم' : 'Permanent QR'}
-                </div>
-                <div className="text-[#A8B3C7]">
-                  {isAr ? 'بدّل الملف دون إعادة طباعة' : 'Swap PDF without reprinting'}
+                  <div className="text-[11px] font-mono text-[#9EB0CA]" dir="ltr">
+                    contact.vcf · One Tap
+                  </div>
                 </div>
               </div>
+              <span className="px-2.5 py-1 rounded-lg bg-[#D7B46A] text-[#09111D] text-[11px] font-bold whitespace-nowrap shrink-0">
+                vCard
+              </span>
             </div>
-          </div>
+          </motion.div>
         </div>
-      </section>
 
-      {/* 2. CAPABILITY PROOF STRIP */}
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pb-8">
-        <div className="py-5 border-y border-white/[0.08] flex flex-wrap items-center justify-between gap-4 text-[13px] text-[#A8B3C7]">
-          <div className="font-semibold text-[#E2E8F0]">
-            {isAr ? 'مصمم للمشاركة في الواقع' : 'Built for real-world sharing'}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#C5CFDE]">
-            <span>{isAr ? 'بطاقات العمل' : 'Business cards'}</span>
-            <span aria-hidden="true" className="text-white/25">·</span>
-            <span>{isAr ? 'تواقيع البريد' : 'Email signatures'}</span>
-            <span aria-hidden="true" className="text-white/25">·</span>
-            <span>{isAr ? 'القوائم والكتالوجات' : 'Menus & catalogs'}</span>
-            <span aria-hidden="true" className="text-white/25">·</span>
-            <span>{isAr ? 'البروشورات' : 'Brochures'}</span>
-          </div>
-        </div>
-      </div>
+        {/* Row 2: Interactive Dynamic PDF-to-QR Swap Visualizer */}
+        <motion.div
+          id="pdf-swap-section"
+          {...revealProps(0.1)}
+          className="rounded-2xl p-6 border border-[#D7B46A]/30"
+          style={{
+            background:
+              'linear-gradient(120deg, rgba(215, 180, 106, 0.08) 0%, rgba(16, 25, 42, 0.96) 55%)',
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
+            <div>
+              <div className="text-xs font-bold text-[#F0D58A]">
+                {isAr ? 'سحر رمز QR الديناميكي' : 'Dynamic PDF-to-QR routing'}
+              </div>
+              <h3 className="text-xl font-bold text-white mt-0.5">
+                {isAr
+                  ? 'اطبع الرمز مرة واحدة — وبدّل ملف PDF في أي وقت.'
+                  : 'Print once — swap the PDF behind it anytime.'}
+              </h3>
+            </div>
 
-      {/* 3. FEATURES SECTION */}
-      <section
-        id="capabilities-section"
-        className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-20"
-      >
-        <motion.div {...revealProps(0)} className="max-w-2xl mb-10">
-          <div className="text-xs font-bold text-[#D7B46A] mb-2.5">
-            {isAr ? 'ماذا ستحصل' : 'What you get'}
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight tracking-tight text-white [text-wrap:balance]">
-            {isAr
-              ? 'كل ما يحتاجه جمهورك، خلف مسحة واحدة.'
-              : 'Everything your audience needs, behind one scan.'}
-          </h2>
-          <p className="mt-3 text-base text-[#A8B3C7] leading-relaxed">
-            {isAr
-              ? 'استبدل الروابط المتفرقة والمطبوعات القديمة بوجهة واحدة احترافية تتحكم بها بالكامل.'
-              : 'Replace scattered links and outdated printouts with a single, professional destination you control.'}
-          </p>
-        </motion.div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {[
-            {
-              Icon: Link2,
-              title: isAr ? 'صفحة رابط حيوي' : 'Link-in-Bio page',
-              desc: isAr
-                ? 'صفحة عامة أنيقة على /@yourname لكل روابطك وحساباتك ووسائطك — مع جدولة وتخصيص كامل.'
-                : 'A beautiful public page at /@yourname for all your links, socials, and media — with scheduling and custom styling.',
-              cta: isAr ? 'شاهد مثالاً' : 'See a demo',
-              onClick: handleOpenDemo,
-            },
-            {
-              Icon: Contact,
-              title: isAr ? 'بطاقة عمل رقمية' : 'Digital business card',
-              desc: isAr
-                ? 'شارك جهة اتصال vCard بلمسة واحدة وتوقيع بريد جاهز للنسخ. مثالية لبطاقات العمل والفرق.'
-                : 'Share a one-tap vCard contact and a ready-to-copy email signature. Perfect for business cards and teams.',
-              cta: isAr ? 'كيف يعمل' : 'How it works',
-              onClick: () => scrollToSection('how-it-works-section'),
-            },
-            {
-              Icon: FileText,
-              title: isAr ? 'رمز QR ديناميكي لملفات PDF' : 'Dynamic PDF QR',
-              desc: isAr
-                ? 'اربط القوائم أو الكتالوجات أو البروشورات برمز QR. استبدل الملف لاحقاً — ويبقى الرمز المطبوع كما هو.'
-                : 'Link menus, catalogs, or brochures to a QR. Replace the file later — the printed code stays the same.',
-              cta: isAr ? 'عرض الأسعار' : 'View pricing',
-              onClick: () => scrollToSection('pricing-section'),
-            },
-          ].map((feat, idx) => {
-            const Icon = feat.Icon;
-            return (
-              <motion.article
-                key={feat.title}
-                {...revealProps(idx * 0.08)}
-                onClick={feat.onClick}
-                className="group rounded-2xl p-7 border border-white/[0.08] hover:border-[#D7B46A]/40 transition-all duration-200 hover:-translate-y-1 flex flex-col justify-between cursor-pointer"
-                style={{
-                  background: 'linear-gradient(180deg, rgba(24,36,59,0.88), rgba(18,28,46,0.92))',
-                }}
+            {/* Interactive Version Toggle */}
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-black/30 border border-white/[0.1]">
+              <button
+                type="button"
+                onClick={() => setPdfVersion('v1')}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  pdfVersion === 'v1' ? 'bg-white text-[#09111D]' : 'text-[#A8B3C7] hover:text-white'
+                }`}
               >
-                <div>
-                  <div className="w-12 h-12 rounded-xl bg-[#D7B46A]/[0.12] border border-[#D7B46A]/25 text-[#F0D58A] flex items-center justify-center mb-5">
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-xl font-bold text-white mb-2.5">{feat.title}</h3>
-                  <p className="text-sm text-[#B7C4D8] leading-relaxed">{feat.desc}</p>
+                {isAr ? 'النسخة 1 (القديمة)' : 'Version 1 (Old)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPdfVersion('v2')}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  pdfVersion === 'v2' ? 'bg-[#D7B46A] text-[#09111D]' : 'text-[#A8B3C7] hover:text-white'
+                }`}
+              >
+                {isAr ? 'النسخة 2 (المحدّثة)' : 'Version 2 (Live)'}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-11 gap-4 items-center">
+            {/* Step A: Same Printed QR */}
+            <div className="md:col-span-4 rounded-xl p-4 bg-[#0D1628] border border-white/[0.1] flex items-center gap-4">
+              <div className="p-1.5 rounded-lg bg-white shrink-0">
+                {renderQrThumb(false, 'w-16 h-16')}
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold text-[#6EE7A8]">
+                  {isAr ? 'لا يتغير أبداً' : 'NEVER CHANGES'}
                 </div>
-                <span className="mt-6 inline-flex items-center gap-1.5 text-xs font-bold text-[#F0D58A]">
-                  <span>{feat.cta}</span>
-                  <DirArrow className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" />
-                </span>
-              </motion.article>
-            );
-          })}
-        </div>
+                <div className="text-sm font-bold text-white mt-0.5">
+                  {isAr ? 'رمز QR المطبوع' : 'Same Printed QR'}
+                </div>
+                <div className="text-[11px] text-[#9EB0CA] mt-0.5">
+                  {isAr ? 'على الطاولات والبطاقات والبروشورات' : 'On tables, cards & packaging'}
+                </div>
+              </div>
+            </div>
+
+            {/* Connector */}
+            <div className="md:col-span-1 flex items-center justify-center text-[#F0D58A]">
+              <RefreshCw className="w-5 h-5" />
+            </div>
+
+            {/* Step B: Dynamically Served PDF File */}
+            <div
+              className={`md:col-span-6 rounded-xl p-4 border transition-all flex items-center justify-between gap-4 ${
+                pdfVersion === 'v2'
+                  ? 'bg-[#13233D] border-[#D7B46A]/55'
+                  : 'bg-[#0D1628] border-white/[0.1]'
+              }`}
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div
+                  className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${
+                    pdfVersion === 'v2'
+                      ? 'bg-[#D7B46A]/20 text-[#F0D58A]'
+                      : 'bg-white/[0.06] text-[#9EB0CA]'
+                  }`}
+                >
+                  <FileText className="w-6 h-6" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-white truncate" dir="ltr">
+                    {pdfVersion === 'v2' ? 'menu-winter-2026.pdf' : 'menu-spring-2025.pdf'}
+                  </div>
+                  <div className="text-xs text-[#A8B3C7] mt-0.5">
+                    {pdfVersion === 'v2'
+                      ? isAr
+                        ? 'محدّث الآن · الأسعار الجديدة تظهر فوراً لكل من يمسح'
+                        : 'Serving live · New prices appear instantly on every scan'
+                      : isAr
+                        ? 'الإصدار السابق · محفوظ في سجل الإصدارات'
+                        : 'Previous edition · Kept safely in your version history'}
+                  </div>
+                </div>
+              </div>
+              <span
+                className={`text-xs font-mono font-bold whitespace-nowrap shrink-0 ${
+                  pdfVersion === 'v2' ? 'text-[#6EE7A8]' : 'text-[#9EB0CA]'
+                }`}
+              >
+                {pdfVersion === 'v2' ? (isAr ? 'مباشر' : 'LIVE') : isAr ? 'مؤرشف' : 'V1'}
+              </span>
+            </div>
+          </div>
+        </motion.div>
       </section>
 
-      {/* 4. HOW IT WORKS */}
+      {/* ================================================================
+          BAND 4: COMPACT 4-STEP HOW IT WORKS STRIP
+      ================================================================ */}
       <section
         id="how-it-works-section"
-        className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16"
+        className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10"
       >
-        <motion.div {...revealProps(0)} className="max-w-2xl mb-10">
-          <div className="text-xs font-bold text-[#D7B46A] mb-2.5">
-            {isAr ? 'كيف يعمل' : 'How it works'}
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight tracking-tight text-white [text-wrap:balance]">
-            {isAr ? 'جاهز خلال دقائق.' : 'Live in minutes.'}
-          </h2>
-          <p className="mt-3 text-base text-[#A8B3C7] leading-relaxed">
-            {isAr
-              ? 'خطوات بسيطة تنتهي برمز QR يمكنك طباعته في أي مكان.'
-              : 'A simple flow that ends with a QR you can print anywhere.'}
-          </p>
-        </motion.div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             {
               num: '01',
               title: isAr ? 'أنشئ صفحتك' : 'Create your page',
               desc: isAr
-                ? 'سجّل واحجز اسمك الشخصي /@handle خلال ثوانٍ.'
-                : 'Sign up and claim your personal /@handle in seconds.',
+                ? 'احجز اسمك /@handle خلال ثوانٍ مجاناً.'
+                : 'Claim your personal /@handle in seconds.',
             },
             {
               num: '02',
               title: isAr ? 'أضف الروابط والملفات' : 'Add links & files',
               desc: isAr
-                ? 'أضف حساباتك وبيانات التواصل وارفع ملفات PDF التي تريد مشاركتها.'
-                : 'Add your socials, contact details, and upload the PDFs you want to share.',
+                ? 'ارفع ملفات PDF وأضف حساباتك وبياناتك.'
+                : 'Upload PDFs and add your links & contact info.',
             },
             {
               num: '03',
-              title: isAr ? 'اطبع رمز QR' : 'Print your QR',
+              title: isAr ? 'صمّم واطبع QR' : 'Style & print QR',
               desc: isAr
-                ? 'حمّل رمز QR عالي الجودة مع إطار مخصص للبطاقات أو القوائم أو التغليف.'
-                : 'Download a high-resolution framed QR for cards, signatures, menus, or packaging.',
+                ? 'اختر إطاراً ولافتة CTA وصدّر PNG أو SVG.'
+                : 'Pick a frame & CTA label, export PNG or SVG.',
             },
             {
               num: '04',
-              title: isAr ? 'تابع وحدّث' : 'Track & update',
+              title: isAr ? 'تابع وحدّث دائماً' : 'Track & update',
               desc: isAr
-                ? 'تابع عمليات المسح والنقرات، وبدّل الملفات في أي وقت — دون إعادة طباعة.'
-                : 'See scans and clicks, and swap files anytime — no reprint needed.',
+                ? 'تحليلات مباشرة وتبديل فوري بلا إعادة طباعة.'
+                : 'Live analytics and instant file swaps anytime.',
             },
-          ].map((step, idx) => (
-            <motion.div
+          ].map((step) => (
+            <div
               key={step.num}
-              {...revealProps(idx * 0.06)}
-              className="pt-5 border-t border-white/[0.1]"
+              className="rounded-xl p-5 border border-white/[0.08] bg-[#101A2C]/85 flex flex-col gap-2"
             >
-              <div className="w-9 h-9 rounded-lg bg-[#D7B46A]/[0.12] border border-[#D7B46A]/25 text-[#F0D58A] font-mono tabular-nums text-xs font-bold flex items-center justify-center mb-4">
-                {step.num}
+              <div className="flex items-center justify-between">
+                <span className="font-mono tabular-nums text-xs font-bold text-[#F0D58A]">
+                  {step.num}
+                </span>
+                <span className="h-px flex-1 mx-3 bg-white/[0.08]" aria-hidden="true" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-2">{step.title}</h3>
-              <p className="text-sm text-[#A8B3C7] leading-relaxed">{step.desc}</p>
-            </motion.div>
+              <h3 className="text-base font-bold text-white">{step.title}</h3>
+              <p className="text-xs sm:text-[13px] text-[#A8B3C7] leading-relaxed">{step.desc}</p>
+            </div>
           ))}
         </div>
       </section>
 
-      {/* 5. PRICING PLANS (Live from /api/catalog) */}
+      {/* ================================================================
+          BAND 5: LIVE PRICING PLANS & CREDIT PACKS
+      ================================================================ */}
       <section
         id="pricing-section"
-        className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-20"
+        className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-12"
       >
-        <motion.div {...revealProps(0)} className="max-w-2xl mb-10">
-          <div className="text-xs font-bold text-[#D7B46A] mb-2.5">
-            {isAr ? 'أسعار بسيطة' : 'Simple pricing'}
+        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+          <div>
+            <div className="text-xs font-bold text-[#D7B46A] mb-1">
+              {isAr ? 'أسعار بسيطة' : 'Simple pricing'}
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+              {isAr ? 'خطط تنمو معك.' : 'Plans that grow with you.'}
+            </h2>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight tracking-tight text-white [text-wrap:balance]">
-            {isAr ? 'خطط تنمو معك.' : 'Plans that grow with you.'}
-          </h2>
-          <p className="mt-3 text-base text-[#A8B3C7] leading-relaxed">
+          <span className="text-xs text-[#A8B3C7]">
             {isAr
-              ? 'ابدأ بصفحة روابط مجانية. قم بالترقية عندما تحتاج استضافة PDF ديناميكية ورصيداً أكبر.'
-              : 'Start with a bio page for free. Upgrade when you need dynamic PDF hosting and more credits.'}
-          </p>
-        </motion.div>
+              ? '1 رصيد = 1 ميجابايت PDF · المسح مجاني دائماً'
+              : '1 credit = 1 MB PDF · Scanning is free forever'}
+          </span>
+        </div>
 
         {safePlans.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
             {safePlans.map((plan, idx) => {
               const isFeatured = idx === 1;
               return (
-                <motion.div
+                <div
                   key={plan.id}
-                  {...revealProps(idx * 0.08)}
-                  className={`rounded-2xl p-7 flex flex-col justify-between border transition-transform duration-200 hover:-translate-y-1 ${
+                  className={`rounded-2xl p-6 flex flex-col justify-between border transition-transform duration-200 hover:-translate-y-1 ${
                     isFeatured
-                      ? 'border-[#D7B46A]/60 shadow-[0_18px_50px_rgba(215,180,106,0.12)]'
+                      ? 'border-[#D7B46A]/60 shadow-[0_18px_46px_rgba(215,180,106,0.12)]'
                       : 'border-white/[0.08]'
                   }`}
                   style={{
@@ -592,7 +1050,7 @@ export function LandingAuthView({
                   }}
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <div className="flex items-center justify-between gap-2 mb-2">
                       <span className="text-sm font-bold text-[#E2E8F0]">
                         {isAr ? plan.nameAr : plan.nameEn}
                       </span>
@@ -603,11 +1061,11 @@ export function LandingAuthView({
                       )}
                     </div>
 
-                    <div className="flex items-baseline gap-1.5 tabular-nums mb-2">
+                    <div className="flex items-baseline gap-1.5 tabular-nums mb-1.5">
                       <span className="text-4xl font-extrabold text-white">
                         ${(plan.priceCents / 100).toFixed(plan.priceCents % 100 === 0 ? 0 : 2)}
                       </span>
-                      <span className="text-sm text-[#A8B3C7]">
+                      <span className="text-xs text-[#A8B3C7]">
                         {plan.billingInterval === 'annual'
                           ? isAr
                             ? '/ سنة'
@@ -622,12 +1080,12 @@ export function LandingAuthView({
                       </span>
                     </div>
 
-                    <p className="text-sm text-[#A8B3C7] leading-relaxed mb-6 min-h-[42px]">
+                    <p className="text-xs sm:text-[13px] text-[#A8B3C7] leading-relaxed mb-5 min-h-[38px]">
                       {isAr ? plan.descriptionAr : plan.descriptionEn}
                     </p>
 
-                    <ul className="space-y-3 text-sm text-[#D7E0EE] mb-7">
-                      <li className="flex items-start gap-2.5">
+                    <ul className="space-y-2.5 text-xs sm:text-[13px] text-[#D7E0EE] mb-6">
+                      <li className="flex items-start gap-2">
                         <Check className="w-4 h-4 text-[#F0D58A] mt-0.5 shrink-0" />
                         <span className="tabular-nums">
                           {isAr
@@ -635,7 +1093,7 @@ export function LandingAuthView({
                             : `${plan.creditsPerCycle} monthly credits`}
                         </span>
                       </li>
-                      <li className="flex items-start gap-2.5">
+                      <li className="flex items-start gap-2">
                         <Check className="w-4 h-4 text-[#F0D58A] mt-0.5 shrink-0" />
                         <span>
                           {isAr
@@ -643,7 +1101,7 @@ export function LandingAuthView({
                             : 'Link-in-bio page + vCard'}
                         </span>
                       </li>
-                      <li className="flex items-start gap-2.5">
+                      <li className="flex items-start gap-2">
                         <Check className="w-4 h-4 text-[#F0D58A] mt-0.5 shrink-0" />
                         <span className="tabular-nums">
                           {isAr
@@ -651,11 +1109,9 @@ export function LandingAuthView({
                             : `Dynamic PDF QR (up to ${plan.maxPdfSizeMb} MB)`}
                         </span>
                       </li>
-                      <li className="flex items-start gap-2.5">
+                      <li className="flex items-start gap-2">
                         <Check className="w-4 h-4 text-[#F0D58A] mt-0.5 shrink-0" />
-                        <span>
-                          {isAr ? 'تحليلات المسح والنقرات' : 'Scan & click analytics'}
-                        </span>
+                        <span>{isAr ? 'تحليلات المسح والنقرات' : 'Scan & click analytics'}</span>
                       </li>
                     </ul>
                   </div>
@@ -663,7 +1119,7 @@ export function LandingAuthView({
                   <button
                     type="button"
                     onClick={() => scrollToAuth('register')}
-                    className={`w-full py-3 px-4 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+                    className={`w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                       isFeatured
                         ? 'text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 shadow-[0_10px_24px_rgba(59,111,245,0.3)]'
                         : 'text-white border border-white/20 hover:border-white/40 hover:bg-white/[0.06]'
@@ -677,51 +1133,36 @@ export function LandingAuthView({
                         ? 'ابدأ الآن'
                         : 'Get started'}
                   </button>
-                </motion.div>
+                </div>
               );
             })}
           </div>
         )}
 
-        {/* Credits Explanation Note */}
-        <div className="mt-6 rounded-xl p-4 sm:p-5 bg-white/[0.03] border border-white/[0.08] flex items-start gap-3 text-sm text-[#C5CFDE]">
-          <Info className="w-4 h-4 text-[#F0D58A] mt-1 shrink-0" />
-          <p className="leading-relaxed">
-            <strong className="text-white">
-              {isAr ? 'ما هي الأرصدة؟ ' : 'What are credits? '}
-            </strong>
-            {isAr
-              ? 'تُستخدم الأرصدة لرفع وتحديث ملفات PDF (1 رصيد = 1 ميجابايت). تبقى صفحة الروابط وعمليات مسح QR والنقرات مجانية دائماً.'
-              : 'Credits are used for PDF uploads and updates (1 credit = 1 MB). Your bio page, QR scans, and link clicks stay free forever.'}
-          </p>
-        </div>
-
-        {/* Add-on Credit Packages */}
+        {/* Compact Add-on Credit Packs Strip */}
         {safePackages.length > 0 && (
-          <div className="mt-8 rounded-2xl p-6 border border-white/[0.08] bg-white/[0.02]">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-white/[0.08] mb-5">
-              <h3 className="text-base font-bold text-white">
-                {isAr ? 'باقات شحن رصيد إضافية' : 'Add-on credit packs'}
-              </h3>
-              <span className="text-xs text-[#9AA8BE]">
-                {isAr ? 'تُشحن فوراً عبر الرقم التسلسلي' : 'Activated instantly via serial number'}
-              </span>
+          <div className="mt-5 rounded-2xl p-4 sm:p-5 border border-white/[0.08] bg-white/[0.02] flex flex-col lg:flex-row lg:items-center gap-4">
+            <div className="lg:w-60 shrink-0">
+              <div className="text-sm font-bold text-white flex items-center gap-2">
+                <Info className="w-4 h-4 text-[#F0D58A] shrink-0" />
+                <span>{isAr ? 'شحن رصيد إضافي' : 'Add-on credit packs'}</span>
+              </div>
+              <p className="text-[11px] text-[#9EB0CA] mt-1">
+                {isAr
+                  ? 'تُشحن فوراً عبر الرقم التسلسلي.'
+                  : 'Top up instantly via serial number.'}
+              </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-3">
               {safePackages.map((pkg) => (
                 <div
                   key={pkg.id}
-                  className="rounded-xl p-4 border border-white/[0.08] bg-[#101A2B]/80 flex flex-col justify-between"
+                  className="rounded-xl px-3.5 py-3 border border-white/[0.08] bg-[#101A2B]/90 flex items-baseline justify-between gap-2 font-mono tabular-nums"
                 >
-                  <div className="text-xs font-semibold text-[#C5CFDE]">
-                    {isAr ? pkg.nameAr : pkg.nameEn}
-                  </div>
-                  <div className="mt-3 flex items-baseline justify-between font-mono tabular-nums">
-                    <span className="text-xl font-bold text-white">+{pkg.creditsAmount}</span>
-                    <span className="text-sm font-bold text-[#F0D58A]">
-                      ${(pkg.priceCents / 100).toFixed(2)}
-                    </span>
-                  </div>
+                  <span className="text-sm font-bold text-white">+{pkg.creditsAmount}</span>
+                  <span className="text-xs font-bold text-[#F0D58A]">
+                    ${(pkg.priceCents / 100).toFixed(2)}
+                  </span>
                 </div>
               ))}
             </div>
@@ -729,51 +1170,90 @@ export function LandingAuthView({
         )}
       </section>
 
-      {/* 6. AUTHENTICATION SECTION (Working Login / Register Form) */}
+      {/* ================================================================
+          BAND 6: INTERACTIVE FAQ + AUTH CONVERSION CARD
+      ================================================================ */}
       <section
         id="auth-section"
-        className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-20"
+        className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-14"
       >
-        <div
-          className="rounded-3xl p-6 sm:p-10 border border-[#D7B46A]/30 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center"
-          style={{
-            background:
-              'linear-gradient(135deg, rgba(215, 180, 106, 0.12) 0%, rgba(18, 28, 46, 0.96) 55%)',
-          }}
-        >
-          {/* Auth Intro */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* LEFT: Compact Interactive FAQ Accordion */}
           <div className="lg:col-span-6 space-y-4">
-            <div className="text-xs font-bold text-[#F0D58A]">
-              {isAr ? 'ابدأ خلال ثوانٍ' : 'Get started in seconds'}
+            <div>
+              <div className="text-xs font-bold text-[#D7B46A] mb-1">
+                {isAr ? 'الأسئلة الشائعة' : 'FAQ'}
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+                {isAr ? 'كل ما تحتاج معرفته قبل البدء.' : 'Answers before you start.'}
+              </h2>
             </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-white leading-tight [text-wrap:balance]">
-              {isAr ? 'جاهز للمشاركة بذكاء؟' : 'Ready to share smarter?'}
-            </h2>
-            <p className="text-sm sm:text-base text-[#C5CFDE] leading-relaxed max-w-md">
-              {isAr
-                ? 'أنشئ صفحتك المجانية الآن، احجز اسمك الشخصي /@handle، واطبع رمز QR يبقى محدّثاً إلى الأبد.'
-                : 'Create your free page now, claim your personal /@handle, and print a QR that stays current forever.'}
-            </p>
-            <div className="pt-2 space-y-2.5 text-sm text-[#D7E0EE]">
-              {[
-                isAr ? 'لا يلزم بطاقة ائتمان للبدء' : 'No credit card required to start',
-                isAr ? 'دعم كامل للغة العربية (RTL) والإنجليزية' : 'Full Arabic (RTL) and English support',
-                isAr ? 'استوديو ملصقات وإطارات QR جاهز للطباعة' : 'Print-ready framed QR poster studio included',
-              ].map((line) => (
-                <div key={line} className="flex items-center gap-2.5">
-                  <Check className="w-4 h-4 text-[#6EE7A8] shrink-0" />
-                  <span>{line}</span>
-                </div>
-              ))}
+
+            <div className="space-y-2.5">
+              {faqItems.map((item, idx) => {
+                const isOpen = openFaq === idx;
+                return (
+                  <div
+                    key={item.q}
+                    className={`rounded-xl border transition-colors ${
+                      isOpen
+                        ? 'bg-[#131F36] border-[#D7B46A]/40'
+                        : 'bg-[#0E1728]/85 border-white/[0.08] hover:border-white/20'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                      aria-expanded={isOpen}
+                      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start cursor-pointer"
+                    >
+                      <span className="text-sm font-bold text-white">{item.q}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-[#F0D58A] shrink-0 transition-transform ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-4 pb-4 text-xs sm:text-[13px] text-[#B7C4D8] leading-relaxed">
+                        {item.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          {/* Auth Card */}
+          {/* RIGHT: Sleek Auth Card */}
           <div className="lg:col-span-6">
-            <div className="rounded-2xl p-6 sm:p-7 bg-[#0E1729]/95 border border-white/[0.1] shadow-[0_20px_50px_rgba(0,0,0,0.4)]">
+            <div
+              className="rounded-2xl p-6 sm:p-7 border border-[#D7B46A]/35 shadow-[0_22px_54px_rgba(0,0,0,0.45)]"
+              style={{
+                background:
+                  'linear-gradient(160deg, rgba(24, 34, 54, 0.96) 0%, rgba(12, 20, 35, 0.98) 100%)',
+              }}
+            >
+              <div className="mb-5">
+                <h3 className="text-xl font-extrabold text-white">
+                  {mode === 'register'
+                    ? isAr
+                      ? 'أنشئ صفحتك المجانية'
+                      : 'Create your free page'
+                    : isAr
+                      ? 'تسجيل الدخول إلى حسابك'
+                      : 'Sign in to your dashboard'}
+                </h3>
+                <p className="text-xs text-[#9EB0CA] mt-1">
+                  {isAr
+                    ? 'لا يلزم بطاقة ائتمان · دعم كامل للعربية والإنجليزية'
+                    : 'No credit card required · Full Arabic & English support'}
+                </p>
+              </div>
+
               {/* Segmented Tab Switch */}
               <div
-                className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/[0.08] mb-6"
+                className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/30 border border-white/[0.08] mb-5"
                 role="tablist"
               >
                 <button
@@ -784,7 +1264,7 @@ export function LandingAuthView({
                     setMode('register');
                     setError(null);
                   }}
-                  className={`py-2.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                     mode === 'register'
                       ? 'bg-[#D7B46A] text-[#09111D]'
                       : 'text-[#A8B3C7] hover:text-white'
@@ -800,7 +1280,7 @@ export function LandingAuthView({
                     setMode('login');
                     setError(null);
                   }}
-                  className={`py-2.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                     mode === 'login'
                       ? 'bg-[#D7B46A] text-[#09111D]'
                       : 'text-[#A8B3C7] hover:text-white'
@@ -810,102 +1290,103 @@ export function LandingAuthView({
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-3.5">
                 {mode === 'register' && (
-                  <>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      <div>
-                        <label
-                          htmlFor="auth-full-name"
-                          className="block text-xs font-semibold text-[#C5CFDE] mb-1.5"
-                        >
-                          {isAr ? 'الاسم الكامل' : 'Full name'}
-                        </label>
-                        <input
-                          id="auth-full-name"
-                          type="text"
-                          required
-                          value={fullName}
-                          onChange={(e) => setFullName(e.target.value)}
-                          placeholder={isAr ? 'محمد رمزي' : 'Alex Morgan'}
-                          className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="auth-phone"
-                          className="block text-xs font-semibold text-[#C5CFDE] mb-1.5"
-                        >
-                          {isAr ? 'رقم الهاتف' : 'Phone number'}
-                        </label>
-                        <input
-                          id="auth-phone"
-                          type="tel"
-                          dir="ltr"
-                          value={phoneNumber}
-                          onChange={(e) => setPhoneNumber(e.target.value)}
-                          placeholder="+964 770 000 0000"
-                          className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
-                        />
-                      </div>
-                    </div>
-
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label
-                        htmlFor="auth-company"
-                        className="block text-xs font-semibold text-[#C5CFDE] mb-1.5"
+                        htmlFor="auth-full-name"
+                        className="block text-xs font-semibold text-[#C5CFDE] mb-1"
                       >
-                        {isAr ? 'اسم الشركة أو النشاط (اختياري)' : 'Company / brand (optional)'}
+                        {isAr ? 'الاسم الكامل' : 'Full name'}
                       </label>
                       <input
-                        id="auth-company"
+                        id="auth-full-name"
                         type="text"
-                        value={companyName}
-                        onChange={(e) => setCompanyName(e.target.value)}
-                        placeholder={isAr ? 'مثال: شركة النور' : 'e.g. Horizon Studio'}
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder={isAr ? 'محمد رمزي' : 'Alex Morgan'}
                         className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
                       />
                     </div>
-                  </>
+                    <div>
+                      <label
+                        htmlFor="auth-phone"
+                        className="block text-xs font-semibold text-[#C5CFDE] mb-1"
+                      >
+                        {isAr ? 'رقم الهاتف' : 'Phone number'}
+                      </label>
+                      <input
+                        id="auth-phone"
+                        type="tel"
+                        dir="ltr"
+                        value={phoneNumber}
+                        onChange={(e) => setPhoneNumber(e.target.value)}
+                        placeholder="+964 770 000 0000"
+                        className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
+                      />
+                    </div>
+                  </div>
                 )}
 
-                <div>
-                  <label
-                    htmlFor="auth-email"
-                    className="block text-xs font-semibold text-[#C5CFDE] mb-1.5"
-                  >
-                    {isAr ? 'البريد الإلكتروني' : 'Email address'}
-                  </label>
-                  <input
-                    id="auth-email"
-                    type="email"
-                    dir="ltr"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@domain.com"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
-                  />
-                </div>
+                {mode === 'register' && (
+                  <div>
+                    <label
+                      htmlFor="auth-company"
+                      className="block text-xs font-semibold text-[#C5CFDE] mb-1"
+                    >
+                      {isAr ? 'اسم الشركة أو النشاط (اختياري)' : 'Company / brand (optional)'}
+                    </label>
+                    <input
+                      id="auth-company"
+                      type="text"
+                      value={companyName}
+                      onChange={(e) => setCompanyName(e.target.value)}
+                      placeholder={isAr ? 'مثال: شركة النور' : 'e.g. Horizon Studio'}
+                      className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
+                    />
+                  </div>
+                )}
 
-                <div>
-                  <label
-                    htmlFor="auth-password"
-                    className="block text-xs font-semibold text-[#C5CFDE] mb-1.5"
-                  >
-                    {isAr ? 'كلمة المرور' : 'Password'}
-                  </label>
-                  <input
-                    id="auth-password"
-                    type="password"
-                    dir="ltr"
-                    required
-                    minLength={mode === 'register' ? 8 : 1}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="auth-email"
+                      className="block text-xs font-semibold text-[#C5CFDE] mb-1"
+                    >
+                      {isAr ? 'البريد الإلكتروني' : 'Email address'}
+                    </label>
+                    <input
+                      id="auth-email"
+                      type="email"
+                      dir="ltr"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@domain.com"
+                      className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="auth-password"
+                      className="block text-xs font-semibold text-[#C5CFDE] mb-1"
+                    >
+                      {isAr ? 'كلمة المرور' : 'Password'}
+                    </label>
+                    <input
+                      id="auth-password"
+                      type="password"
+                      dir="ltr"
+                      required
+                      minLength={mode === 'register' ? 8 : 1}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
+                    />
+                  </div>
                 </div>
 
                 {error && (
