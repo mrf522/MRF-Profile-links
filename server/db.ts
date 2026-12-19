@@ -7,6 +7,7 @@ import {
   ensureMySqlSchema,
   getMySqlPool,
   isMySqlConfigured,
+  isMySqlConnectionLimitError,
   loadStateFromMySql,
   persistDiffToMySql,
 } from './mysql.ts';
@@ -758,12 +759,33 @@ class StoreManager {
     return counters[table];
   }
 
+  private lastMySqlSnapshot: StoreState | null = null;
+  private lastMySqlLoadedAt = 0;
+  private readonly mysqlReadCacheTtlMs = 15000;
+
+  private cloneState(state: StoreState): StoreState {
+    return JSON.parse(JSON.stringify(state)) as StoreState;
+  }
+
   public async read<T>(fn: (state: StoreState) => Promise<T> | T): Promise<T> {
     if (isMySqlConfigured()) {
-      const defaults = createInitialState();
-      await ensureMySqlSchema(defaults);
-      const state = await loadStateFromMySql(getMySqlPool(), defaults);
-      return fn(state);
+      const now = Date.now();
+      if (this.lastMySqlSnapshot && now - this.lastMySqlLoadedAt < this.mysqlReadCacheTtlMs) {
+        return fn(this.cloneState(this.lastMySqlSnapshot));
+      }
+      try {
+        const defaults = createInitialState();
+        await ensureMySqlSchema(defaults);
+        const state = await loadStateFromMySql(getMySqlPool(), defaults);
+        this.lastMySqlSnapshot = this.cloneState(state);
+        this.lastMySqlLoadedAt = Date.now();
+        return fn(state);
+      } catch (err) {
+        if (this.lastMySqlSnapshot && isMySqlConnectionLimitError(err)) {
+          return fn(this.cloneState(this.lastMySqlSnapshot));
+        }
+        throw err;
+      }
     }
     return fn(this.ensureLocalState());
   }
@@ -799,6 +821,8 @@ class StoreManager {
         const result = await fn(state);
         await persistDiffToMySql(conn, before, state);
         await conn.commit();
+        this.lastMySqlSnapshot = this.cloneState(state);
+        this.lastMySqlLoadedAt = Date.now();
         return result;
       } catch (error) {
         await conn.rollback().catch(() => {});

@@ -42,7 +42,25 @@ import { decodeUploadedFilename } from './security.ts';
 declare global {
   var _mrfqrMysqlPool: Pool | undefined;
   var _mrfqrMysqlSchemaReady: Promise<void> | undefined;
+  var _mrfqrMysqlSchemaFailedUntil: number | undefined;
   var _mrfqrMysqlFilesSchemaReady: Promise<void> | undefined;
+  var _mrfqrMysqlFilesSchemaFailedUntil: number | undefined;
+  var _mrfqrMysqlHealthCache: { ok: boolean; checkedAt: number; errorCode?: string } | undefined;
+}
+
+export function isMySqlConnectionLimitError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const anyErr = err as { code?: unknown; errno?: unknown; message?: unknown };
+  const code = String(anyErr.code || '');
+  const errno = Number(anyErr.errno || 0);
+  const msg = String(anyErr.message || '');
+  return (
+    code === 'ER_USER_LIMIT_REACHED' ||
+    code === 'ER_CON_COUNT_ERROR' ||
+    errno === 1226 ||
+    errno === 1040 ||
+    /max_connections_per_hour|ER_USER_LIMIT_REACHED|Too many connections/i.test(msg)
+  );
 }
 
 interface MySqlConnectionSettings {
@@ -120,9 +138,12 @@ export function getMySqlPool(): Pool {
     database: cfg.database,
     ssl: cfg.ssl,
     waitForConnections: true,
-    connectionLimit: 10,
-    maxIdle: 5,
-    idleTimeout: 60000,
+    connectionLimit: 2,
+    maxIdle: 2,
+    idleTimeout: 300000,
+    queueLimit: 30,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 30000,
     connectTimeout: 10000,
     charset: 'utf8mb4',
     timezone: 'Z',
@@ -132,14 +153,30 @@ export function getMySqlPool(): Pool {
   return global._mrfqrMysqlPool;
 }
 
+const HEALTH_CACHE_TTL_MS = 30000;
+
 export async function checkMySqlHealth(): Promise<boolean> {
   if (!isMySqlConfigured()) return false;
+  const now = Date.now();
+  if (global._mrfqrMysqlHealthCache && now - global._mrfqrMysqlHealthCache.checkedAt < HEALTH_CACHE_TTL_MS) {
+    return global._mrfqrMysqlHealthCache.ok;
+  }
+  if (global._mrfqrMysqlSchemaFailedUntil && now < global._mrfqrMysqlSchemaFailedUntil) {
+    global._mrfqrMysqlHealthCache = { ok: false, checkedAt: now, errorCode: 'COOLDOWN' };
+    return false;
+  }
   try {
     const pool = getMySqlPool();
     await pool.query('SELECT 1');
+    global._mrfqrMysqlHealthCache = { ok: true, checkedAt: now };
     return true;
   } catch (err) {
-    console.error('MySQL health check failed:', err);
+    const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code || '') : '';
+    if (isMySqlConnectionLimitError(err)) {
+      global._mrfqrMysqlSchemaFailedUntil = now + 90000;
+    }
+    global._mrfqrMysqlHealthCache = { ok: false, checkedAt: now, errorCode: code };
+    console.error('MySQL health check failed:', code || err);
     return false;
   }
 }
@@ -799,11 +836,19 @@ export async function ensureMySqlSchema(defaults: StoreState): Promise<void> {
   if (global._mrfqrMysqlSchemaReady) {
     return global._mrfqrMysqlSchemaReady;
   }
+  const now = Date.now();
+  if (global._mrfqrMysqlSchemaFailedUntil && now < global._mrfqrMysqlSchemaFailedUntil) {
+    const waitSec = Math.ceil((global._mrfqrMysqlSchemaFailedUntil - now) / 1000);
+    const err = new Error(`Database connection limit reached (ER_USER_LIMIT_REACHED). Retrying in ${waitSec}s.`) as Error & { code?: string };
+    err.code = 'ER_USER_LIMIT_REACHED';
+    throw err;
+  }
 
   global._mrfqrMysqlSchemaReady = (async () => {
-    const pool = getMySqlPool();
-    const conn = await pool.getConnection();
+    let conn: PoolConnection | null = null;
     try {
+      const pool = getMySqlPool();
+      conn = await pool.getConnection();
       for (const ddl of SCHEMA_STATEMENTS) {
         await conn.query(ddl);
       }
@@ -970,12 +1015,19 @@ export async function ensureMySqlSchema(defaults: StoreState): Promise<void> {
         `INSERT IGNORE INTO app_settings (setting_key, setting_value_json) VALUES (?, ?)`,
         ['sales_settings', JSON.stringify(defaults.salesSettings)]
       );
+      global._mrfqrMysqlSchemaFailedUntil = undefined;
     } catch (err) {
       global._mrfqrMysqlSchemaReady = undefined;
+      const limitHit = isMySqlConnectionLimitError(err);
+      global._mrfqrMysqlSchemaFailedUntil = Date.now() + (limitHit ? 90000 : 20000);
       console.error('Failed to initialize MySQL schema:', err);
-      throw new Error('Database initialization failed.');
+      if (limitHit) {
+        throw err;
+      }
+      const msg = err instanceof Error ? err.message : 'Database initialization failed.';
+      throw new Error(`Database initialization failed: ${msg}`);
     } finally {
-      conn.release();
+      if (conn) conn.release();
     }
   })();
 
@@ -2296,10 +2348,17 @@ async function ensureStoredFilesSchema(): Promise<void> {
   if (global._mrfqrMysqlFilesSchemaReady) {
     return global._mrfqrMysqlFilesSchemaReady;
   }
+  const now = Date.now();
+  if (global._mrfqrMysqlFilesSchemaFailedUntil && now < global._mrfqrMysqlFilesSchemaFailedUntil) {
+    const err = new Error('Database connection limit reached (ER_USER_LIMIT_REACHED).') as Error & { code?: string };
+    err.code = 'ER_USER_LIMIT_REACHED';
+    throw err;
+  }
   global._mrfqrMysqlFilesSchemaReady = (async () => {
-    const pool = getMySqlPool();
-    const conn = await pool.getConnection();
+    let conn: PoolConnection | null = null;
     try {
+      const pool = getMySqlPool();
+      conn = await pool.getConnection();
       await conn.query(`CREATE TABLE IF NOT EXISTS \`stored_files\` (
         \`storage_key\` VARCHAR(255) NOT NULL,
         \`mime_type\` VARCHAR(120) NOT NULL DEFAULT 'application/octet-stream',
@@ -2320,11 +2379,14 @@ async function ensureStoredFilesSchema(): Promise<void> {
           FOREIGN KEY (\`storage_key\`) REFERENCES \`stored_files\` (\`storage_key\`)
           ON DELETE CASCADE ON UPDATE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+      global._mrfqrMysqlFilesSchemaFailedUntil = undefined;
     } catch (err) {
       global._mrfqrMysqlFilesSchemaReady = undefined;
+      global._mrfqrMysqlFilesSchemaFailedUntil =
+        Date.now() + (isMySqlConnectionLimitError(err) ? 90000 : 20000);
       throw err;
     } finally {
-      conn.release();
+      if (conn) conn.release();
     }
   })();
   return global._mrfqrMysqlFilesSchemaReady;

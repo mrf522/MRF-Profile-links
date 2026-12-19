@@ -34,7 +34,7 @@ import {
   validatePdfBuffer,
   verifyPassword,
 } from './security.ts';
-import { checkMySqlHealth, isMySqlConfigured } from './mysql.ts';
+import { checkMySqlHealth, isMySqlConfigured, isMySqlConnectionLimitError } from './mysql.ts';
 import { registerBioRoutes } from './bioRoutes.ts';
 import { registerPasskeyRoutes } from './passkeyRoutes.ts';
 import {
@@ -448,16 +448,28 @@ export function registerRoutes(rawApp: Express) {
   // Public Catalog & Merchant Payment QR Serving
   // --------------------------------------------------------------------------
   app.get('/api/catalog', async (_req, res) => {
-    const data = await db.read((state) => ({
-      plans: state.subscriptionPlans
-        .filter((p) => p.isActive)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-      packages: state.creditPackages
-        .filter((p) => p.isActive)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-      salesSettings: state.salesSettings,
-    }));
-    res.json(data);
+    try {
+      const data = await db.read((state) => ({
+        plans: state.subscriptionPlans
+          .filter((p) => p.isActive)
+          .sort((a, b) => a.sortOrder - b.sortOrder),
+        packages: state.creditPackages
+          .filter((p) => p.isActive)
+          .sort((a, b) => a.sortOrder - b.sortOrder),
+        salesSettings: state.salesSettings,
+      }));
+      res.json(data);
+    } catch (err) {
+      if (isMySqlConnectionLimitError(err)) {
+        return res.json({
+          plans: [],
+          packages: [],
+          salesSettings: null,
+          databaseRateLimited: true,
+        });
+      }
+      throw err;
+    }
   });
 
   app.get('/api/public/sales/merchant-qr/:filename', async (req, res) => {
@@ -3100,13 +3112,17 @@ export function registerRoutes(rawApp: Express) {
       });
     }
     const msg = err instanceof Error ? err.message : String(err);
-    const isDbError = /Access denied|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|Database|mysql|ER_/i.test(msg);
+    const isRateLimited = isMySqlConnectionLimitError(err);
+    const isDbError =
+      isRateLimited || /Access denied|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|Database|mysql|ER_/i.test(msg);
     if (req.path.startsWith('/api/')) {
       return res.status(isDbError ? 503 : 500).json({
-        error: isDbError ? 'DATABASE_ERROR' : 'SERVER_ERROR',
-        message: isDbError
-          ? 'Database connection failed. Please check MySQL credentials and Remote MySQL access.'
-          : 'Internal server error',
+        error: isRateLimited ? 'DATABASE_RATE_LIMITED' : isDbError ? 'DATABASE_ERROR' : 'SERVER_ERROR',
+        message: isRateLimited
+          ? 'Your MySQL host hit its hourly connection limit (max_connections_per_hour). Connections are now pooled and cached—please wait for the hourly reset.'
+          : isDbError
+            ? 'Database connection failed. Please check MySQL credentials and Remote MySQL access.'
+            : 'Internal server error',
       });
     }
     res.status(isDbError ? 503 : 500).send('Service temporarily unavailable.');
