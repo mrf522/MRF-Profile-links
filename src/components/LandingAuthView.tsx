@@ -535,7 +535,14 @@ function ObsidianLandingView({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Mockup 1: Restaurant Table Tent */}
-            <div className="rounded-xl p-4 bg-[#F8F7F4] text-[#0F172A] flex flex-col justify-between gap-3 border border-[#DFDCD2]/30">
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 18, scale: 0.97 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={{ once: true, amount: 0.2 }}
+              whileHover={prefersReducedMotion ? undefined : { y: -4, scale: 1.015 }}
+              transition={{ duration: 0.36, delay: 0, ease: [0.22, 1, 0.36, 1] }}
+              className="group rounded-xl p-4 bg-[#F8F7F4] text-[#0F172A] flex flex-col justify-between gap-3 border border-[#DFDCD2]/40 hover:border-[#966B1D]/70 hover:shadow-[0_14px_30px_rgba(0,0,0,0.28)] transition-[border-color,box-shadow] duration-300"
+            >
               <div className="flex items-center justify-between text-[11px] font-bold text-[#966B1D]">
                 <span className="inline-flex items-center gap-1.5">
                   <UtensilsCrossed className="w-3.5 h-3.5" />
@@ -544,7 +551,7 @@ function ObsidianLandingView({
                 <span className="font-mono">A5</span>
               </div>
               <div className="flex items-center gap-3">
-                <div className="p-1.5 rounded-lg border-2 border-[#966B1D] bg-white shrink-0">
+                <div className="p-1.5 rounded-lg border-2 border-[#966B1D] bg-white shrink-0 transition-transform duration-300 ease-out group-hover:scale-105 group-hover:shadow-md">
                   {renderQrThumb(false, 'w-14 h-14')}
                 </div>
                 <div className="min-w-0">
@@ -558,11 +565,16 @@ function ObsidianLandingView({
                   </div>
                 </div>
               </div>
-            </div>
+            </motion.div>
 
             {/* Mockup 2: Executive Business Card */}
-            <div
-              className="rounded-xl p-4 text-white flex flex-col justify-between gap-3 border border-[#D7B46A]/45"
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 18, scale: 0.97 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={{ once: true, amount: 0.2 }}
+              whileHover={prefersReducedMotion ? undefined : { y: -4, scale: 1.015 }}
+              transition={{ duration: 0.36, delay: 0.07, ease: [0.22, 1, 0.36, 1] }}
+              className="group rounded-xl p-4 text-white flex flex-col justify-between gap-3 border border-[#D7B46A]/45 hover:border-[#F0D58A]/85 hover:shadow-[0_14px_30px_rgba(215,180,106,0.16)] transition-[border-color,box-shadow] duration-300"
               style={{
                 background: 'linear-gradient(135deg, #0B1221 0%, #192642 100%)',
               }}
@@ -575,7 +587,7 @@ function ObsidianLandingView({
                 <span className="font-mono">vCard</span>
               </div>
               <div className="flex items-center gap-3">
-                <div className="p-1 rounded-lg border border-[#D7B46A]/50 bg-[#101A2B] shrink-0">
+                <div className="p-1 rounded-lg border border-[#D7B46A]/50 bg-[#101A2B] shrink-0 transition-transform duration-300 ease-out group-hover:scale-105 group-hover:shadow-md">
                   {renderQrThumb(true, 'w-14 h-14')}
                 </div>
                 <div className="min-w-0">
@@ -587,10 +599,17 @@ function ObsidianLandingView({
                   </div>
                 </div>
               </div>
-            </div>
+            </motion.div>
 
             {/* Mockup 3: Email Signature */}
-            <div className="rounded-xl p-4 bg-[#142038] text-white flex flex-col justify-between gap-3 border border-white/[0.1]">
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 18, scale: 0.97 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={{ once: true, amount: 0.2 }}
+              whileHover={prefersReducedMotion ? undefined : { y: -4, scale: 1.015 }}
+              transition={{ duration: 0.36, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+              className="group rounded-xl p-4 bg-[#142038] text-white flex flex-col justify-between gap-3 border border-white/[0.1] hover:border-[#93B4FF]/60 hover:shadow-[0_14px_30px_rgba(0,0,0,0.3)] transition-[border-color,box-shadow] duration-300"
+            >
               <div className="flex items-center justify-between text-[11px] font-bold text-[#93B4FF]">
                 <span className="inline-flex items-center gap-1.5">
                   <Mail className="w-3.5 h-3.5" />
@@ -599,7 +618,7 @@ function ObsidianLandingView({
                 <span className="font-mono">HTML</span>
               </div>
               <div className="flex items-center gap-3">
-                <div className="p-1 rounded-lg bg-white shrink-0">
+                <div className="p-1 rounded-lg bg-white shrink-0 transition-transform duration-300 ease-out group-hover:scale-105 group-hover:shadow-md">
                   {renderQrThumb(false, 'w-14 h-14')}
                 </div>
                 <div className="min-w-0 space-y-0.5">
@@ -613,10 +632,17 @@ function ObsidianLandingView({
                   </div>
                 </div>
               </div>
-            </div>
+            </motion.div>
 
             {/* Mockup 4: Packaging / Brochure */}
-            <div className="rounded-xl p-4 bg-[#1A263D] text-white flex flex-col justify-between gap-3 border border-[#6EE7A8]/25">
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 18, scale: 0.97 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={{ once: true, amount: 0.2 }}
+              whileHover={prefersReducedMotion ? undefined : { y: -4, scale: 1.015 }}
+              transition={{ duration: 0.36, delay: 0.21, ease: [0.22, 1, 0.36, 1] }}
+              className="group rounded-xl p-4 bg-[#1A263D] text-white flex flex-col justify-between gap-3 border border-[#6EE7A8]/25 hover:border-[#6EE7A8]/70 hover:shadow-[0_14px_30px_rgba(0,0,0,0.3)] transition-[border-color,box-shadow] duration-300"
+            >
               <div className="flex items-center justify-between text-[11px] font-bold text-[#6EE7A8]">
                 <span className="inline-flex items-center gap-1.5">
                   <Package className="w-3.5 h-3.5" />
@@ -625,7 +651,7 @@ function ObsidianLandingView({
                 <span className="font-mono">SVG</span>
               </div>
               <div className="flex items-center gap-3">
-                <div className="p-1 rounded-lg border border-dashed border-[#6EE7A8]/60 bg-white shrink-0">
+                <div className="p-1 rounded-lg border border-dashed border-[#6EE7A8]/60 bg-white shrink-0 transition-transform duration-300 ease-out group-hover:scale-105 group-hover:shadow-md">
                   {renderQrThumb(false, 'w-14 h-14')}
                 </div>
                 <div className="min-w-0">
@@ -639,7 +665,7 @@ function ObsidianLandingView({
                   </div>
                 </div>
               </div>
-            </div>
+            </motion.div>
           </div>
         </div>
       </section>

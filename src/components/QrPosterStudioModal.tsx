@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import QRCode from 'qrcode';
 import {
   Check,
@@ -385,6 +386,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
   fileSlug,
 }) => {
   const isAr = locale === 'ar';
+  const prefersReducedMotion = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -900,13 +902,21 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
   const ctaPresets = isAr ? CTA_PRESETS_AR : CTA_PRESETS_EN;
 
   return (
-    <div
+    <motion.div
+      initial={prefersReducedMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.22, ease: 'easeOut' }}
       className="fixed inset-0 z-50 bg-[#0B1221]/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label={isAr ? 'استوديو ملصقات وبطاقات QR' : 'QR Poster & Card Studio'}
     >
-      <div className="bg-white border border-[#DFDCD2] rounded-2xl w-full max-w-5xl shadow-xl overflow-hidden flex flex-col max-h-[92vh]">
+      <motion.div
+        initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 14 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+        className="bg-white border border-[#DFDCD2] rounded-2xl w-full max-w-5xl shadow-xl overflow-hidden flex flex-col max-h-[92vh]"
+      >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#E2DFD7] bg-[#F8F7F4]">
           <div>
@@ -1412,26 +1422,49 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
           </div>
 
           {/* Live Canvas Preview */}
-          <div className="lg:col-span-7 bg-[#F3F1EB] p-5 flex flex-col items-center justify-center gap-4">
-            <div className="w-full flex items-center justify-center">
-              <canvas
-                ref={canvasRef}
-                className="max-h-[470px] w-auto max-w-full rounded-xl shadow-md border border-[#DFDCD2] bg-white"
-              />
-            </div>
+          <div className="lg:col-span-7 bg-[#F3F1EB] p-5 sm:p-7 flex flex-col items-center justify-center gap-4">
+            <motion.div
+              key={`${template}-${ratio}`}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+              className="w-full flex items-center justify-center"
+            >
+              <motion.div
+                whileHover={prefersReducedMotion ? undefined : { y: -5, scale: 1.018 }}
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.992 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="group relative rounded-xl overflow-hidden border border-[#DFDCD2] bg-white shadow-[0_10px_28px_rgba(11,18,33,0.1)] hover:shadow-[0_24px_48px_rgba(11,18,33,0.18)] hover:border-[#D9AE57]/75 transition-[box-shadow,border-color] duration-300"
+              >
+                <canvas
+                  ref={canvasRef}
+                  className="block max-h-[470px] w-auto max-w-full bg-white"
+                />
+                {!prefersReducedMotion && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 -translate-x-full group-hover:translate-x-[150%] transition-transform duration-700 ease-out bg-gradient-to-r from-transparent via-white/25 to-transparent -skew-x-12"
+                  />
+                )}
+              </motion.div>
+            </motion.div>
 
             {exportStatus ? (
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#166534]">
+              <motion.div
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#166534]"
+              >
                 <Check className="w-3.5 h-3.5" />
                 {exportStatus}
-              </div>
+              </motion.div>
             ) : null}
 
             <div className="flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={handleDownloadPng}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 {isAr ? 'تنزيل PNG عالي الدقة' : 'Download PNG'}
@@ -1439,7 +1472,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadSvg}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#DFDCD2] bg-white hover:bg-[#F8F7F4] text-[#0F172A] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#DFDCD2] bg-white hover:bg-[#F8F7F4] hover:border-[#D9AE57]/70 text-[#0F172A] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 {isAr ? 'ملف QR SVG' : 'Framed QR SVG'}
@@ -1447,7 +1480,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
               <button
                 type="button"
                 onClick={handlePrint}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#DFDCD2] bg-white hover:bg-[#F8F7F4] text-[#0F172A] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#DFDCD2] bg-white hover:bg-[#F8F7F4] hover:border-[#D9AE57]/70 text-[#0F172A] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0"
               >
                 <Printer className="w-3.5 h-3.5" />
                 {isAr ? 'طباعة' : 'Print'}
@@ -1455,7 +1488,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };
