@@ -3100,7 +3100,12 @@ export function registerRoutes(rawApp: Express) {
   });
 
   rawApp.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
-    console.error(`Unhandled route error [${req.method} ${req.path}]:`, err);
+    const isRateLimited = isMySqlConnectionLimitError(err);
+    if (isRateLimited) {
+      console.warn(`MySQL rate limit [${req.method} ${req.path}]: ER_USER_LIMIT_REACHED`);
+    } else {
+      console.error(`Unhandled route error [${req.method} ${req.path}]:`, err);
+    }
     if (res.headersSent) return;
     if (err instanceof multer.MulterError) {
       const isTooLarge = err.code === 'LIMIT_FILE_SIZE';
@@ -3112,7 +3117,6 @@ export function registerRoutes(rawApp: Express) {
       });
     }
     const msg = err instanceof Error ? err.message : String(err);
-    const isRateLimited = isMySqlConnectionLimitError(err);
     const isDbError =
       isRateLimited || /Access denied|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|Database|mysql|ER_/i.test(msg);
     if (req.path.startsWith('/api/')) {

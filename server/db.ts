@@ -802,11 +802,12 @@ class StoreManager {
 
     if (isMySqlConfigured()) {
       const defaults = createInitialState();
-      await ensureMySqlSchema(defaults);
-      const pool = getMySqlPool();
-      const conn = await pool.getConnection();
+      let conn: Awaited<ReturnType<ReturnType<typeof getMySqlPool>['getConnection']>> | null = null;
       let lockAcquired = false;
       try {
+        await ensureMySqlSchema(defaults);
+        const pool = getMySqlPool();
+        conn = await pool.getConnection();
         const [lockRows] = await conn.query<RowDataPacket[]>(
           "SELECT GET_LOCK('mrfqr_write_tx', 15) AS acquired"
         );
@@ -825,14 +826,18 @@ class StoreManager {
         this.lastMySqlLoadedAt = Date.now();
         return result;
       } catch (error) {
-        await conn.rollback().catch(() => {});
+        if (conn) {
+          await conn.rollback().catch(() => {});
+        }
         throw error;
       } finally {
         this.activeCounters = null;
-        if (lockAcquired) {
-          await conn.query("SELECT RELEASE_LOCK('mrfqr_write_tx')").catch(() => {});
+        if (conn) {
+          if (lockAcquired) {
+            await conn.query("SELECT RELEASE_LOCK('mrfqr_write_tx')").catch(() => {});
+          }
+          conn.release();
         }
-        conn.release();
         release();
       }
     }

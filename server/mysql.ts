@@ -173,10 +173,10 @@ export async function checkMySqlHealth(): Promise<boolean> {
   } catch (err) {
     const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code || '') : '';
     if (isMySqlConnectionLimitError(err)) {
-      global._mrfqrMysqlSchemaFailedUntil = now + 90000;
+      global._mrfqrMysqlSchemaFailedUntil = now + 300000;
     }
     global._mrfqrMysqlHealthCache = { ok: false, checkedAt: now, errorCode: code };
-    console.error('MySQL health check failed:', code || err);
+    console.warn('MySQL health check unavailable:', code || (err instanceof Error ? err.message : err));
     return false;
   }
 }
@@ -1019,11 +1019,12 @@ export async function ensureMySqlSchema(defaults: StoreState): Promise<void> {
     } catch (err) {
       global._mrfqrMysqlSchemaReady = undefined;
       const limitHit = isMySqlConnectionLimitError(err);
-      global._mrfqrMysqlSchemaFailedUntil = Date.now() + (limitHit ? 90000 : 20000);
-      console.error('Failed to initialize MySQL schema:', err);
+      global._mrfqrMysqlSchemaFailedUntil = Date.now() + (limitHit ? 300000 : 20000);
       if (limitHit) {
+        console.warn('MySQL hourly connection limit reached (ER_USER_LIMIT_REACHED). Pausing retries for 5m.');
         throw err;
       }
+      console.error('Failed to initialize MySQL schema:', err);
       const msg = err instanceof Error ? err.message : 'Database initialization failed.';
       throw new Error(`Database initialization failed: ${msg}`);
     } finally {
@@ -2383,7 +2384,7 @@ async function ensureStoredFilesSchema(): Promise<void> {
     } catch (err) {
       global._mrfqrMysqlFilesSchemaReady = undefined;
       global._mrfqrMysqlFilesSchemaFailedUntil =
-        Date.now() + (isMySqlConnectionLimitError(err) ? 90000 : 20000);
+        Date.now() + (isMySqlConnectionLimitError(err) ? 300000 : 20000);
       throw err;
     } finally {
       if (conn) conn.release();
