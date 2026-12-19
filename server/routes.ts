@@ -1841,6 +1841,7 @@ export function registerRoutes(rawApp: Express) {
       paymentInstructionsEn,
       merchantQrLabelAr,
       merchantQrLabelEn,
+      landingTheme,
     } = req.body ?? {};
     const cleanPhone =
       typeof whatsappNumber === 'string'
@@ -1871,10 +1872,14 @@ export function registerRoutes(rawApp: Express) {
       if (typeof merchantQrLabelEn === 'string') {
         state.salesSettings.merchantQrLabelEn = merchantQrLabelEn.trim().slice(0, 160);
       }
+      if (landingTheme === 'obsidian_gold' || landingTheme === 'classic_light') {
+        state.salesSettings.landingTheme = landingTheme;
+      }
       state.salesSettings.updatedAt = new Date().toISOString();
       writeAuditLog(state, 'admin', null, 'sales_settings.updated', 'sales_settings', 1, {
         whatsappNumber: state.salesSettings.whatsappNumber,
         hasMerchantQr: Boolean(state.salesSettings.merchantQrImageUrl),
+        landingTheme: state.salesSettings.landingTheme,
       });
       return state.salesSettings;
     });

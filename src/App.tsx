@@ -57,6 +57,7 @@ export default function App() {
     merchantQrImageUrl: null,
     merchantQrLabelAr: '',
     merchantQrLabelEn: '',
+    landingTheme: 'obsidian_gold',
   });
 
   useEffect(() => {
@@ -176,17 +177,20 @@ export default function App() {
   }
 
   const isLanding = !userToken && activeArea === 'app';
+  const landingTheme =
+    salesSettings.landingTheme === 'classic_light' ? 'classic_light' : 'obsidian_gold';
+  const isDarkLanding = isLanding && landingTheme === 'obsidian_gold';
 
   return (
     <div
       className={`min-h-screen flex flex-col ${
-        isLanding ? 'bg-[#09111D] text-[#F5F7FB]' : 'bg-[#F4F3EF] text-slate-900'
+        isDarkLanding ? 'bg-[#09111D] text-[#F5F7FB]' : 'bg-[#F4F3EF] text-slate-900'
       }`}
     >
       {/* Top Navigation Bar (Strict 3-Zone Contract) */}
       <header
         className={`h-[72px] shrink-0 sticky top-0 z-50 px-4 sm:px-6 text-[#F5F2EB] transition-colors ${
-          isLanding
+          isDarkLanding
             ? 'bg-[#09111D]/85 backdrop-blur-md border-b border-white/[0.08]'
             : 'bg-[#0B1221] border-b border-[#1E2C47]'
         }`}
@@ -199,7 +203,7 @@ export default function App() {
             className="inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D7B46A] rounded-md"
             style={{ fontFamily: "'Outfit', 'Tajawal', sans-serif" }}
           >
-            {isLanding ? (
+            {isDarkLanding ? (
               <span className="w-9 h-9 rounded-[10px] overflow-hidden bg-[#101A2B] border border-white/10 shadow-md inline-flex items-center justify-center shrink-0">
                 <img
                   src="/assets/aistudio/logo_1a07717b.png"
@@ -288,11 +292,19 @@ export default function App() {
                 <LogOut className="w-3.5 h-3.5" />
                 <span>{t.signOut}</span>
               </button>
-            ) : isLanding ? (
+            ) : isDarkLanding ? (
               <button
                 type="button"
                 onClick={() => scrollToSection('auth-section')}
                 className="hidden sm:inline-flex items-center px-4 py-2 text-xs font-bold text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 rounded-[10px] shadow-[0_8px_24px_rgba(59,111,245,0.3)] whitespace-nowrap shrink-0 transition-all cursor-pointer"
+              >
+                {locale === 'ar' ? 'تسجيل الدخول' : 'Sign in'}
+              </button>
+            ) : isLanding ? (
+              <button
+                type="button"
+                onClick={() => scrollToSection('auth-section')}
+                className="hidden sm:inline-flex items-center px-4 py-2 text-xs font-bold text-[#0B1221] bg-[#D9AE57] hover:bg-[#E4BE70] rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               >
                 {locale === 'ar' ? 'تسجيل الدخول' : 'Sign in'}
               </button>
@@ -326,6 +338,7 @@ export default function App() {
             locale={locale}
             plans={plans}
             packages={packages}
+            landingTheme={landingTheme}
             onAuthenticated={handleUserAuthenticated}
             onOpenDemo={() => openPublicBio('mrfcorb')}
           />
@@ -333,7 +346,7 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      {isLanding ? (
+      {isDarkLanding ? (
         <footer className="border-t border-white/[0.08] bg-[#09111D] text-[#9AA8BE] px-4 sm:px-6 py-10">
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between gap-10">
             <div className="max-w-sm space-y-3">

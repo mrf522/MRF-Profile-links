@@ -5,12 +5,14 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
   HardDrive,
   KeyRound,
   LogOut,
   MessageCircle,
+  Palette,
   Plus,
   QrCode,
   Search,
@@ -26,6 +28,7 @@ import {
 import type {
   CreditPackage,
   HostingerStorageStatus,
+  LandingTheme,
   LocaleCode,
   SalesSettings,
   SerialOrderRequestItem,
@@ -111,7 +114,7 @@ interface AdminConsoleProps {
   onCatalogUpdated: () => void;
 }
 
-type AdminTab = 'orders' | 'serials' | 'users' | 'catalog' | 'storage';
+type AdminTab = 'orders' | 'serials' | 'users' | 'catalog' | 'design' | 'storage';
 
 export function AdminConsole({
   locale,
@@ -133,6 +136,7 @@ export function AdminConsole({
   // Order fulfillment & merchant QR state
   const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
   const [uploadingMerchantQr, setUploadingMerchantQr] = useState(false);
+  const [switchingTheme, setSwitchingTheme] = useState<LandingTheme | null>(null);
   const [issuedOrderBanner, setIssuedOrderBanner] = useState<{
     orderCode: string;
     code: string;
@@ -617,6 +621,35 @@ export function AdminConsole({
     }
   };
 
+  const handleSwitchLandingTheme = async (nextTheme: LandingTheme) => {
+    if (!adminToken || switchingTheme) return;
+    setSwitchingTheme(nextTheme);
+    setErrorMessage(null);
+    setMessage(null);
+    try {
+      await apiRequest('/api/admin/sales-settings', {
+        method: 'PATCH',
+        token: adminToken,
+        body: { landingTheme: nextTheme },
+      });
+      setMessage(
+        nextTheme === 'classic_light'
+          ? locale === 'ar'
+            ? 'تم تفعيل التصميم الكلاسيكي الفاتح (الواجهة السابقة) للزوار فوراً.'
+            : 'Classic Light (previous UI) is now live for visitors.'
+          : locale === 'ar'
+            ? 'تم تفعيل تصميم Obsidian Gold (الواجهة الجديدة) للزوار فوراً.'
+            : 'Obsidian Gold (new dark UI) is now live for visitors.'
+      );
+      onCatalogUpdated();
+      await loadOverview();
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : 'Failed to switch landing design');
+    } finally {
+      setSwitchingTheme(null);
+    }
+  };
+
   const handleUploadMerchantQr = async (file: File) => {
     if (!adminToken) return;
     setUploadingMerchantQr(true);
@@ -891,6 +924,7 @@ export function AdminConsole({
                 { id: 'serials', label: locale === 'ar' ? 'الأرقام التسلسلية' : 'Serial Licenses', icon: KeyRound },
                 { id: 'users', label: locale === 'ar' ? 'المستخدمون والاشتراكات' : 'Users & Subs', icon: Users },
                 { id: 'catalog', label: locale === 'ar' ? 'الخطط والأسعار' : 'Plans & Packages', icon: Sliders },
+                { id: 'design', label: locale === 'ar' ? 'تصميم الواجهة' : 'Site Design', icon: Palette },
                 { id: 'storage', label: locale === 'ar' ? 'التخزين وسجل التدقيق' : 'Storage & Audit', icon: HardDrive },
               ] as const
             ).map((item) => {
@@ -1404,6 +1438,20 @@ export function AdminConsole({
               onUpdatePackage={handleUpdatePackage}
               onCreatePackage={handleCreatePackage}
               onDeletePackage={handleDeletePackage}
+            />
+          )}
+
+          {/* TAB: Site Design / Landing Page Theme Switcher */}
+          {tab === 'design' && (
+            <SiteDesignSection
+              locale={locale}
+              activeTheme={
+                overview.salesSettings.landingTheme === 'classic_light'
+                  ? 'classic_light'
+                  : 'obsidian_gold'
+              }
+              switchingTheme={switchingTheme}
+              onSelectTheme={handleSwitchLandingTheme}
             />
           )}
 
@@ -3047,3 +3095,279 @@ function PackageEditorRow({
     </div>
   );
 }
+
+interface SiteDesignSectionProps {
+  locale: LocaleCode;
+  activeTheme: LandingTheme;
+  switchingTheme: LandingTheme | null;
+  onSelectTheme: (theme: LandingTheme) => void;
+}
+
+function SiteDesignSection({
+  locale,
+  activeTheme,
+  switchingTheme,
+  onSelectTheme,
+}: SiteDesignSectionProps) {
+  const isAr = locale === 'ar';
+
+  const openHomePage = () => {
+    window.history.pushState({}, '', '/');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
+  const themes: {
+    id: LandingTheme;
+    title: string;
+    subtitle: string;
+    description: string;
+    highlights: string[];
+  }[] = [
+    {
+      id: 'obsidian_gold',
+      title: isAr ? 'أوبسيديان جولد (التصميم الجديد)' : 'Obsidian Gold (New Design)',
+      subtitle: isAr ? 'واجهة داكنة فاخرة بالذهبي والأزرق العميق' : 'Dark navy & gold flagship experience',
+      description: isAr
+        ? 'يتضمن شعار لاماسو، استوديو إطارات QR التفاعلي، معاينة هاتف @mrfcorb، ومعرض الاستخدامات المطبوعة مع قسم الأسئلة الشائعة.'
+        : 'Features the Lamassu badge, interactive mini QR frame studio, @mrfcorb phone preview, print gallery, and FAQ conversion band.',
+      highlights: isAr
+        ? ['خلفية كحلية داكنة #09111D', 'استوديو إطارات QR تفاعلي', 'خطوط Outfit و Tajawal']
+        : ['Deep obsidian #09111D canvas', 'Interactive mini QR frame studio', 'Outfit & Tajawal typography'],
+    },
+    {
+      id: 'classic_light',
+      title: isAr ? 'كلاسيك لايت (التصميم السابق)' : 'Classic Light (Previous UI)',
+      subtitle: isAr ? 'واجهة فاتحة مؤسسية بالرمادي الدافئ والكحلي' : 'Light corporate canvas with navy & gold accents',
+      description: isAr
+        ? 'التصميم السابق الكامل مع بطاقة تسجيل الدخول المباشرة في الأعلى، 4 قدرات أساسية، جدول الباقات، وحزم الرصيد الإضافية.'
+        : 'The previous light layout with an inline sign-in card in the hero, 4 core capabilities, licensing tiers, and add-on credit packs.',
+      highlights: isAr
+        ? ['خلفية فاتحة دافئة #F4F3EF', 'تسجيل دخول مباشر في الأعلى', 'نفس ميزة البصمة / Passkey']
+        : ['Warm light #F4F3EF canvas', 'Inline hero sign-in card', 'Includes Passkey biometric login'],
+    },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="bg-white border border-[#DFDCD2] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Palette className="w-4 h-4 text-[#966B1D]" />
+            <h2 className="text-base font-bold text-[#0B1221]">
+              {isAr ? 'تصميم الصفحة الرئيسية' : 'Landing Page Design'}
+            </h2>
+          </div>
+          <p className="text-xs text-slate-600 max-w-2xl">
+            {isAr
+              ? 'اختر الواجهة التي تظهر للزوار الجدد عند فتح الموقع. يتم تطبيق التغيير فوراً وحفظه لجميع المستخدمين دون التأثير على حساباتهم أو لوحة التحكم.'
+              : 'Choose which design visitors see on the home page. Changes save immediately and apply globally without affecting user accounts or dashboards.'}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={openHomePage}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B1221] bg-[#F4F3EF] hover:bg-[#ECEAE3] border border-[#D4D0C5] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <ExternalLink className="w-3.5 h-3.5 text-[#966B1D]" />
+          <span>{isAr ? 'معاينة الصفحة الرئيسية' : 'Preview Home Page'}</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {themes.map((item) => {
+          const isActive = activeTheme === item.id;
+          const isBusy = switchingTheme === item.id;
+          const isDark = item.id === 'obsidian_gold';
+
+          return (
+            <div
+              key={item.id}
+              onClick={() => {
+                if (!isActive && !switchingTheme) onSelectTheme(item.id);
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !isActive && !switchingTheme) {
+                  e.preventDefault();
+                  onSelectTheme(item.id);
+                }
+              }}
+              className={`group rounded-2xl border-2 bg-white overflow-hidden transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D9AE57] ${
+                isActive
+                  ? 'border-[#D9AE57] shadow-[0_8px_24px_rgba(11,18,33,0.08)]'
+                  : 'border-[#DFDCD2] hover:border-[#B8B1A0]'
+              }`}
+            >
+              {/* Visual Mini Mockup Preview */}
+              <div
+                className={`p-4 border-b border-[#DFDCD2] ${
+                  isDark ? 'bg-[#09111D]' : 'bg-[#F4F3EF]'
+                }`}
+              >
+                <div
+                  className={`rounded-xl overflow-hidden border ${
+                    isDark
+                      ? 'bg-[#0E1828] border-white/10'
+                      : 'bg-white border-[#DFDCD2]'
+                  }`}
+                >
+                  {/* Mini Header */}
+                  <div
+                    className={`px-3 py-2 flex items-center justify-between border-b ${
+                      isDark
+                        ? 'bg-[#09111D] border-white/10'
+                        : 'bg-[#0B1221] border-[#1E2C47]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-[#D9AE57]" />
+                      <span className="text-[10px] font-bold text-white tracking-tight">
+                        MRF-QR
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-6 h-1.5 rounded-full bg-white/25" />
+                      <span className="w-6 h-1.5 rounded-full bg-white/25" />
+                      <span
+                        className={`w-8 h-3 rounded ${
+                          isDark ? 'bg-[#4C82F7]' : 'bg-[#D9AE57]'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Mini Hero Body */}
+                  <div className="p-4 grid grid-cols-12 gap-3 items-center min-h-[126px]">
+                    <div className="col-span-7 space-y-2">
+                      <div
+                        className={`h-2.5 w-4/5 rounded ${
+                          isDark ? 'bg-white/85' : 'bg-[#0B1221]/85'
+                        }`}
+                      />
+                      <div
+                        className={`h-2.5 w-3/5 rounded ${
+                          isDark ? 'bg-[#D7B46A]' : 'bg-[#D9AE57]'
+                        }`}
+                      />
+                      <div
+                        className={`h-1.5 w-full rounded mt-2 ${
+                          isDark ? 'bg-white/20' : 'bg-slate-300'
+                        }`}
+                      />
+                      <div
+                        className={`h-1.5 w-4/5 rounded ${
+                          isDark ? 'bg-white/15' : 'bg-slate-200'
+                        }`}
+                      />
+                      <div className="flex items-center gap-2 pt-2">
+                        <span
+                          className={`h-4 w-16 rounded ${
+                            isDark ? 'bg-[#4C82F7]' : 'bg-[#0B1221]'
+                          }`}
+                        />
+                        <span
+                          className={`h-4 w-12 rounded border ${
+                            isDark
+                              ? 'border-white/20 bg-white/5'
+                              : 'border-[#D4D0C5] bg-white'
+                          }`}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="col-span-5">
+                      {isDark ? (
+                        <div className="rounded-lg border border-[#D7B46A]/40 bg-[#121F33] p-2.5 space-y-2">
+                          <div className="w-10 h-10 mx-auto rounded bg-white p-1 grid grid-cols-3 gap-0.5">
+                            <span className="bg-[#0B1221]" />
+                            <span className="bg-transparent" />
+                            <span className="bg-[#0B1221]" />
+                            <span className="bg-transparent" />
+                            <span className="bg-[#0B1221]" />
+                            <span className="bg-[#0B1221]" />
+                            <span className="bg-[#0B1221]" />
+                            <span className="bg-[#0B1221]" />
+                            <span className="bg-transparent" />
+                          </div>
+                          <div className="h-2 w-14 mx-auto rounded bg-[#D7B46A]/80" />
+                        </div>
+                      ) : (
+                        <div className="rounded-lg border border-[#DFDCD2] bg-[#FAF9F6] p-2.5 space-y-1.5">
+                          <div className="h-2 w-12 rounded bg-[#0B1221]/80" />
+                          <div className="h-3.5 w-full rounded bg-white border border-[#DFDCD2]" />
+                          <div className="h-3.5 w-full rounded bg-white border border-[#DFDCD2]" />
+                          <div className="h-4 w-full rounded bg-[#0B1221]" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card Copy & Action */}
+              <div className="p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#0B1221]">{item.title}</h3>
+                      <p className="text-[11px] font-medium text-[#966B1D]">{item.subtitle}</p>
+                    </div>
+                    {isActive && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 whitespace-nowrap shrink-0">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{isAr ? 'مُفعّل حالياً' : 'Active'}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-slate-600 leading-relaxed">{item.description}</p>
+
+                  <div className="pt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                    {item.highlights.map((h) => (
+                      <span key={h} className="inline-flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#D9AE57]" />
+                        <span>{h}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    disabled={isActive || Boolean(switchingTheme)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectTheme(item.id);
+                    }}
+                    className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[#F4F3EF] text-[#0B1221] border border-[#D4D0C5] cursor-default'
+                        : 'bg-[#0B1221] text-[#F5F2EB] hover:bg-[#16223B] cursor-pointer'
+                    }`}
+                  >
+                    {isActive ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>{isAr ? 'هذا التصميم ظاهر الآن للزوار' : 'Currently Live for Visitors'}</span>
+                      </>
+                    ) : isBusy ? (
+                      <span>{isAr ? 'جاري التبديل...' : 'Applying...'}</span>
+                    ) : (
+                      <span>
+                        {isAr ? 'تفعيل هذا التصميم' : 'Activate This Design'}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+

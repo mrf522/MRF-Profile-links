@@ -23,9 +23,16 @@ import {
   RefreshCw,
   UtensilsCrossed,
 } from 'lucide-react';
-import type { CreditPackage, LocaleCode, SubscriptionPlan, UserSummary } from '../types';
+import type {
+  CreditPackage,
+  LandingTheme,
+  LocaleCode,
+  SubscriptionPlan,
+  UserSummary,
+} from '../types';
 import { apiRequest, ApiError } from '../lib/api';
 import { formatPasskeyError, isPasskeySupported, loginWithPasskey } from '../lib/passkey';
+import { ClassicLandingView } from './ClassicLandingView';
 
 interface LandingAuthViewProps {
   locale: LocaleCode;
@@ -33,17 +40,42 @@ interface LandingAuthViewProps {
   packages: CreditPackage[];
   onAuthenticated: (token: string, summary: UserSummary) => void;
   onOpenDemo?: () => void;
+  landingTheme?: LandingTheme;
 }
 
 type MiniFrameStyle = 'solid' | 'double' | 'corners';
 
-export function LandingAuthView({
+export function LandingAuthView(props: LandingAuthViewProps) {
+  if (props.landingTheme === 'classic_light') {
+    return (
+      <ClassicLandingView
+        locale={props.locale}
+        plans={props.plans}
+        packages={props.packages}
+        onAuthenticated={props.onAuthenticated}
+        onOpenDemo={props.onOpenDemo}
+      />
+    );
+  }
+
+  return (
+    <ObsidianLandingView
+      locale={props.locale}
+      plans={props.plans}
+      packages={props.packages}
+      onAuthenticated={props.onAuthenticated}
+      onOpenDemo={props.onOpenDemo}
+    />
+  );
+}
+
+function ObsidianLandingView({
   locale,
   plans = [],
   packages = [],
   onAuthenticated,
   onOpenDemo,
-}: LandingAuthViewProps) {
+}: Omit<LandingAuthViewProps, 'landingTheme'>) {
   const safePlans = Array.isArray(plans) ? plans : [];
   const safePackages = Array.isArray(packages) ? packages : [];
   const isAr = locale === 'ar';

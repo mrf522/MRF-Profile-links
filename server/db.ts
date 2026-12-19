@@ -272,6 +272,8 @@ export interface AdminConfigRecord {
   preferredLocale: LocaleCode;
 }
 
+export type LandingTheme = 'obsidian_gold' | 'classic_light';
+
 export interface SalesSettingsRecord {
   whatsappNumber: string;
   telegramHandle: string;
@@ -280,6 +282,7 @@ export interface SalesSettingsRecord {
   merchantQrImageUrl: string | null;
   merchantQrLabelAr: string;
   merchantQrLabelEn: string;
+  landingTheme: LandingTheme;
   updatedAt: string;
 }
 
@@ -504,6 +507,7 @@ function createInitialState(): StoreState {
       merchantQrImageUrl: null,
       merchantQrLabelAr: 'امسح رمز QR للدفع المباشر (QiCard / المحافظ الإلكترونية)',
       merchantQrLabelEn: 'Scan Merchant QR Code to Pay (QiCard)',
+      landingTheme: 'obsidian_gold',
       updatedAt: new Date().toISOString(),
     },
     users: [],
@@ -685,6 +689,10 @@ class StoreManager {
         salesSettings: {
           ...defaults.salesSettings,
           ...(parsed.salesSettings ?? {}),
+          landingTheme:
+            parsed.salesSettings?.landingTheme === 'classic_light'
+              ? 'classic_light'
+              : 'obsidian_gold',
         },
         serialOrderRequests: parsed.serialOrderRequests ?? [],
         bioProfiles: (parsed.bioProfiles ?? []).map((bp) => ({

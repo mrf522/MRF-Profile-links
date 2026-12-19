@@ -180,6 +180,8 @@ export interface OrderItem {
   createdAt: string;
 }
 
+export type LandingTheme = 'obsidian_gold' | 'classic_light';
+
 export interface SalesSettings {
   whatsappNumber: string;
   telegramHandle: string;
@@ -188,6 +190,7 @@ export interface SalesSettings {
   merchantQrImageUrl?: string | null;
   merchantQrLabelAr?: string;
   merchantQrLabelEn?: string;
+  landingTheme?: LandingTheme;
   updatedAt?: string;
 }
 
