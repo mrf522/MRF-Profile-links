@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AnalyticsRange,
   CreditPackage,
   CreditTransactionItem,
   LocaleCode,
@@ -39,8 +40,11 @@ import type {
 import { getCopy } from '../i18n/translations';
 import { apiRequest, ApiError } from '../lib/api';
 import { buildTelegramUrl, buildWhatsAppUrl } from '../lib/whatsapp';
+import { downloadCsvFile } from '../lib/csvExport';
 import { QrPreviewImage } from './QrPreviewSvg';
 import { BioBuilderStudio } from './BioBuilderStudio';
+import { AnalyticsTrendChart } from './AnalyticsTrendChart';
+import { QrPosterStudioModal } from './QrPosterStudioModal';
 import {
   EmptyDocsArtwork,
   PdfToQrEmblem,
@@ -114,8 +118,12 @@ export function UserDashboard({
 
   // Analytics modal
   const [analyticsTarget, setAnalyticsTarget] = useState<PdfDocumentItem | null>(null);
+  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>('30d');
   const [analyticsData, setAnalyticsData] = useState<QrAnalyticsData | null>(null);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
+
+  // Branded QR Poster Studio modal
+  const [posterTarget, setPosterTarget] = useState<PdfDocumentItem | null>(null);
 
   // Serial purchase request & redemption
   const [selectedOrderTarget, setSelectedOrderTarget] = useState<string>('');
@@ -362,26 +370,53 @@ export function UserDashboard({
     }
   };
 
-  const openAnalytics = async (doc: PdfDocumentItem) => {
-    setAnalyticsTarget(doc);
-    setAnalyticsData(null);
+  const fetchPdfAnalytics = async (doc: PdfDocumentItem, range: AnalyticsRange) => {
     setLoadingAnalytics(true);
     try {
-      const data = await apiRequest<QrAnalyticsData>(`/api/pdfs/${doc.id}/analytics`, {
-        token,
-      });
+      const data = await apiRequest<QrAnalyticsData>(
+        `/api/pdfs/${doc.id}/analytics?range=${range}`,
+        { token }
+      );
       setAnalyticsData(data);
     } catch {
       setAnalyticsData({
+        range,
         totalScans: 0,
         uniqueVisitors: 0,
         devices: {},
         osCounts: {},
+        browserCounts: {},
+        refererCounts: {},
+        timeSeries: [],
+        peakHours: [],
         recentEvents: [],
       });
     } finally {
       setLoadingAnalytics(false);
     }
+  };
+
+  const openAnalytics = async (doc: PdfDocumentItem) => {
+    setAnalyticsTarget(doc);
+    setAnalyticsData(null);
+    await fetchPdfAnalytics(doc, analyticsRange);
+  };
+
+  const handlePdfRangeChange = async (nextRange: AnalyticsRange) => {
+    setAnalyticsRange(nextRange);
+    if (analyticsTarget) {
+      await fetchPdfAnalytics(analyticsTarget, nextRange);
+    }
+  };
+
+  const handleExportPdfCsv = () => {
+    if (!analyticsTarget || !analyticsData) return;
+    const rows = (analyticsData.timeSeries || []).map((pt) => [pt.date, pt.scans]);
+    downloadCsvFile(
+      `mrfqr-pdf-${analyticsTarget.documentToken}-${analyticsRange}`,
+      ['Date (UTC)', 'Scans'],
+      rows
+    );
   };
 
   const parsedSelectedTarget = useMemo(() => {
@@ -888,6 +923,16 @@ export function UserDashboard({
                         <Download className="w-3.5 h-3.5" />
                         <span>{t.downloadPng}</span>
                       </button>
+                      {doc.qr ? (
+                        <button
+                          type="button"
+                          onClick={() => setPosterTarget(doc)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#7A5412] bg-[#FBF6EB] border border-[#E7CFA0] rounded-lg hover:bg-[#F5EBD4] whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                          <span>{locale === 'ar' ? 'ملصق QR' : 'Poster Studio'}</span>
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => {
@@ -1716,7 +1761,7 @@ export function UserDashboard({
       {/* MODAL: Scan Analytics */}
       {analyticsTarget && (
         <div className="fixed inset-0 z-50 bg-[#0B1221]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#DFDCD2] rounded-xl max-w-lg w-full p-6 max-h-[85vh] overflow-y-auto shadow-xl">
+          <div className="bg-white border border-[#DFDCD2] rounded-xl max-w-3xl w-full p-6 max-h-[88vh] overflow-y-auto shadow-xl">
             <div className="flex items-center justify-between gap-2 mb-4">
               <h3 className="text-base font-bold text-[#0B1221] truncate">
                 {t.analytics} · {analyticsTarget.title}
@@ -1730,9 +1775,9 @@ export function UserDashboard({
               </button>
             </div>
 
-            {loadingAnalytics || !analyticsData ? (
+            {!analyticsData && loadingAnalytics ? (
               <p className="text-xs text-slate-500 py-6 text-center">Loading...</p>
-            ) : (
+            ) : analyticsData ? (
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-[#F8F7F4] border border-[#DFDCD2] rounded-lg p-3.5">
@@ -1749,7 +1794,28 @@ export function UserDashboard({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 text-xs">
+                <AnalyticsTrendChart
+                  locale={locale}
+                  range={analyticsRange}
+                  onRangeChange={(next) => void handlePdfRangeChange(next)}
+                  title={locale === 'ar' ? 'مسحات المستند اليومية' : 'Daily Document Scans'}
+                  points={(analyticsData.timeSeries || []).map((pt) => ({
+                    date: pt.date,
+                    scans: pt.scans,
+                  }))}
+                  series={[
+                    {
+                      key: 'scans',
+                      label: locale === 'ar' ? 'مسحات QR' : 'QR Scans',
+                      color: '#1E40AF',
+                    },
+                  ]}
+                  peakHours={analyticsData.peakHours || []}
+                  onExportCsv={handleExportPdfCsv}
+                  loading={loadingAnalytics}
+                />
+
+                <div className="grid sm:grid-cols-3 gap-3 text-xs">
                   <div className="border border-[#DFDCD2] rounded-lg p-3.5">
                     <div className="font-semibold text-[#0B1221] mb-2">{t.devicesBreakdown}</div>
                     {Object.keys(analyticsData.devices).length === 0 ? (
@@ -1757,7 +1823,7 @@ export function UserDashboard({
                     ) : (
                       Object.entries(analyticsData.devices).map(([k, v]) => (
                         <div key={k} className="flex justify-between py-0.5">
-                          <span className="text-slate-600">{k}</span>
+                          <span className="text-slate-600 capitalize">{k}</span>
                           <span className="font-mono tabular-nums font-semibold">{v}</span>
                         </div>
                       ))
@@ -1769,6 +1835,21 @@ export function UserDashboard({
                       <span className="text-slate-400">—</span>
                     ) : (
                       Object.entries(analyticsData.osCounts).map(([k, v]) => (
+                        <div key={k} className="flex justify-between py-0.5">
+                          <span className="text-slate-600">{k}</span>
+                          <span className="font-mono tabular-nums font-semibold">{v}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <div className="border border-[#DFDCD2] rounded-lg p-3.5">
+                    <div className="font-semibold text-[#0B1221] mb-2">
+                      {locale === 'ar' ? 'المتصفحات' : 'Browsers'}
+                    </div>
+                    {Object.keys(analyticsData.browserCounts || {}).length === 0 ? (
+                      <span className="text-slate-400">—</span>
+                    ) : (
+                      Object.entries(analyticsData.browserCounts || {}).map(([k, v]) => (
                         <div key={k} className="flex justify-between py-0.5">
                           <span className="text-slate-600">{k}</span>
                           <span className="font-mono tabular-nums font-semibold">{v}</span>
@@ -1798,9 +1879,28 @@ export function UserDashboard({
                   )}
                 </div>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
+      )}
+
+      {/* MODAL: Branded QR Poster Studio for PDF Document */}
+      {posterTarget && posterTarget.qr && (
+        <QrPosterStudioModal
+          isOpen={Boolean(posterTarget)}
+          onClose={() => setPosterTarget(null)}
+          locale={locale}
+          targetUrl={posterTarget.qr.publicUrl}
+          defaultTitle={posterTarget.title}
+          defaultSubtitle={
+            locale === 'ar'
+              ? 'امسح الرمز لفتح المستند مباشرة'
+              : 'Scan to open the PDF document'
+          }
+          defaultFgHex={posterTarget.qr.foregroundHex}
+          defaultBgHex={posterTarget.qr.backgroundHex}
+          fileSlug={posterTarget.documentToken}
+        />
       )}
     </div>
   );

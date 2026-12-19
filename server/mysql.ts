@@ -6,6 +6,8 @@ import type {
   BioBlockType,
   BioButtonStyle,
   BioEventRecord,
+  BioInquiryRecord,
+  BioInquiryStatus,
   BioLinkRecord,
   BioProfileRecord,
   BioSocialItem,
@@ -680,7 +682,7 @@ const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS \`bio_links\` (
     \`id\` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     \`bio_profile_id\` BIGINT UNSIGNED NOT NULL,
-    \`block_type\` ENUM('link', 'header', 'video_embed', 'audio_embed', 'pdf_document') NOT NULL DEFAULT 'link',
+    \`block_type\` ENUM('link', 'header', 'video_embed', 'audio_embed', 'pdf_document', 'inquiry_form') NOT NULL DEFAULT 'link',
     \`icon_key\` VARCHAR(40) NULL DEFAULT NULL,
     \`title\` VARCHAR(191) NOT NULL,
     \`subtitle\` VARCHAR(255) NOT NULL DEFAULT '',
@@ -722,6 +724,27 @@ const SCHEMA_STATEMENTS: string[] = [
       FOREIGN KEY (\`bio_profile_id\`) REFERENCES \`bio_profiles\` (\`id\`)
       ON DELETE CASCADE ON UPDATE RESTRICT,
     CONSTRAINT \`fk_be_link\`
+      FOREIGN KEY (\`bio_link_id\`) REFERENCES \`bio_links\` (\`id\`)
+      ON DELETE SET NULL ON UPDATE RESTRICT
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS \`bio_inquiries\` (
+    \`id\` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    \`bio_profile_id\` BIGINT UNSIGNED NOT NULL,
+    \`bio_link_id\` BIGINT UNSIGNED NULL,
+    \`sender_name\` VARCHAR(120) NOT NULL,
+    \`sender_contact\` VARCHAR(160) NOT NULL,
+    \`message\` TEXT NOT NULL,
+    \`status\` ENUM('new', 'handled') NOT NULL DEFAULT 'new',
+    \`visitor_ip_hash\` CHAR(64) NOT NULL,
+    \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (\`id\`),
+    KEY \`idx_bi_profile_created\` (\`bio_profile_id\`, \`created_at\`),
+    KEY \`idx_bi_link\` (\`bio_link_id\`),
+    CONSTRAINT \`fk_bi_profile\`
+      FOREIGN KEY (\`bio_profile_id\`) REFERENCES \`bio_profiles\` (\`id\`)
+      ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT \`fk_bi_link\`
       FOREIGN KEY (\`bio_link_id\`) REFERENCES \`bio_links\` (\`id\`)
       ON DELETE SET NULL ON UPDATE RESTRICT
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
@@ -797,6 +820,18 @@ export async function ensureMySqlSchema(defaults: StoreState): Promise<void> {
       if (!bpColNames.has('avatar_size')) {
         await conn.query(
           `ALTER TABLE bio_profiles ADD COLUMN avatar_size SMALLINT UNSIGNED NOT NULL DEFAULT 96 AFTER avatar_shape`
+        );
+      }
+
+      // Ensure bio_links.block_type ENUM includes 'inquiry_form'
+      const [blockTypeRows] = await conn.query<RowDataPacket[]>(
+        `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bio_links' AND COLUMN_NAME = 'block_type'`
+      );
+      const blockTypeDef = String(blockTypeRows[0]?.COLUMN_TYPE || '').toLowerCase();
+      if (blockTypeDef && !blockTypeDef.includes("'inquiry_form'")) {
+        await conn.query(
+          `ALTER TABLE bio_links MODIFY COLUMN block_type ENUM('link', 'header', 'video_embed', 'audio_embed', 'pdf_document', 'inquiry_form') NOT NULL DEFAULT 'link'`
         );
       }
 
@@ -932,6 +967,7 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
     [bioProfileRows],
     [bioLinkRows],
     [bioEventRows],
+    [bioInquiryRows],
     [auditRows],
     [rateRows],
   ] = await Promise.all([
@@ -957,6 +993,7 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
     conn.query<RowDataPacket[]>('SELECT * FROM bio_profiles ORDER BY id ASC'),
     conn.query<RowDataPacket[]>('SELECT * FROM bio_links ORDER BY sort_order ASC, id ASC'),
     conn.query<RowDataPacket[]>('SELECT * FROM bio_events ORDER BY id ASC'),
+    conn.query<RowDataPacket[]>('SELECT * FROM bio_inquiries ORDER BY id DESC'),
     conn.query<RowDataPacket[]>('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 500'),
     conn.query<RowDataPacket[]>('SELECT * FROM rate_limits'),
   ]);
@@ -1300,6 +1337,18 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
     createdAt: fromMysqlDateTimeRequired(r.created_at),
   }));
 
+  const bioInquiries: BioInquiryRecord[] = bioInquiryRows.map((r) => ({
+    id: Number(r.id),
+    bioProfileId: Number(r.bio_profile_id),
+    bioLinkId: r.bio_link_id !== null ? Number(r.bio_link_id) : null,
+    senderName: String(r.sender_name || ''),
+    senderContact: String(r.sender_contact || ''),
+    message: String(r.message || ''),
+    status: (r.status === 'handled' ? 'handled' : 'new') as BioInquiryStatus,
+    visitorIpHash: String(r.visitor_ip_hash || ''),
+    createdAt: fromMysqlDateTimeRequired(r.created_at),
+  }));
+
   const rateLimits: RateLimitRecord[] = rateRows.map((r) => ({
     bucketKey: String(r.bucket_key),
     attempts: Number(r.attempts),
@@ -1328,6 +1377,7 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
       bioProfiles: maxId(bioProfiles),
       bioLinks: maxId(bioLinks),
       bioEvents: maxId(bioEvents),
+      bioInquiries: maxId(bioInquiries),
       auditLogs: maxId(auditLogs),
     },
     adminConfig,
@@ -1353,6 +1403,7 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
     bioProfiles,
     bioLinks,
     bioEvents,
+    bioInquiries,
     auditLogs,
     rateLimits,
   };
@@ -1438,6 +1489,7 @@ export async function persistDiffToMySql(
   const bioProfilesDiff = diffByKey(before.bioProfiles, after.bioProfiles, (r) => r.id);
   const bioLinksDiff = diffByKey(before.bioLinks, after.bioLinks, (r) => r.id);
   const bioEventsDiff = diffByKey(before.bioEvents, after.bioEvents, (r) => r.id);
+  const bioInquiriesDiff = diffByKey(before.bioInquiries, after.bioInquiries, (r) => r.id);
   const auditsDiff = diffByKey(before.auditLogs, after.auditLogs, (r) => r.id);
   const ratesDiff = diffByKey(before.rateLimits, after.rateLimits, (r) => r.bucketKey);
 
@@ -1827,6 +1879,23 @@ export async function persistDiffToMySql(
       ]
     );
   }
+  for (const bi of bioInquiriesDiff.inserted) {
+    await conn.query(
+      `INSERT INTO bio_inquiries (id, bio_profile_id, bio_link_id, sender_name, sender_contact, message, status, visitor_ip_hash, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        bi.id,
+        bi.bioProfileId,
+        bi.bioLinkId,
+        bi.senderName,
+        bi.senderContact,
+        bi.message,
+        bi.status,
+        bi.visitorIpHash,
+        toMysqlDateTime(bi.createdAt),
+      ]
+    );
+  }
   for (const log of auditsDiff.inserted) {
     await conn.query(
       `INSERT INTO audit_logs (id, actor_type, actor_id, action, target_type, target_id, metadata_json, created_at)
@@ -2039,6 +2108,12 @@ export async function persistDiffToMySql(
       ]
     );
   }
+  for (const bi of bioInquiriesDiff.updated) {
+    await conn.query(
+      `UPDATE bio_inquiries SET status = ? WHERE id = ?`,
+      [bi.status, bi.id]
+    );
+  }
   for (const rl of ratesDiff.updated) {
     await conn.query(
       `UPDATE rate_limits SET attempts = ?, window_reset_at = ?, blocked_until = ? WHERE bucket_key = ?`,
@@ -2047,6 +2122,9 @@ export async function persistDiffToMySql(
   }
 
   // 4. Deletions in child-before-parent FK order
+  for (const id of bioInquiriesDiff.deletedKeys) {
+    await conn.query('DELETE FROM bio_inquiries WHERE id = ?', [id]);
+  }
   for (const id of bioEventsDiff.deletedKeys) {
     await conn.query('DELETE FROM bio_events WHERE id = ?', [id]);
   }

@@ -312,7 +312,14 @@ export type BioThemePreset =
   | 'forest_slate'
   | 'pure_monochrome';
 export type BioButtonStyle = 'sharp' | 'soft' | 'pill';
-export type BioBlockType = 'link' | 'header' | 'video_embed' | 'audio_embed' | 'pdf_document';
+export type BioBlockType =
+  | 'link'
+  | 'header'
+  | 'video_embed'
+  | 'audio_embed'
+  | 'pdf_document'
+  | 'inquiry_form';
+export type BioInquiryStatus = 'new' | 'handled';
 export type BioSocialPlatform =
   | 'instagram'
   | 'x'
@@ -396,6 +403,18 @@ export interface BioEventRecord {
   createdAt: string;
 }
 
+export interface BioInquiryRecord {
+  id: number;
+  bioProfileId: number;
+  bioLinkId: number | null;
+  senderName: string;
+  senderContact: string;
+  message: string;
+  status: BioInquiryStatus;
+  visitorIpHash: string;
+  createdAt: string;
+}
+
 export interface StoreState {
   counters: Record<string, number>;
   adminConfig: AdminConfigRecord;
@@ -421,6 +440,7 @@ export interface StoreState {
   bioProfiles: BioProfileRecord[];
   bioLinks: BioLinkRecord[];
   bioEvents: BioEventRecord[];
+  bioInquiries: BioInquiryRecord[];
   auditLogs: AuditLogRecord[];
   rateLimits: RateLimitRecord[];
 }
@@ -450,6 +470,7 @@ function createInitialState(): StoreState {
       bioProfiles: 0,
       bioLinks: 0,
       bioEvents: 0,
+      bioInquiries: 0,
       auditLogs: 0,
     },
     adminConfig: {
@@ -605,6 +626,7 @@ function createInitialState(): StoreState {
     bioProfiles: [],
     bioLinks: [],
     bioEvents: [],
+    bioInquiries: [],
     auditLogs: [],
     rateLimits: [],
   };
@@ -659,6 +681,7 @@ class StoreManager {
         })),
         bioLinks: parsed.bioLinks ?? [],
         bioEvents: parsed.bioEvents ?? [],
+        bioInquiries: parsed.bioInquiries ?? [],
       };
     } catch {
       const initial = createInitialState();

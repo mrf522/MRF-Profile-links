@@ -25,8 +25,10 @@ import {
   EyeOff,
   FileText,
   Headphones,
+  Inbox,
   Link2,
   Mail,
+  MessageSquare,
   Palette,
   Pencil,
   Play,
@@ -35,6 +37,7 @@ import {
   RectangleHorizontal,
   RefreshCw,
   Save,
+  Search,
   Sparkles,
   Square,
   Star,
@@ -46,11 +49,13 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AnalyticsRange,
   BioActivePdfOption,
   BioAnalyticsData,
   BioAvatarShape,
   BioBlockType,
   BioButtonStyle,
+  BioInquiryItem,
   BioLinkIconKey,
   BioLinkItem,
   BioProfile,
@@ -64,6 +69,7 @@ import type {
 } from '../types';
 import { getCopy } from '../i18n/translations';
 import { apiRequest, ApiError } from '../lib/api';
+import { downloadCsvFile } from '../lib/csvExport';
 import {
   BIO_ICON_OPTIONS,
   BIO_THEMES,
@@ -75,6 +81,8 @@ import { PublicBioPage } from './PublicBioPage';
 import { BioSocialIcon } from './BioSocialIcon';
 import { BioLinkBadge } from './BioLinkBadge';
 import { QrPreviewImage } from './QrPreviewSvg';
+import { AnalyticsTrendChart } from './AnalyticsTrendChart';
+import { QrPosterStudioModal } from './QrPosterStudioModal';
 
 export type BioStudioTab = 'bio_hub' | 'bio_share' | 'bio_analytics';
 
@@ -194,7 +202,8 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Editor sub-navigation & media upload state
-  const [hubSubTab, setHubSubTab] = useState<'links' | 'profile' | 'design'>('links');
+  const [hubSubTab, setHubSubTab] = useState<'links' | 'profile' | 'design' | 'inquiries'>('links');
+  const [posterOpen, setPosterOpen] = useState(false);
   const [showAdvancedAdd, setShowAdvancedAdd] = useState(false);
   const [showAvatarUrlInput, setShowAvatarUrlInput] = useState(false);
   const [avatarPreviewFailed, setAvatarPreviewFailed] = useState(false);
@@ -237,8 +246,17 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
   const [includeQrInSig, setIncludeQrInSig] = useState(true);
 
   // Bio analytics state
+  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>('30d');
   const [analytics, setAnalytics] = useState<BioAnalyticsData | null>(null);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
+
+  // Inquiries inbox state
+  const [inquiries, setInquiries] = useState<BioInquiryItem[]>([]);
+  const [unreadInquiries, setUnreadInquiries] = useState(0);
+  const [loadingInquiries, setLoadingInquiries] = useState(false);
+  const [inquiryFilter, setInquiryFilter] = useState<'all' | 'new' | 'handled'>('all');
+  const [inquirySearch, setInquirySearch] = useState('');
+  const [confirmDeleteInquiryId, setConfirmDeleteInquiryId] = useState<number | null>(null);
 
   const syncDraftFromProfile = useCallback((p: BioProfile) => {
     setProfile(p);
@@ -278,12 +296,16 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
         profile: BioProfile;
         links: BioLinkItem[];
         activePdfs: BioActivePdfOption[];
+        unreadInquiries?: number;
         publicUrl: string;
         qrTargetUrl: string;
         hostingerStorage?: HostingerStorageStatus;
       }>('/api/bio/profile', { token });
       syncDraftFromProfile(res.profile);
       setLinks(Array.isArray(res.links) ? res.links : []);
+      if (typeof res.unreadInquiries === 'number') {
+        setUnreadInquiries(res.unreadInquiries);
+      }
       const pdfs = Array.isArray(res.activePdfs) ? res.activePdfs : [];
       setActivePdfs(pdfs);
       if (pdfs.length > 0 && newBlockPdfId === '') {
@@ -302,11 +324,18 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
     }
   }, [token, syncDraftFromProfile, newBlockPdfId]);
 
-  const loadAnalytics = useCallback(async () => {
+  const loadAnalytics = useCallback(async (rangeOverride?: AnalyticsRange) => {
+    const activeRange = rangeOverride || analyticsRange;
     setLoadingAnalytics(true);
     try {
-      const res = await apiRequest<BioAnalyticsData>('/api/bio/analytics', { token });
+      const res = await apiRequest<BioAnalyticsData>(
+        `/api/bio/analytics?range=${activeRange}`,
+        { token }
+      );
       setAnalytics(res);
+      if (typeof res.unreadInquiries === 'number') {
+        setUnreadInquiries(res.unreadInquiries);
+      }
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -315,7 +344,95 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
     } finally {
       setLoadingAnalytics(false);
     }
-  }, [token]);
+  }, [token, analyticsRange]);
+
+  const loadInquiries = useCallback(async (filterOverride?: 'all' | 'new' | 'handled') => {
+    const status = filterOverride || inquiryFilter;
+    setLoadingInquiries(true);
+    try {
+      const res = await apiRequest<{
+        total: number;
+        unreadCount: number;
+        items: BioInquiryItem[];
+      }>(`/api/bio/inquiries?status=${status}`, { token });
+      setInquiries(Array.isArray(res.items) ? res.items : []);
+      setUnreadInquiries(res.unreadCount || 0);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Unable to load inquiries',
+      });
+    } finally {
+      setLoadingInquiries(false);
+    }
+  }, [token, inquiryFilter]);
+
+  const handleToggleInquiryStatus = async (inq: BioInquiryItem) => {
+    const nextStatus = inq.status === 'new' ? 'handled' : 'new';
+    try {
+      const res = await apiRequest<{ id: number; status: 'new' | 'handled'; unreadCount: number }>(
+        `/api/bio/inquiries/${inq.id}`,
+        { method: 'PATCH', token, body: { status: nextStatus } }
+      );
+      setUnreadInquiries(res.unreadCount);
+      setInquiries((prev) =>
+        inquiryFilter === 'all'
+          ? prev.map((item) => (item.id === inq.id ? { ...item, status: res.status } : item))
+          : prev.filter((item) => item.id !== inq.id)
+      );
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Failed to update inquiry status',
+      });
+    }
+  };
+
+  const handleDeleteInquiry = async (id: number) => {
+    try {
+      const res = await apiRequest<{ ok: boolean; unreadCount: number }>(
+        `/api/bio/inquiries/${id}`,
+        { method: 'DELETE', token }
+      );
+      setUnreadInquiries(res.unreadCount);
+      setInquiries((prev) => prev.filter((item) => item.id !== id));
+      setConfirmDeleteInquiryId(null);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Failed to delete inquiry',
+      });
+    }
+  };
+
+  const handleExportBioCsv = () => {
+    if (!analytics) return;
+    const rows = (analytics.timeSeries || []).map((pt) => [
+      pt.date,
+      pt.views,
+      pt.qrScans,
+      pt.clicks,
+      pt.inquiries,
+    ]);
+    downloadCsvFile(
+      `mrfqr-bio-${profile?.handle || 'analytics'}-${analyticsRange}`,
+      ['Date (UTC)', 'Direct Views', 'QR Scans', 'Link Clicks', 'Inquiries'],
+      rows
+    );
+  };
+
+  const buildSafeReplyHref = (rawContact: string): string | null => {
+    const clean = rawContact.trim();
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+      return `mailto:${encodeURIComponent(clean)}`;
+    }
+    const digits = clean.replace(/[^0-9+]/g, '');
+    const numeric = digits.replace(/\+/g, '');
+    if (numeric.length >= 7 && numeric.length <= 16) {
+      return `https://wa.me/${numeric}`;
+    }
+    return null;
+  };
 
   useEffect(() => {
     loadBioProfile();
@@ -326,6 +443,12 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
       loadAnalytics();
     }
   }, [mode, loadAnalytics]);
+
+  useEffect(() => {
+    if (mode === 'bio_hub' && hubSubTab === 'inquiries') {
+      loadInquiries();
+    }
+  }, [mode, hubSubTab, loadInquiries]);
 
   useEffect(() => {
     setAvatarPreviewFailed(false);
@@ -936,8 +1059,8 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
         <div className="grid xl:grid-cols-[1.38fr_1fr] gap-6 items-start">
           {/* Left Editor Column */}
           <div className="space-y-4 min-w-0">
-            {/* Clean 3-Tab Sub-Navigation */}
-            <div className="bg-white border border-[#E2DFD7] rounded-xl p-1.5 grid grid-cols-3 gap-1.5">
+            {/* Clean 4-Tab Sub-Navigation */}
+            <div className="bg-white border border-[#E2DFD7] rounded-xl p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               {[
                 {
                   id: 'links' as const,
@@ -955,6 +1078,12 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                   label: locale === 'ar' ? 'المظهر والألوان' : 'Appearance',
                   icon: Palette,
                 },
+                {
+                  id: 'inquiries' as const,
+                  label: locale === 'ar' ? 'الرسائل' : 'Inquiries',
+                  icon: Inbox,
+                  count: unreadInquiries,
+                },
               ].map((sub) => {
                 const Icon = sub.icon;
                 const active = hubSubTab === sub.id;
@@ -963,7 +1092,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                     key={sub.id}
                     type="button"
                     onClick={() => setHubSubTab(sub.id)}
-                    className={`flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                       active
                         ? 'bg-[#0B1221] text-[#F5F2EB]'
                         : 'text-slate-600 hover:bg-[#F8F7F4] hover:text-[#0F172A]'
@@ -974,7 +1103,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                     {'count' in sub && typeof sub.count === 'number' && sub.count > 0 && (
                       <span
                         className={`font-mono text-[11px] tabular-nums ${
-                          active ? 'text-[#D9AE57]' : 'text-slate-400'
+                          active ? 'text-[#D9AE57]' : sub.id === 'inquiries' ? 'text-[#966B1D] font-bold' : 'text-slate-400'
                         }`}
                       >
                         ({sub.count})
@@ -1019,8 +1148,8 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                     </button>
                   </div>
 
-                  {/* Direct Block Type Selector Pills (Link & Video Prominent) */}
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {/* Direct Block Type Selector Pills */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                     {(
                       [
                         { id: 'link', label: t.bioBlockTypeLink, icon: Link2 },
@@ -1030,6 +1159,11 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                           icon: Play,
                         },
                         { id: 'pdf_document', label: t.bioBlockTypePdf, icon: FileText },
+                        {
+                          id: 'inquiry_form',
+                          label: locale === 'ar' ? 'نموذج تواصل' : 'Inquiry Form',
+                          icon: MessageSquare,
+                        },
                         { id: 'audio_embed', label: t.bioBlockTypeAudio, icon: Headphones },
                         { id: 'header', label: t.bioBlockTypeHeader, icon: Type },
                       ] as const
@@ -1041,7 +1175,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                           key={item.id}
                           type="button"
                           onClick={() => setNewBlockType(item.id)}
-                          className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                          className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
                             active
                               ? 'bg-[#0B1221] text-[#F5F2EB] border-[#0B1221]'
                               : 'bg-[#F8F7F4] text-slate-700 border-[#E2DFD7] hover:bg-[#ECEAE3]'
@@ -1101,13 +1235,17 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                                 ? locale === 'ar'
                                   ? 'مثال: فيديو تعريفي عن خدماتنا'
                                   : 'e.g. Company Promo Video'
-                                : newBlockType === 'header'
+                                : newBlockType === 'inquiry_form'
                                   ? locale === 'ar'
-                                    ? 'مثال: مشاريعي وملفاتي'
-                                    : 'e.g. Featured Work'
-                                  : locale === 'ar'
-                                    ? linkHint.defaultTitleAr || 'مثال: واتساب أو موقعنا على الخريطة'
-                                    : linkHint.defaultTitleEn || 'e.g. WhatsApp or Instagram'
+                                    ? 'مثال: احجز استشارة أو أرسل استفسارك'
+                                    : 'e.g. Send an Inquiry'
+                                  : newBlockType === 'header'
+                                    ? locale === 'ar'
+                                      ? 'مثال: مشاريعي وملفاتي'
+                                      : 'e.g. Featured Work'
+                                    : locale === 'ar'
+                                      ? linkHint.defaultTitleAr || 'مثال: واتساب أو موقعنا على الخريطة'
+                                      : linkHint.defaultTitleEn || 'e.g. WhatsApp or Instagram'
                             }
                             className="w-full px-3.5 py-2.5 text-sm bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
                           />
@@ -1184,6 +1322,22 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                                 className="w-full min-w-0 px-3 py-2.5 text-sm font-mono bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
                               />
                             </div>
+                          </div>
+                        ) : newBlockType === 'inquiry_form' ? (
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                              {locale === 'ar'
+                                ? 'رابط/رقم واتساب اختياري للمحادثة المباشرة'
+                                : 'Optional WhatsApp / Direct Chat URL'}
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={newBlockUrl}
+                              onChange={(e) => setNewBlockUrl(e.target.value)}
+                              placeholder="0770... or https://wa.me/..."
+                              className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
+                            />
                           </div>
                         ) : newBlockType !== 'header' ? (
                           <div>
@@ -1373,6 +1527,10 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                               <span className="w-10 h-10 rounded-xl bg-white border border-[#E2DFD7] flex items-center justify-center text-[#1E40AF] shrink-0">
                                 <Type className="w-4 h-4" />
                               </span>
+                            ) : item.blockType === 'inquiry_form' ? (
+                              <span className="w-10 h-10 rounded-xl bg-[#FBF6EB] border border-[#E7CFA0] flex items-center justify-center text-[#966B1D] shrink-0">
+                                <MessageSquare className="w-4 h-4" />
+                              </span>
                             ) : (
                               <BioLinkBadge
                                 url={item.resolvedUrl || item.url}
@@ -1476,6 +1634,226 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                     </div>
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* SUB-TAB 4: INQUIRIES INBOX */}
+            {hubSubTab === 'inquiries' && (
+              <div className="bg-white border border-[#E2DFD7] rounded-xl p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
+                      <Inbox className="w-4 h-4 text-[#966B1D]" />
+                      <span>{locale === 'ar' ? 'صندوق الرسائل والاستفسارات' : 'Inquiries Inbox'}</span>
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {locale === 'ar'
+                        ? 'الرسائل المرسلة من نموذج التواصل في صفحتك'
+                        : 'Messages submitted from inquiry form blocks on your Bio page'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadInquiries()}
+                    disabled={loadingInquiries}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0F172A] bg-[#F8F7F4] border border-[#E2DFD7] hover:bg-[#ECEAE3] rounded-lg cursor-pointer whitespace-nowrap"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingInquiries ? 'animate-spin' : ''}`} />
+                    <span>{locale === 'ar' ? 'تحديث' : 'Refresh'}</span>
+                  </button>
+                </div>
+
+                {/* Filter + Search */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="inline-flex items-center rounded-lg border border-[#E2DFD7] bg-[#F8F7F4] p-0.5">
+                    {(['all', 'new', 'handled'] as const).map((st) => {
+                      const active = inquiryFilter === st;
+                      const label =
+                        st === 'all'
+                          ? locale === 'ar'
+                            ? 'الكل'
+                            : 'All'
+                          : st === 'new'
+                            ? locale === 'ar'
+                              ? 'جديد'
+                              : 'New'
+                            : locale === 'ar'
+                              ? 'تم التعامل'
+                              : 'Handled';
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => {
+                            setInquiryFilter(st);
+                            void loadInquiries(st);
+                          }}
+                          className={`px-3 py-1 text-[11px] font-semibold rounded-md cursor-pointer transition whitespace-nowrap ${
+                            active
+                              ? 'bg-[#0B1221] text-white'
+                              : 'text-slate-600 hover:text-[#0F172A]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="relative flex-1 min-w-[180px] max-w-xs">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={inquirySearch}
+                      onChange={(e) => setInquirySearch(e.target.value)}
+                      placeholder={locale === 'ar' ? 'ابحث بالاسم أو الرسالة...' : 'Search name or message...'}
+                      className="w-full ps-8 pe-3 py-1.5 text-xs bg-[#F8F7F4] border border-[#E2DFD7] rounded-lg focus:outline-none focus:bg-white focus:border-[#0B1221]"
+                    />
+                  </div>
+                </div>
+
+                {/* Inquiry List */}
+                {loadingInquiries ? (
+                  <p className="text-xs text-slate-500 py-8 text-center">
+                    {locale === 'ar' ? 'جارٍ التحميل...' : 'Loading inquiries...'}
+                  </p>
+                ) : (() => {
+                  const q = inquirySearch.trim().toLowerCase();
+                  const visible = q
+                    ? inquiries.filter(
+                        (item) =>
+                          item.senderName.toLowerCase().includes(q) ||
+                          item.senderContact.toLowerCase().includes(q) ||
+                          item.message.toLowerCase().includes(q)
+                      )
+                    : inquiries;
+
+                  if (visible.length === 0) {
+                    return (
+                      <div className="border border-dashed border-[#DFDCD2] rounded-xl py-10 px-4 text-center space-y-1.5">
+                        <p className="text-sm font-semibold text-[#0F172A]">
+                          {locale === 'ar' ? 'لا توجد رسائل بعد' : 'No inquiries yet'}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {locale === 'ar'
+                            ? 'أضف كتلة "نموذج تواصل" من تبويب الروابط لبدء استقبال استفسارات العملاء.'
+                            : 'Add an "Inquiry Form" block from the Links tab to start capturing leads.'}
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="divide-y divide-[#ECEAE3] border border-[#E2DFD7] rounded-xl overflow-hidden">
+                      {visible.map((inq) => {
+                        const replyHref = buildSafeReplyHref(inq.senderContact);
+                        const confirming = confirmDeleteInquiryId === inq.id;
+                        return (
+                          <div key={inq.id} className="p-4 space-y-2.5 bg-white hover:bg-[#FCFBF8] transition-colors">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2 text-xs">
+                                  <span className="font-bold text-[#0F172A]">{inq.senderName}</span>
+                                  <span className="text-slate-300">·</span>
+                                  <span className="font-mono text-[#1E40AF]" dir="ltr">
+                                    {inq.senderContact}
+                                  </span>
+                                  <span className="text-slate-300">·</span>
+                                  <span
+                                    className={`font-semibold ${
+                                      inq.status === 'new' ? 'text-[#966B1D]' : 'text-emerald-700'
+                                    }`}
+                                  >
+                                    {inq.status === 'new'
+                                      ? locale === 'ar'
+                                        ? 'جديد'
+                                        : 'New'
+                                      : locale === 'ar'
+                                        ? 'تم التعامل'
+                                        : 'Handled'}
+                                  </span>
+                                </div>
+                                {inq.linkTitle ? (
+                                  <div className="text-[11px] text-slate-500 mt-0.5">
+                                    {inq.linkTitle} ·{' '}
+                                    <span className="font-mono tabular-nums">
+                                      {new Date(inq.createdAt).toLocaleString()}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+                                    {new Date(inq.createdAt).toLocaleString()}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+                              {inq.message}
+                            </p>
+
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleInquiryStatus(inq)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold border border-[#E2DFD7] bg-[#F8F7F4] hover:bg-[#ECEAE3] rounded-lg text-[#0F172A] cursor-pointer whitespace-nowrap"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                <span>
+                                  {inq.status === 'new'
+                                    ? locale === 'ar'
+                                      ? 'تحديد كمعالج'
+                                      : 'Mark handled'
+                                    : locale === 'ar'
+                                      ? 'إعادة فتح'
+                                      : 'Reopen'}
+                                </span>
+                              </button>
+                              {replyHref ? (
+                                <a
+                                  href={replyHref}
+                                  target={replyHref.startsWith('mailto:') ? undefined : '_blank'}
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold border border-[#C7D2FE] bg-[#EEF2FF] text-[#1E40AF] hover:bg-[#E0E7FF] rounded-lg whitespace-nowrap"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  <span>{locale === 'ar' ? 'رد مباشر' : 'Reply'}</span>
+                                </a>
+                              ) : null}
+                              {confirming ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteInquiry(inq.id)}
+                                    className="px-2.5 py-1 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer whitespace-nowrap"
+                                  >
+                                    {locale === 'ar' ? 'تأكيد الحذف' : 'Confirm delete'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteInquiryId(null)}
+                                    className="px-2 py-1 text-xs text-slate-600 hover:text-[#0F172A] cursor-pointer"
+                                  >
+                                    {t.cancel}
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteInquiryId(inq.id)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-500 hover:text-rose-600 cursor-pointer ms-auto"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>{locale === 'ar' ? 'حذف' : 'Delete'}</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
@@ -2109,6 +2487,16 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                       <Download className="w-3.5 h-3.5" />
                       <span>{t.downloadPng}</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setPosterOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#7A5412] bg-[#FBF6EB] border border-[#E7CFA0] hover:bg-[#F5EBD4] rounded-lg cursor-pointer whitespace-nowrap"
+                    >
+                      <QrCode className="w-3.5 h-3.5" />
+                      <span>
+                        {locale === 'ar' ? 'تخصيص وطباعة ملصق QR' : 'Customize & Print Poster'}
+                      </span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2359,7 +2747,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
             </h2>
             <button
               type="button"
-              onClick={loadAnalytics}
+              onClick={() => void loadAnalytics()}
               disabled={loadingAnalytics}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0F172A] bg-[#F8F7F4] border border-[#E2DFD7] hover:bg-[#ECEAE3] rounded-lg cursor-pointer"
             >
@@ -2375,7 +2763,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
           ) : analytics ? (
             <>
               {/* Metric Grid */}
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
                 {[
                   { label: t.bioTotalViews, value: analytics.totalViews },
                   { label: t.bioQrScans, value: analytics.qrScans },
@@ -2383,6 +2771,10 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                   { label: t.bioCtr, value: `${analytics.ctrPercent}%` },
                   { label: t.uniqueVisitors, value: analytics.uniqueVisitors },
                   { label: t.bioVcardDownloads, value: analytics.vcardDownloads },
+                  {
+                    label: locale === 'ar' ? 'الاستفسارات' : 'Inquiries',
+                    value: analytics.totalInquiries ?? 0,
+                  },
                 ].map((stat, i) => (
                   <div
                     key={i}
@@ -2395,6 +2787,41 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                   </div>
                 ))}
               </div>
+
+              <AnalyticsTrendChart
+                locale={locale}
+                range={analyticsRange}
+                onRangeChange={(next) => {
+                  setAnalyticsRange(next);
+                  void loadAnalytics(next);
+                }}
+                title={
+                  locale === 'ar'
+                    ? 'الأداء اليومي للزيارات والنقرات والاستفسارات'
+                    : 'Daily Views, Scans, Clicks & Inquiries'
+                }
+                subtitle={
+                  locale === 'ar'
+                    ? 'تتبع الأداء الزمني بتوقيت UTC مع تصدير CSV متوافق مع Excel'
+                    : 'UTC daily breakdown with Excel-ready UTF-8 CSV export'
+                }
+                points={(analytics.timeSeries || []).map((pt) => ({
+                  date: pt.date,
+                  views: pt.views,
+                  qrScans: pt.qrScans,
+                  clicks: pt.clicks,
+                  inquiries: pt.inquiries,
+                }))}
+                series={[
+                  { key: 'views', label: locale === 'ar' ? 'زيارات' : 'Views', color: '#0F172A' },
+                  { key: 'qrScans', label: locale === 'ar' ? 'مسحات QR' : 'QR Scans', color: '#1E40AF' },
+                  { key: 'clicks', label: locale === 'ar' ? 'نقرات' : 'Clicks', color: '#D9AE57' },
+                  { key: 'inquiries', label: locale === 'ar' ? 'رسائل' : 'Inquiries', color: '#0F766E' },
+                ]}
+                peakHours={analytics.peakHours || []}
+                onExportCsv={handleExportBioCsv}
+                loading={loadingAnalytics}
+              />
 
               {/* Per-link ranking + Device/OS breakdown */}
               <div className="grid lg:grid-cols-2 gap-5">
@@ -2661,6 +3088,22 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                     />
                   </div>
                 </div>
+              ) : editingLink.blockType === 'inquiry_form' ? (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {locale === 'ar'
+                      ? 'رابط/رقم واتساب اختياري للمحادثة المباشرة'
+                      : 'Optional WhatsApp / Direct Chat URL'}
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={editUrl}
+                    onChange={(e) => setEditUrl(e.target.value)}
+                    placeholder="0770... or https://wa.me/..."
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg"
+                  />
+                </div>
               ) : editingLink.blockType !== 'header' ? (
                 (() => {
                   const editHint = getLinkInputHint(editIconKey);
@@ -2754,6 +3197,21 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
             </form>
           </div>
         </div>
+      )}
+
+      {profile && (
+        <QrPosterStudioModal
+          isOpen={posterOpen}
+          onClose={() => setPosterOpen(false)}
+          locale={locale}
+          targetUrl={qrTargetUrl || publicUrl}
+          defaultTitle={displayName || profile.displayName}
+          defaultSubtitle={headline || profile.headline || `@${profile.handle}`}
+          defaultLogoUrl={avatarUrl || profile.avatarUrl}
+          defaultFgHex={qrFg}
+          defaultBgHex={qrBg}
+          fileSlug={`bio-${profile.handle}`}
+        />
       )}
     </div>
   );

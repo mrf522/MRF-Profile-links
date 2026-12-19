@@ -36,6 +36,17 @@ import {
 } from './security.ts';
 import { checkMySqlHealth, isMySqlConfigured } from './mysql.ts';
 import { registerBioRoutes } from './bioRoutes.ts';
+import {
+  buildPeakHours,
+  buildUtcDayKeys,
+  getRangeCutoffIso,
+  parseAnalyticsRange,
+  toUtcDayKey,
+} from './analyticsUtils.ts';
+import {
+  isSocialCrawlerUserAgent,
+  renderCrawlerPreviewHtml,
+} from './seoMeta.ts';
 import { deleteHostingerAssetByUrl, getHostingerStorageStatus } from './hostingerStorage.ts';
 
 interface SessionEntry {
@@ -1071,29 +1082,57 @@ export function registerRoutes(rawApp: Express) {
   app.get('/api/pdfs/:id/analytics', requireUser, async (req: AuthenticatedRequest, res) => {
     const userId = req.authUserId!;
     const pdfId = Number(req.params.id);
+    const range = parseAnalyticsRange(req.query.range);
+    const cutoffIso = getRangeCutoffIso(range);
+
     const data = await db.read((state) => {
       const doc = state.pdfDocuments.find(
         (d) => d.id === pdfId && d.userId === userId && d.status !== 'deleted'
       );
       if (!doc) return null;
-      const events = state.qrScanEvents
+      const allEvents = state.qrScanEvents
         .filter((e) => e.pdfDocumentId === doc.id)
         .sort((a, b) => b.scannedAt.localeCompare(a.scannedAt));
+      const events = cutoffIso
+        ? allEvents.filter((e) => e.scannedAt >= cutoffIso)
+        : allEvents;
 
       const uniqueVisitors = new Set(events.map((e) => e.visitorIpHash)).size;
       const devices: Record<string, number> = {};
       const osCounts: Record<string, number> = {};
+      const browserCounts: Record<string, number> = {};
+      const refererCounts: Record<string, number> = {};
       for (const ev of events) {
         devices[ev.deviceType] = (devices[ev.deviceType] || 0) + 1;
         osCounts[ev.osFamily] = (osCounts[ev.osFamily] || 0) + 1;
+        browserCounts[ev.browserFamily] = (browserCounts[ev.browserFamily] || 0) + 1;
+        if (ev.refererHost) {
+          refererCounts[ev.refererHost] = (refererCounts[ev.refererHost] || 0) + 1;
+        }
+      }
+
+      const earliest = events.length > 0 ? events[events.length - 1].scannedAt : null;
+      const dayKeys = buildUtcDayKeys(range, earliest);
+      const dayBuckets = new Map<string, { date: string; scans: number }>();
+      for (const key of dayKeys) {
+        dayBuckets.set(key, { date: key, scans: 0 });
+      }
+      for (const ev of events) {
+        const b = dayBuckets.get(toUtcDayKey(ev.scannedAt));
+        if (b) b.scans += 1;
       }
 
       return {
+        range,
         totalScans: events.length,
         uniqueVisitors,
         devices,
         osCounts,
-        recentEvents: events.slice(0, 25).map((e) => ({
+        browserCounts,
+        refererCounts,
+        timeSeries: Array.from(dayBuckets.values()),
+        peakHours: buildPeakHours(events.map((e) => e.scannedAt)),
+        recentEvents: events.slice(0, 40).map((e) => ({
           id: e.id,
           deviceType: e.deviceType,
           osFamily: e.osFamily,
@@ -1228,6 +1267,30 @@ export function registerRoutes(rawApp: Express) {
     }
 
     const doc = lookup.doc;
+    if (isSocialCrawlerUserAgent(req.get('user-agent') || '')) {
+      const baseUrl = buildPublicBaseUrl(req);
+      const canonicalUrl = `${baseUrl}/d/${encodeURIComponent(doc.documentToken)}`;
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(
+        renderCrawlerPreviewHtml({
+          title: `${doc.title} — MRF-QR`,
+          description: doc.isPasswordProtected
+            ? 'Password-protected PDF document shared via MRF-QR.'
+            : `View or download ${doc.originalFilename} via MRF-QR dynamic QR link.`,
+          canonicalUrl,
+          ogType: 'article',
+          siteName: 'MRF-QR',
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@type': 'DigitalDocument',
+            name: doc.title,
+            url: canonicalUrl,
+            encodingFormat: 'application/pdf',
+          },
+        })
+      );
+    }
+
     if (doc.isPasswordProtected && doc.accessPasswordHash) {
       const unlockSig = typeof req.query.unlock === 'string' ? req.query.unlock : '';
       const exp = Number(req.query.exp || 0);
@@ -2819,6 +2882,7 @@ export function registerRoutes(rawApp: Express) {
           }
         }
 
+        state.bioInquiries = state.bioInquiries.filter((inq) => !userBioProfileIds.has(inq.bioProfileId));
         state.bioEvents = state.bioEvents.filter((ev) => !userBioProfileIds.has(ev.bioProfileId));
         state.bioLinks = state.bioLinks.filter((bl) => !userBioProfileIds.has(bl.bioProfileId));
         state.bioProfiles = state.bioProfiles.filter((bp) => bp.userId !== userId);
@@ -2887,6 +2951,7 @@ export function registerRoutes(rawApp: Express) {
     requireUser,
     getClientIp,
     buildPublicBaseUrl,
+    checkAndIncrementRateLimit,
   });
 
   rawApp.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {

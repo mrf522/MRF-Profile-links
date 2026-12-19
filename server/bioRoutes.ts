@@ -6,6 +6,7 @@ import {
   type BioAvatarShape,
   type BioBlockType,
   type BioButtonStyle,
+  type BioInquiryStatus,
   type BioLinkRecord,
   type BioProfileRecord,
   type BioSocialItem,
@@ -14,6 +15,13 @@ import {
   type BioVcardFields,
   type StoreState,
 } from './db.ts';
+import {
+  buildPeakHours,
+  buildUtcDayKeys,
+  getRangeCutoffIso,
+  parseAnalyticsRange,
+  toUtcDayKey,
+} from './analyticsUtils.ts';
 import {
   escapeVCardValue,
   hashIp,
@@ -84,6 +92,13 @@ export interface BioRouteHelpers {
   requireUser: RequestHandler;
   getClientIp: (req: Request) => string;
   buildPublicBaseUrl: (req: Request) => string;
+  checkAndIncrementRateLimit: (
+    state: StoreState,
+    bucketKey: string,
+    maxAttempts: number,
+    windowMs: number,
+    blockMs: number
+  ) => { allowed: boolean; retryAfterSec?: number };
 }
 
 const VALID_THEMES = new Set<BioThemePreset>([
@@ -139,6 +154,7 @@ const VALID_BLOCK_TYPES = new Set<BioBlockType>([
   'video_embed',
   'audio_embed',
   'pdf_document',
+  'inquiry_form',
 ]);
 
 const VALID_SOCIAL_PLATFORMS = new Set<BioSocialPlatform>([
@@ -462,7 +478,7 @@ function buildVcardPayload(profile: BioProfileRecord, baseUrl: string): string {
 }
 
 export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
-  const { requireUser, getClientIp, buildPublicBaseUrl } = helpers;
+  const { requireUser, getClientIp, buildPublicBaseUrl, checkAndIncrementRateLimit } = helpers;
 
   // --------------------------------------------------------------------------
   // Authenticated Bio Profile, Handle Check, Blocks & QR
@@ -508,10 +524,15 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
           publicUrl: `${baseUrl}/d/${d.documentToken}`,
         }));
 
+      const unreadInquiries = state.bioInquiries.filter(
+        (inq) => inq.bioProfileId === profile.id && inq.status === 'new'
+      ).length;
+
       return {
         profile,
         links,
         activePdfs,
+        unreadInquiries,
         publicUrl: `${baseUrl}/@${profile.handle}`,
         qrTargetUrl: `${baseUrl}/@${profile.handle}?src=qr`,
         hostingerStorage: getHostingerStorageStatus(),
@@ -729,6 +750,14 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
 
         if (blockType === 'header') {
           if (!title) throw new Error('TITLE_REQUIRED');
+        } else if (blockType === 'inquiry_form') {
+          if (!title) title = 'Send an Inquiry';
+          linkedPdfId = null;
+          const rawUrl = typeof body.url === 'string' ? body.url.trim() : '';
+          if (rawUrl) {
+            const normalized = normalizeLinkTargetUrl(rawUrl, iconKey || 'whatsapp', title);
+            url = normalized.url || '';
+          }
         } else if (blockType === 'pdf_document') {
           const pdfId = Number(body.linkedPdfId);
           const doc = state.pdfDocuments.find(
@@ -862,6 +891,15 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
         if (nextBlockType === 'header') {
           nextUrl = '';
           nextLinkedPdfId = null;
+        } else if (nextBlockType === 'inquiry_form') {
+          nextLinkedPdfId = null;
+          const rawUrl = typeof body.url === 'string' ? body.url.trim() : link.url;
+          if (rawUrl) {
+            const normalized = normalizeLinkTargetUrl(rawUrl, nextIconKey || 'whatsapp', nextTitle || link.title);
+            nextUrl = normalized.url || '';
+          } else {
+            nextUrl = '';
+          }
         } else if (nextBlockType === 'pdf_document') {
           const pdfId = body.linkedPdfId !== undefined ? Number(body.linkedPdfId) : link.linkedPdfId;
           const doc = state.pdfDocuments.find(
@@ -1307,6 +1345,8 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
 
   app.get('/api/bio/analytics', requireUser, async (req: AuthenticatedRequest, res: Response) => {
     const userId = req.authUserId!;
+    const range = parseAnalyticsRange(req.query.range);
+    const cutoffIso = getRangeCutoffIso(range);
 
     const analytics = await db.withTransaction((state) => {
       const profile = ensureUserBioProfile(state, userId);
@@ -1314,9 +1354,19 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
       const linkTitleMap = new Map<number, string>();
       for (const l of links) linkTitleMap.set(l.id, l.title);
 
-      const events = state.bioEvents
+      const allEvents = state.bioEvents
         .filter((e) => e.bioProfileId === profile.id)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+      const allInquiries = state.bioInquiries.filter((inq) => inq.bioProfileId === profile.id);
+      const unreadInquiries = allInquiries.filter((inq) => inq.status === 'new').length;
+
+      const events = cutoffIso
+        ? allEvents.filter((e) => e.createdAt >= cutoffIso)
+        : allEvents;
+      const inquiries = cutoffIso
+        ? allInquiries.filter((inq) => inq.createdAt >= cutoffIso)
+        : allInquiries;
 
       let directViews = 0;
       let qrScans = 0;
@@ -1343,6 +1393,27 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
         }
       }
 
+      const earliestEvent = events.length > 0 ? events[events.length - 1].createdAt : null;
+      const dayKeys = buildUtcDayKeys(range, earliestEvent);
+      const dayBuckets = new Map<
+        string,
+        { date: string; views: number; qrScans: number; clicks: number; inquiries: number }
+      >();
+      for (const key of dayKeys) {
+        dayBuckets.set(key, { date: key, views: 0, qrScans: 0, clicks: 0, inquiries: 0 });
+      }
+      for (const ev of events) {
+        const b = dayBuckets.get(toUtcDayKey(ev.createdAt));
+        if (!b) continue;
+        if (ev.eventType === 'view') b.views += 1;
+        else if (ev.eventType === 'qr_scan') b.qrScans += 1;
+        else if (ev.eventType === 'link_click') b.clicks += 1;
+      }
+      for (const inq of inquiries) {
+        const b = dayBuckets.get(toUtcDayKey(inq.createdAt));
+        if (b) b.inquiries += 1;
+      }
+
       const totalViews = directViews + qrScans;
       const ctrPercent = totalViews > 0 ? Number(((linkClicks / totalViews) * 100).toFixed(1)) : 0;
 
@@ -1358,19 +1429,24 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
         }));
 
       return {
+        range,
         totalViews,
         directViews,
         qrScans,
         linkClicks,
         vcardDownloads,
+        totalInquiries: inquiries.length,
+        unreadInquiries,
         uniqueVisitors: visitors.size,
         ctrPercent,
         devices,
         osCounts,
         browserCounts,
         refererCounts,
+        timeSeries: Array.from(dayBuckets.values()),
+        peakHours: buildPeakHours(events.map((e) => e.createdAt)),
         linkBreakdown,
-        recentEvents: events.slice(0, 30).map((e) => ({
+        recentEvents: events.slice(0, 40).map((e) => ({
           id: e.id,
           eventType: e.eventType,
           linkTitle: e.bioLinkId ? linkTitleMap.get(e.bioLinkId) ?? null : null,
@@ -1384,6 +1460,98 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
     });
 
     res.json(analytics);
+  });
+
+  // --------------------------------------------------------------------------
+  // Authenticated Bio Inquiries Inbox
+  // --------------------------------------------------------------------------
+  app.get('/api/bio/inquiries', requireUser, async (req: AuthenticatedRequest, res: Response) => {
+    const userId = req.authUserId!;
+    const statusFilter =
+      req.query.status === 'new' || req.query.status === 'handled'
+        ? (req.query.status as BioInquiryStatus)
+        : 'all';
+
+    const data = await db.withTransaction((state) => {
+      const profile = ensureUserBioProfile(state, userId);
+      const linkTitleMap = new Map<number, string>();
+      for (const l of state.bioLinks) {
+        if (l.bioProfileId === profile.id) linkTitleMap.set(l.id, l.title);
+      }
+      const allProfileInquiries = state.bioInquiries
+        .filter((inq) => inq.bioProfileId === profile.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+      const filtered =
+        statusFilter === 'all'
+          ? allProfileInquiries
+          : allProfileInquiries.filter((inq) => inq.status === statusFilter);
+
+      return {
+        total: allProfileInquiries.length,
+        unreadCount: allProfileInquiries.filter((inq) => inq.status === 'new').length,
+        items: filtered.map((inq) => ({
+          id: inq.id,
+          bioLinkId: inq.bioLinkId,
+          linkTitle: inq.bioLinkId ? linkTitleMap.get(inq.bioLinkId) ?? null : null,
+          senderName: inq.senderName,
+          senderContact: inq.senderContact,
+          message: inq.message,
+          status: inq.status,
+          createdAt: inq.createdAt,
+        })),
+      };
+    });
+
+    res.json(data);
+  });
+
+  app.patch('/api/bio/inquiries/:id', requireUser, async (req: AuthenticatedRequest, res: Response) => {
+    const userId = req.authUserId!;
+    const inquiryId = Number(req.params.id);
+    const nextStatus = req.body?.status;
+    if (nextStatus !== 'new' && nextStatus !== 'handled') {
+      return res.status(400).json({ error: 'INVALID_STATUS', message: 'Status must be new or handled.' });
+    }
+
+    const updated = await db.withTransaction((state) => {
+      const profile = state.bioProfiles.find((p) => p.userId === userId);
+      if (!profile) return null;
+      const inq = state.bioInquiries.find(
+        (item) => item.id === inquiryId && item.bioProfileId === profile.id
+      );
+      if (!inq) return null;
+      inq.status = nextStatus;
+      const unreadCount = state.bioInquiries.filter(
+        (item) => item.bioProfileId === profile.id && item.status === 'new'
+      ).length;
+      return { id: inq.id, status: inq.status, unreadCount };
+    });
+
+    if (!updated) return res.status(404).json({ error: 'NOT_FOUND' });
+    res.json(updated);
+  });
+
+  app.delete('/api/bio/inquiries/:id', requireUser, async (req: AuthenticatedRequest, res: Response) => {
+    const userId = req.authUserId!;
+    const inquiryId = Number(req.params.id);
+
+    const deleted = await db.withTransaction((state) => {
+      const profile = state.bioProfiles.find((p) => p.userId === userId);
+      if (!profile) return null;
+      const idx = state.bioInquiries.findIndex(
+        (item) => item.id === inquiryId && item.bioProfileId === profile.id
+      );
+      if (idx === -1) return null;
+      state.bioInquiries.splice(idx, 1);
+      const unreadCount = state.bioInquiries.filter(
+        (item) => item.bioProfileId === profile.id && item.status === 'new'
+      ).length;
+      return { ok: true, id: inquiryId, unreadCount };
+    });
+
+    if (!deleted) return res.status(404).json({ error: 'NOT_FOUND' });
+    res.json(deleted);
   });
 
   // --------------------------------------------------------------------------
@@ -1623,5 +1791,92 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
       res.setHeader('Content-Disposition', `attachment; filename="bio-${profile.handle}.png"`);
     }
     return res.send(pngBuffer);
+  });
+
+  app.post('/api/public/bio/:handle/inquire', async (req: Request, res: Response) => {
+    const rawHandle = String(req.params.handle || '').trim().replace(/^@+/, '').toLowerCase();
+    if (!rawHandle) {
+      return res.status(404).json({ error: 'BIO_NOT_FOUND', message: 'Profile not found.' });
+    }
+
+    const body = req.body ?? {};
+    // Quietly absorb automated honeypot submissions
+    if (typeof body.website === 'string' && body.website.trim().length > 0) {
+      return res.status(200).json({ ok: true, received: true });
+    }
+
+    const senderName = typeof body.senderName === 'string' ? body.senderName.trim().slice(0, 120) : '';
+    const senderContact = typeof body.senderContact === 'string' ? body.senderContact.trim().slice(0, 160) : '';
+    const message = typeof body.message === 'string' ? body.message.trim().slice(0, 2000) : '';
+    const requestedLinkId = Number(body.bioLinkId);
+
+    if (senderName.length < 2) {
+      return res.status(400).json({ error: 'INVALID_NAME', message: 'Please enter your name.' });
+    }
+    if (senderContact.length < 3) {
+      return res.status(400).json({ error: 'INVALID_CONTACT', message: 'Please enter a phone number or email.' });
+    }
+    if (message.length < 3) {
+      return res.status(400).json({ error: 'INVALID_MESSAGE', message: 'Please enter a short message.' });
+    }
+
+    const ipHash = hashIp(getClientIp(req));
+    const outcome = await db.withTransaction((state) => {
+      const profile = state.bioProfiles.find((p) => p.handle === rawHandle && p.isPublished);
+      if (!profile) return { status: 'not_found' as const };
+
+      const rl = checkAndIncrementRateLimit(
+        state,
+        `bioinq:${ipHash}:${profile.id}`,
+        8,
+        10 * 60 * 1000,
+        15 * 60 * 1000
+      );
+      if (!rl.allowed) {
+        return { status: 'rate_limited' as const, retryAfterSec: rl.retryAfterSec ?? 60 };
+      }
+
+      let validLinkId: number | null = null;
+      if (Number.isInteger(requestedLinkId) && requestedLinkId > 0) {
+        const matchedLink = state.bioLinks.find(
+          (l) =>
+            l.id === requestedLinkId &&
+            l.bioProfileId === profile.id &&
+            l.blockType === 'inquiry_form'
+        );
+        if (matchedLink) {
+          validLinkId = matchedLink.id;
+          matchedLink.clickCount += 1;
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const created = {
+        id: db.nextId('bioInquiries'),
+        bioProfileId: profile.id,
+        bioLinkId: validLinkId,
+        senderName,
+        senderContact,
+        message,
+        status: 'new' as const,
+        visitorIpHash: ipHash,
+        createdAt: nowIso,
+      };
+      state.bioInquiries.unshift(created);
+
+      return { status: 'ok' as const, id: created.id };
+    });
+
+    if (outcome.status === 'not_found') {
+      return res.status(404).json({ error: 'BIO_NOT_FOUND', message: 'Profile not found.' });
+    }
+    if (outcome.status === 'rate_limited') {
+      return res.status(429).json({
+        error: 'RATE_LIMITED',
+        message: 'Too many inquiries sent. Please try again later.',
+        retryAfterSec: outcome.retryAfterSec,
+      });
+    }
+    return res.status(201).json({ ok: true, id: outcome.id });
   });
 }

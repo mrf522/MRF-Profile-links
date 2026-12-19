@@ -7,8 +7,10 @@ import {
   Globe,
   Headphones,
   MapPin,
+  MessageSquare,
   MoreVertical,
   Play,
+  Send,
   Share2,
 } from 'lucide-react';
 import type { BioPublicPayload, LocaleCode } from '../types';
@@ -39,6 +41,220 @@ function isDirectVideoPlaybackUrl(
   const trimmed = (url || '').trim();
   if (/^\/api\/public\/bio\/video\//i.test(trimmed)) return true;
   return /\.(mp4|webm|mov|m4v)(\?|$)/i.test(trimmed);
+}
+
+interface BioInquiryFormCardProps {
+  handle: string;
+  linkId: number;
+  title: string;
+  subtitle: string;
+  fallbackUrl: string;
+  locale: LocaleCode;
+  isPreview: boolean;
+  radiusClass: string;
+  theme: (typeof BIO_THEMES)[keyof typeof BIO_THEMES];
+}
+
+function BioInquiryFormCard({
+  handle,
+  linkId,
+  title,
+  subtitle,
+  fallbackUrl,
+  locale,
+  isPreview,
+  radiusClass,
+  theme,
+}: BioInquiryFormCardProps) {
+  const isAr = locale === 'ar';
+  const [senderName, setSenderName] = useState('');
+  const [senderContact, setSenderContact] = useState('');
+  const [message, setMessage] = useState('');
+  const [website, setWebsite] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isPreview) {
+      setErrorMsg(
+        isAr
+          ? 'الإرسال معطّل داخل المعاينة. جرّبه من صفحتك المنشورة.'
+          : 'Form submission is disabled in preview mode. Test on your live page.'
+      );
+      return;
+    }
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      await apiRequest(`/api/public/bio/${encodeURIComponent(handle)}/inquire`, {
+        method: 'POST',
+        body: {
+          bioLinkId: linkId,
+          senderName,
+          senderContact,
+          message,
+          website,
+        },
+      });
+      setSubmitted(true);
+      setSenderName('');
+      setSenderContact('');
+      setMessage('');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : isAr
+            ? 'تعذر إرسال الرسالة، حاول مجدداً.'
+            : 'Unable to send inquiry. Please try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className={`border p-4 shadow-sm ${radiusClass}`}
+      style={{
+        backgroundColor: theme.surfaceBg,
+        borderColor: theme.cardBorder,
+        color: theme.textPrimary,
+      }}
+    >
+      <div className="flex items-start gap-2.5 mb-3">
+        <span
+          className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+          style={{ backgroundColor: theme.accentBg, color: theme.accentText }}
+        >
+          <MessageSquare className="w-4 h-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[15px] font-semibold leading-snug">{title}</div>
+          {subtitle ? (
+            <p className="text-xs mt-0.5 opacity-80" style={{ color: theme.textSecondary }}>
+              {subtitle}
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      {submitted ? (
+        <div className="py-4 text-center space-y-2">
+          <div
+            className="w-9 h-9 mx-auto rounded-full flex items-center justify-center"
+            style={{ backgroundColor: theme.accentBg, color: theme.accentText }}
+          >
+            <Check className="w-4 h-4" />
+          </div>
+          <p className="text-xs font-semibold">
+            {isAr ? 'تم إرسال رسالتك بنجاح! سنتواصل معك قريباً.' : 'Inquiry sent! We will get back to you soon.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setSubmitted(false)}
+            className="text-xs underline opacity-80 hover:opacity-100 cursor-pointer"
+            style={{ color: theme.textSecondary }}
+          >
+            {isAr ? 'إرسال رسالة أخرى' : 'Send another message'}
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-2.5">
+          {/* Hidden honeypot against spam bots */}
+          <input
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            value={website}
+            onChange={(e) => setWebsite(e.target.value)}
+            className="hidden"
+            aria-hidden="true"
+          />
+          <div className="grid sm:grid-cols-2 gap-2">
+            <input
+              type="text"
+              required
+              maxLength={120}
+              value={senderName}
+              onChange={(e) => setSenderName(e.target.value)}
+              placeholder={isAr ? 'الاسم الكامل' : 'Your name'}
+              className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none"
+              style={{
+                backgroundColor: theme.isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
+                borderColor: theme.cardBorder,
+                color: theme.textPrimary,
+              }}
+            />
+            <input
+              type="text"
+              required
+              maxLength={160}
+              dir="ltr"
+              value={senderContact}
+              onChange={(e) => setSenderContact(e.target.value)}
+              placeholder={isAr ? 'الهاتف أو البريد الإلكتروني' : 'Phone or email'}
+              className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none"
+              style={{
+                backgroundColor: theme.isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
+                borderColor: theme.cardBorder,
+                color: theme.textPrimary,
+              }}
+            />
+          </div>
+          <textarea
+            required
+            rows={2}
+            maxLength={2000}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder={isAr ? 'اكتب رسالتك أو استفسارك...' : 'Write your message or booking request...'}
+            className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none resize-none"
+            style={{
+              backgroundColor: theme.isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
+              borderColor: theme.cardBorder,
+              color: theme.textPrimary,
+            }}
+          />
+          {errorMsg ? (
+            <p className="text-[11px] text-rose-500 font-medium">{errorMsg}</p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <button
+              type="submit"
+              disabled={submitting}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold cursor-pointer transition hover:opacity-95 ${radiusClass}`}
+              style={{ backgroundColor: theme.accentBg, color: theme.accentText }}
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>
+                {submitting
+                  ? isAr
+                    ? 'جاري الإرسال...'
+                    : 'Sending...'
+                  : isAr
+                    ? 'إرسال الرسالة'
+                    : 'Send Inquiry'}
+              </span>
+            </button>
+            {fallbackUrl && isSafeDisplayUrl(fallbackUrl) ? (
+              <a
+                href={fallbackUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`px-3 py-2 text-xs font-semibold border transition hover:opacity-85 ${radiusClass}`}
+                style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
+              >
+                {isAr ? 'محادثة مباشرة' : 'Direct chat'}
+              </a>
+            ) : null}
+          </div>
+        </form>
+      )}
+    </div>
+  );
 }
 
 export function PublicBioPage({
@@ -554,6 +770,23 @@ export function PublicBioPage({
                       </div>
                     )}
                   </div>
+                );
+              }
+
+              if (item.blockType === 'inquiry_form') {
+                return (
+                  <BioInquiryFormCard
+                    key={item.id}
+                    handle={profile.handle}
+                    linkId={item.id}
+                    title={item.title}
+                    subtitle={item.subtitle}
+                    fallbackUrl={item.url}
+                    locale={locale}
+                    isPreview={Boolean(previewData)}
+                    radiusClass={radiusClass}
+                    theme={theme}
+                  />
                 );
               }
 

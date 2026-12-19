@@ -102,11 +102,36 @@ export interface PdfDocumentItem {
   } | null;
 }
 
+export type AnalyticsRange = '7d' | '30d' | '90d' | 'all';
+
+export interface PeakHourPoint {
+  hour: number;
+  count: number;
+}
+
+export interface PdfTimeSeriesPoint {
+  date: string;
+  scans: number;
+}
+
+export interface BioTimeSeriesPoint {
+  date: string;
+  views: number;
+  qrScans: number;
+  clicks: number;
+  inquiries: number;
+}
+
 export interface QrAnalyticsData {
+  range?: AnalyticsRange;
   totalScans: number;
   uniqueVisitors: number;
   devices: Record<string, number>;
   osCounts: Record<string, number>;
+  browserCounts?: Record<string, number>;
+  refererCounts?: Record<string, number>;
+  timeSeries?: PdfTimeSeriesPoint[];
+  peakHours?: PeakHourPoint[];
   recentEvents: {
     id: number;
     deviceType: string;
@@ -211,7 +236,21 @@ export type BioBlockType =
   | 'header'
   | 'video_embed'
   | 'audio_embed'
-  | 'pdf_document';
+  | 'pdf_document'
+  | 'inquiry_form';
+
+export type BioInquiryStatus = 'new' | 'handled';
+
+export interface BioInquiryItem {
+  id: number;
+  bioLinkId: number | null;
+  linkTitle: string | null;
+  senderName: string;
+  senderContact: string;
+  message: string;
+  status: BioInquiryStatus;
+  createdAt: string;
+}
 
 export type BioSocialPlatform =
   | 'instagram'
@@ -324,17 +363,22 @@ export interface BioPublicPayload {
 }
 
 export interface BioAnalyticsData {
+  range?: AnalyticsRange;
   totalViews: number;
   directViews: number;
   qrScans: number;
   linkClicks: number;
   vcardDownloads: number;
+  totalInquiries?: number;
+  unreadInquiries?: number;
   uniqueVisitors: number;
   ctrPercent: number;
   devices: Record<string, number>;
   osCounts: Record<string, number>;
   browserCounts: Record<string, number>;
   refererCounts: Record<string, number>;
+  timeSeries?: BioTimeSeriesPoint[];
+  peakHours?: PeakHourPoint[];
   linkBreakdown: Array<{
     id: number;
     title: string;
