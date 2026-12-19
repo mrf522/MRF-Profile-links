@@ -224,6 +224,9 @@ export default function App() {
   const isUserDashboard = Boolean(
     userToken && userSummary && activeArea === 'app' && !restoringSession
   );
+  const isAdminDashboard = Boolean(
+    activeArea === 'admin' && adminToken && !restoringSession
+  );
   const landingTheme =
     salesSettings.landingTheme === 'classic_light' ? 'classic_light' : 'obsidian_gold';
   const isDarkLanding = isLanding && landingTheme === 'obsidian_gold';
@@ -240,6 +243,20 @@ export default function App() {
         onRefreshSummary={handleRefreshSummary}
         onToggleLocale={handleToggleLocale}
         onLogout={handleUserLogout}
+        onGoHome={goHome}
+      />
+    );
+  }
+
+  if (isAdminDashboard) {
+    return (
+      <AdminConsole
+        locale={locale}
+        adminToken={adminToken}
+        onAdminAuthenticated={setAdminToken}
+        onAdminLogout={handleAdminLogout}
+        onCatalogUpdated={loadCatalog}
+        onToggleLocale={handleToggleLocale}
         onGoHome={goHome}
       />
     );

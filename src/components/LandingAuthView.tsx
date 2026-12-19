@@ -30,6 +30,7 @@ import type {
   UserSummary,
 } from '../types';
 import { apiRequest, ApiError } from '../lib/api';
+import { formatPrice } from '../lib/currency';
 import { formatPasskeyError, isPasskeySupported, loginWithPasskey } from '../lib/passkey';
 import { ClassicLandingView } from './ClassicLandingView';
 
@@ -998,8 +999,16 @@ function ObsidianLandingView({
                     </div>
 
                     <div className="flex items-baseline gap-1.5 tabular-nums mb-1.5">
-                      <span className="text-4xl font-extrabold text-white">
-                        ${(plan.priceCents / 100).toFixed(plan.priceCents % 100 === 0 ? 0 : 2)}
+                      <span
+                        className={`font-extrabold text-white ${
+                          String(plan.currency || 'USD').toUpperCase() === 'IQD'
+                            ? 'text-2xl sm:text-3xl'
+                            : 'text-4xl'
+                        }`}
+                      >
+                        {formatPrice(plan.priceCents, plan.currency, isAr ? 'ar' : 'en', {
+                          compact: true,
+                        })}
                       </span>
                       <span className="text-xs text-[#A8B3C7]">
                         {plan.billingInterval === 'annual'
@@ -1096,8 +1105,10 @@ function ObsidianLandingView({
                   className="rounded-xl px-3.5 py-3 border border-white/[0.08] bg-[#101A2B]/90 flex items-baseline justify-between gap-2 font-mono tabular-nums"
                 >
                   <span className="text-sm font-bold text-white">+{pkg.creditsAmount}</span>
-                  <span className="text-xs font-bold text-[#F0D58A]">
-                    ${(pkg.priceCents / 100).toFixed(2)}
+                  <span className="text-xs font-bold text-[#F0D58A] whitespace-nowrap">
+                    {formatPrice(pkg.priceCents, pkg.currency, isAr ? 'ar' : 'en', {
+                      compact: true,
+                    })}
                   </span>
                 </div>
               ))}

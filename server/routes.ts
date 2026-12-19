@@ -1876,9 +1876,16 @@ export function registerRoutes(rawApp: Express) {
       }
       const activeDocs = state.pdfDocuments.filter((d) => d.status !== 'deleted');
       const totalScans = state.qrCodes.reduce((sum, q) => sum + q.totalScans, 0);
-      const revenueCents = state.orders
-        .filter((o) => o.status === 'paid')
-        .reduce((sum, o) => sum + o.amountCents, 0);
+      const revenueByCurrency = { USD: 0, IQD: 0 };
+      for (const o of state.orders) {
+        if (o.status !== 'paid') continue;
+        if (String(o.currency || 'USD').toUpperCase() === 'IQD') {
+          revenueByCurrency.IQD += o.amountCents;
+        } else {
+          revenueByCurrency.USD += o.amountCents;
+        }
+      }
+      const revenueCents = revenueByCurrency.USD;
 
       return {
         kpis: {
@@ -1889,6 +1896,7 @@ export function registerRoutes(rawApp: Express) {
           unusedSerials: state.serialNumbers.filter((s) => s.status === 'unused').length,
           redeemedSerials: state.serialNumbers.filter((s) => s.status === 'redeemed').length,
           revenueCents,
+          revenueByCurrency,
         },
         storageProviders: state.storageProviders,
         hostingerStorage: getHostingerStorageStatus(),
@@ -1902,15 +1910,18 @@ export function registerRoutes(rawApp: Express) {
           .map((ord) => {
             const u = state.users.find((usr) => usr.id === ord.userId);
             const prof = state.userProfiles.find((p) => p.userId === ord.userId);
+            const bio = state.bioProfiles.find((bp) => bp.userId === ord.userId);
             return {
               ...ord,
               userEmail: u?.email || '',
               userFullName: prof?.fullName || '',
               userPhoneNumber: prof?.phoneNumber || null,
+              userBioHandle: bio?.handle || null,
             };
           }),
         users: state.users.map((u) => {
           const profile = state.userProfiles.find((p) => p.userId === u.id);
+          const bio = state.bioProfiles.find((bp) => bp.userId === u.id);
           const wallet = state.creditWallets.find((w) => w.userId === u.id);
           const activeSub = getActiveSubscription(state, u.id);
           const latestSub = state.subscriptions
@@ -1925,6 +1936,8 @@ export function registerRoutes(rawApp: Express) {
             email: u.email,
             fullName: profile?.fullName || '',
             phoneNumber: profile?.phoneNumber || null,
+            bioHandle: bio?.handle || null,
+            bioIsPublished: Boolean(bio?.isPublished),
             preferredLocale: profile?.preferredLocale || 'ar',
             status: u.status,
             hasActivatedSerial,
@@ -2407,6 +2420,7 @@ export function registerRoutes(rawApp: Express) {
       billingInterval,
       durationDays,
       priceCents,
+      currency,
       creditsPerCycle,
       maxPdfSizeMb,
       isActive,
@@ -2432,6 +2446,8 @@ export function registerRoutes(rawApp: Express) {
 
     const interval: 'monthly' | 'annual' | 'custom' =
       billingInterval === 'annual' || billingInterval === 'custom' ? billingInterval : 'monthly';
+    const cleanCurrency: 'USD' | 'IQD' =
+      typeof currency === 'string' && currency.trim().toUpperCase() === 'IQD' ? 'IQD' : 'USD';
     const days = Math.max(1, Math.min(3650, Math.round(Number(durationDays) || (interval === 'annual' ? 365 : 30))));
     const price = Math.max(0, Math.round(Number(priceCents) || 0));
     const credits = Math.max(0, Math.round(Number(creditsPerCycle) || 0));
@@ -2458,7 +2474,7 @@ export function registerRoutes(rawApp: Express) {
           billingInterval: interval,
           durationDays: days,
           priceCents: price,
-          currency: 'USD',
+          currency: cleanCurrency,
           creditsPerCycle: credits,
           maxPdfSizeMb: maxMb,
           isActive: typeof isActive === 'boolean' ? isActive : true,
@@ -2471,6 +2487,7 @@ export function registerRoutes(rawApp: Express) {
         writeAuditLog(state, 'admin', null, 'plan.created', 'subscription_plans', plan.id, {
           code: plan.code,
           priceCents: plan.priceCents,
+          currency: plan.currency,
           creditsPerCycle: plan.creditsPerCycle,
         });
         return plan;
@@ -2494,6 +2511,7 @@ export function registerRoutes(rawApp: Express) {
       billingInterval,
       durationDays,
       priceCents,
+      currency,
       creditsPerCycle,
       maxPdfSizeMb,
       isActive,
@@ -2515,6 +2533,10 @@ export function registerRoutes(rawApp: Express) {
       if (typeof priceCents === 'number' && Number.isFinite(priceCents) && priceCents >= 0) {
         plan.priceCents = Math.round(priceCents);
       }
+      if (typeof currency === 'string') {
+        const up = currency.trim().toUpperCase();
+        if (up === 'USD' || up === 'IQD') plan.currency = up;
+      }
       if (typeof creditsPerCycle === 'number' && Number.isFinite(creditsPerCycle) && creditsPerCycle >= 0) {
         plan.creditsPerCycle = Math.round(creditsPerCycle);
       }
@@ -2528,6 +2550,7 @@ export function registerRoutes(rawApp: Express) {
       writeAuditLog(state, 'admin', null, 'plan.updated', 'subscription_plans', plan.id, {
         nameEn: plan.nameEn,
         priceCents: plan.priceCents,
+        currency: plan.currency,
         creditsPerCycle: plan.creditsPerCycle,
         durationDays: plan.durationDays,
         isActive: plan.isActive,
@@ -2568,7 +2591,7 @@ export function registerRoutes(rawApp: Express) {
   });
 
   app.post('/api/admin/packages', requireAdmin, async (req, res) => {
-    const { code, nameAr, nameEn, priceCents, creditsAmount, isActive, sortOrder } = req.body ?? {};
+    const { code, nameAr, nameEn, priceCents, currency, creditsAmount, isActive, sortOrder } = req.body ?? {};
     const cleanCode =
       typeof code === 'string'
         ? code
@@ -2579,6 +2602,8 @@ export function registerRoutes(rawApp: Express) {
         : '';
     const cleanNameAr = typeof nameAr === 'string' ? nameAr.trim().slice(0, 120) : '';
     const cleanNameEn = typeof nameEn === 'string' ? nameEn.trim().slice(0, 120) : '';
+    const cleanCurrency: 'USD' | 'IQD' =
+      typeof currency === 'string' && currency.trim().toUpperCase() === 'IQD' ? 'IQD' : 'USD';
     const credits = Math.max(1, Math.round(Number(creditsAmount) || 0));
     const price = Math.max(0, Math.round(Number(priceCents) || 0));
 
@@ -2600,7 +2625,7 @@ export function registerRoutes(rawApp: Express) {
           nameEn: cleanNameEn || cleanNameAr,
           creditsAmount: credits,
           priceCents: price,
-          currency: 'USD',
+          currency: cleanCurrency,
           isActive: typeof isActive === 'boolean' ? isActive : true,
           sortOrder:
             typeof sortOrder === 'number' && Number.isFinite(sortOrder)
@@ -2611,6 +2636,7 @@ export function registerRoutes(rawApp: Express) {
         writeAuditLog(state, 'admin', null, 'package.created', 'credit_packages', pkg.id, {
           code: pkg.code,
           priceCents: pkg.priceCents,
+          currency: pkg.currency,
           creditsAmount: pkg.creditsAmount,
         });
         return pkg;
@@ -2626,7 +2652,7 @@ export function registerRoutes(rawApp: Express) {
 
   app.patch('/api/admin/packages/:id', requireAdmin, async (req, res) => {
     const pkgId = Number(req.params.id);
-    const { nameAr, nameEn, priceCents, creditsAmount, isActive, sortOrder } = req.body ?? {};
+    const { nameAr, nameEn, priceCents, currency, creditsAmount, isActive, sortOrder } = req.body ?? {};
     const updated = await db.withTransaction((state) => {
       const pkg = state.creditPackages.find((p) => p.id === pkgId);
       if (!pkg) return null;
@@ -2634,6 +2660,10 @@ export function registerRoutes(rawApp: Express) {
       if (typeof nameEn === 'string' && nameEn.trim()) pkg.nameEn = nameEn.trim().slice(0, 120);
       if (typeof priceCents === 'number' && Number.isFinite(priceCents) && priceCents >= 0) {
         pkg.priceCents = Math.round(priceCents);
+      }
+      if (typeof currency === 'string') {
+        const up = currency.trim().toUpperCase();
+        if (up === 'USD' || up === 'IQD') pkg.currency = up;
       }
       if (typeof creditsAmount === 'number' && Number.isFinite(creditsAmount) && creditsAmount >= 1) {
         pkg.creditsAmount = Math.round(creditsAmount);
@@ -2645,6 +2675,7 @@ export function registerRoutes(rawApp: Express) {
       writeAuditLog(state, 'admin', null, 'package.updated', 'credit_packages', pkg.id, {
         nameEn: pkg.nameEn,
         priceCents: pkg.priceCents,
+        currency: pkg.currency,
         creditsAmount: pkg.creditsAmount,
         isActive: pkg.isActive,
       });
@@ -2652,6 +2683,68 @@ export function registerRoutes(rawApp: Express) {
     });
     if (!updated) return res.status(404).json({ error: 'NOT_FOUND' });
     res.json({ package: updated });
+  });
+
+  app.post('/api/admin/catalog/currency', requireAdmin, async (req, res) => {
+    const rawTarget = typeof req.body?.currency === 'string' ? req.body.currency.trim().toUpperCase() : '';
+    if (rawTarget !== 'USD' && rawTarget !== 'IQD') {
+      return res.status(400).json({ error: 'INVALID_CURRENCY', message: 'Currency must be USD or IQD.' });
+    }
+    const targetCurrency: 'USD' | 'IQD' = rawTarget;
+    const rawRate = Number(req.body?.usdToIqdRate);
+    const rate = Number.isFinite(rawRate) && rawRate > 0 && rawRate <= 100000 ? rawRate : 1500;
+    const convertAmounts = req.body?.convertAmounts !== false;
+
+    const convertCents = (amountCents: number, fromRaw: string | undefined): number => {
+      const from: 'USD' | 'IQD' = String(fromRaw || 'USD').toUpperCase() === 'IQD' ? 'IQD' : 'USD';
+      if (!convertAmounts || from === targetCurrency) {
+        return amountCents;
+      }
+      const units = amountCents / 100;
+      if (from === 'USD' && targetCurrency === 'IQD') {
+        const iqd = Math.round((units * rate) / 250) * 250;
+        return Math.max(0, iqd) * 100;
+      }
+      const usd = units / rate;
+      if (usd >= 1) {
+        return Math.round(usd * 2) * 50; // nearest $0.50
+      }
+      return Math.max(0, Math.round(usd * 100));
+    };
+
+    try {
+      const summary = await db.withTransaction((state) => {
+        let updatedPlans = 0;
+        let updatedPackages = 0;
+        for (const p of state.subscriptionPlans) {
+          const nextCents = convertCents(p.priceCents, p.currency);
+          if (p.currency !== targetCurrency || p.priceCents !== nextCents) {
+            p.priceCents = nextCents;
+            p.currency = targetCurrency;
+            updatedPlans += 1;
+          }
+        }
+        for (const pkg of state.creditPackages) {
+          const nextCents = convertCents(pkg.priceCents, pkg.currency);
+          if (pkg.currency !== targetCurrency || pkg.priceCents !== nextCents) {
+            pkg.priceCents = nextCents;
+            pkg.currency = targetCurrency;
+            updatedPackages += 1;
+          }
+        }
+        writeAuditLog(state, 'admin', null, 'catalog.currency_switched', 'catalog', null, {
+          targetCurrency,
+          convertAmounts,
+          usdToIqdRate: rate,
+          updatedPlans,
+          updatedPackages,
+        });
+        return { targetCurrency, updatedPlans, updatedPackages };
+      });
+      res.json(summary);
+    } catch {
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to update catalog currency' });
+    }
   });
 
   app.delete('/api/admin/packages/:id', requireAdmin, async (req, res) => {

@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, Fingerprint, ShieldCheck } from 'lucide-re
 import type { CreditPackage, LocaleCode, SubscriptionPlan, UserSummary } from '../types';
 import { getCopy } from '../i18n/translations';
 import { apiRequest, ApiError } from '../lib/api';
+import { formatPrice } from '../lib/currency';
 import { formatPasskeyError, isPasskeySupported, loginWithPasskey } from '../lib/passkey';
 import heroSapphireImage from '../assets/images/hero_sapphire_qr_studio_1796687471754.jpg';
 import {
@@ -520,11 +521,15 @@ export function ClassicLandingView({
 
                   <div className="mt-6 flex items-baseline gap-1.5 font-mono tabular-nums">
                     <span
-                      className={`text-3xl sm:text-4xl font-bold ${
-                        isFeatured ? 'text-[#D9AE57]' : 'text-[#0B1221]'
-                      }`}
+                      className={`font-bold ${
+                        String(plan.currency || 'USD').toUpperCase() === 'IQD'
+                          ? 'text-2xl sm:text-3xl'
+                          : 'text-3xl sm:text-4xl'
+                      } ${isFeatured ? 'text-[#D9AE57]' : 'text-[#0B1221]'}`}
                     >
-                      ${(plan.priceCents / 100).toFixed(2)}
+                      {formatPrice(plan.priceCents, plan.currency, isAr ? 'ar' : 'en', {
+                        compact: true,
+                      })}
                     </span>
                     <span
                       className={`text-xs ${
@@ -589,8 +594,10 @@ export function ClassicLandingView({
                   </div>
                   <div className="mt-3 flex items-baseline justify-between font-mono tabular-nums">
                     <span className="text-xl font-bold text-[#0B1221]">+{pkg.creditsAmount}</span>
-                    <span className="text-sm font-bold text-[#966B1D]">
-                      ${(pkg.priceCents / 100).toFixed(2)}
+                    <span className="text-sm font-bold text-[#966B1D] whitespace-nowrap">
+                      {formatPrice(pkg.priceCents, pkg.currency, isAr ? 'ar' : 'en', {
+                        compact: true,
+                      })}
                     </span>
                   </div>
                 </div>

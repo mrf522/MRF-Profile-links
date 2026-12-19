@@ -46,6 +46,7 @@ import type {
 } from '../types';
 import { getCopy } from '../i18n/translations';
 import { apiRequest, ApiError } from '../lib/api';
+import { formatPrice } from '../lib/currency';
 import { buildTelegramUrl, buildWhatsAppUrl } from '../lib/whatsapp';
 import { downloadCsvFile } from '../lib/csvExport';
 import { QrPreviewImage } from './QrPreviewSvg';
@@ -450,6 +451,7 @@ export function UserDashboard({
             titleAr: pkg.nameAr,
             titleEn: pkg.nameEn,
             priceCents: pkg.priceCents,
+            currency: pkg.currency,
           }
         : null;
     }
@@ -461,6 +463,7 @@ export function UserDashboard({
           titleAr: plan.nameAr,
           titleEn: plan.nameEn,
           priceCents: plan.priceCents,
+          currency: plan.currency,
         }
       : null;
   }, [selectedOrderTarget, plans, packages]);
@@ -551,7 +554,7 @@ export function UserDashboard({
         : parsedSelectedTarget.titleEn
       : 'MRF-QR Plan';
     const itemPrice = parsedSelectedTarget
-      ? `$${(parsedSelectedTarget.priceCents / 100).toFixed(2)}`
+      ? formatPrice(parsedSelectedTarget.priceCents, parsedSelectedTarget.currency, locale)
       : '';
     const customerName = summary.profile?.fullName || summary.user?.email || '';
     const customerEmail = summary.user?.email || '';
@@ -1350,11 +1353,15 @@ export function UserDashboard({
                           <div className="mt-4">
                             <div className="flex items-baseline gap-1 font-mono tabular-nums">
                               <span
-                                className={`text-3xl font-bold ${
-                                  isFeatured ? 'text-[#D9AE57]' : 'text-[#0B1221]'
-                                }`}
+                                className={`font-bold ${
+                                  String(plan.currency || 'USD').toUpperCase() === 'IQD'
+                                    ? 'text-2xl'
+                                    : 'text-3xl'
+                                } ${isFeatured ? 'text-[#D9AE57]' : 'text-[#0B1221]'}`}
                               >
-                                ${(plan.priceCents / 100).toFixed(2)}
+                                {formatPrice(plan.priceCents, plan.currency, locale, {
+                                  compact: true,
+                                })}
                               </span>
                               <span
                                 className={`text-xs ${
@@ -1425,8 +1432,8 @@ export function UserDashboard({
                             <span className="text-xl font-bold text-[#0B1221]">
                               +{pkg.creditsAmount} {t.creditsUnit}
                             </span>
-                            <div className="text-sm text-[#966B1D] font-bold">
-                              ${(pkg.priceCents / 100).toFixed(2)}
+                            <div className="text-sm text-[#966B1D] font-bold whitespace-nowrap">
+                              {formatPrice(pkg.priceCents, pkg.currency, locale, { compact: true })}
                             </div>
                           </div>
                         </div>
@@ -1521,7 +1528,9 @@ export function UserDashboard({
                           <optgroup label={t.plansHeading}>
                             {plans.map((p) => (
                               <option key={`plan:${p.id}`} value={`plan:${p.id}`}>
-                                {(locale === 'ar' ? p.nameAr : p.nameEn)} — ${(p.priceCents / 100).toFixed(2)} ({p.creditsPerCycle} {t.creditsUnit})
+                                {(locale === 'ar' ? p.nameAr : p.nameEn)} —{' '}
+                                {formatPrice(p.priceCents, p.currency, locale, { compact: true })} (
+                                {p.creditsPerCycle} {t.creditsUnit})
                               </option>
                             ))}
                           </optgroup>
@@ -1529,7 +1538,9 @@ export function UserDashboard({
                             <optgroup label={t.packagesHeading}>
                               {packages.map((pkg) => (
                                 <option key={`pkg:${pkg.id}`} value={`pkg:${pkg.id}`}>
-                                  {(locale === 'ar' ? pkg.nameAr : pkg.nameEn)} — ${(pkg.priceCents / 100).toFixed(2)} (+{pkg.creditsAmount} {t.creditsUnit})
+                                  {(locale === 'ar' ? pkg.nameAr : pkg.nameEn)} —{' '}
+                                  {formatPrice(pkg.priceCents, pkg.currency, locale, { compact: true })}{' '}
+                                  (+{pkg.creditsAmount} {t.creditsUnit})
                                 </option>
                               ))}
                             </optgroup>
@@ -1682,8 +1693,8 @@ export function UserDashboard({
                             <td className="py-3 px-4 text-slate-800 font-medium">
                               {locale === 'ar' ? ord.itemTitleAr : ord.itemTitleEn}
                             </td>
-                            <td className="py-3 px-4 text-end font-mono tabular-nums font-semibold text-[#0B1221]">
-                              ${(ord.amountCents / 100).toFixed(2)}
+                            <td className="py-3 px-4 text-end font-mono tabular-nums font-semibold text-[#0B1221] whitespace-nowrap">
+                              {formatPrice(ord.amountCents, ord.currency, locale)}
                             </td>
                             <td className="py-3 px-4 whitespace-nowrap">
                               <span
@@ -1826,8 +1837,8 @@ export function UserDashboard({
                               {o.orderType} · {new Date(o.createdAt).toLocaleDateString()}
                             </div>
                           </div>
-                          <span className="font-mono tabular-nums font-semibold text-[#0B1221]">
-                            ${(o.amountCents / 100).toFixed(2)}
+                          <span className="font-mono tabular-nums font-semibold text-[#0B1221] whitespace-nowrap">
+                            {formatPrice(o.amountCents, o.currency, locale)}
                           </span>
                         </div>
                       ))

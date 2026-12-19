@@ -18,6 +18,7 @@ import type {
   SerialOrderRequestItem,
   UserSummary,
 } from '../types';
+import { formatPrice } from '../lib/currency';
 
 interface DashboardOverviewProps {
   locale: LocaleCode;
@@ -127,7 +128,7 @@ export function DashboardOverview({
           id: `ord-${ord.id}`,
           title: isAr ? ord.itemTitleAr : ord.itemTitleEn,
           ref: ord.orderCode,
-          metric: `$${(ord.amountCents / 100).toFixed(2)}`,
+          metric: formatPrice(ord.amountCents, ord.currency, locale),
           category: ord.itemType === 'plan' ? (isAr ? 'اشتراك' : 'Plan') : isAr ? 'أرصدة' : 'Credits',
           mode: isAr ? 'طلب سيريال' : 'Serial Order',
           date: new Date(ord.createdAt).toLocaleDateString(isAr ? 'ar-IQ' : 'en-US', {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   Ban,
+  Banknote,
   Check,
   CheckCircle2,
   Copy,
@@ -8,13 +9,18 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Globe,
   HardDrive,
+  Home,
   KeyRound,
+  LayoutDashboard,
   LogOut,
+  Menu,
   MessageCircle,
   Palette,
   Plus,
   QrCode,
+  RefreshCw,
   Search,
   Shield,
   ShoppingBag,
@@ -35,8 +41,20 @@ import type {
   SubscriptionPlan,
 } from '../types';
 import { apiRequest, ApiError } from '../lib/api';
+import {
+  convertPriceAmount,
+  currencyLabel,
+  currencyShortLabel,
+  DEFAULT_USD_TO_IQD_RATE,
+  formatPrice,
+  formatPriceInputValue,
+  normalizeCurrency,
+  parsePriceToCents,
+  type SupportedCurrency,
+} from '../lib/currency';
 import { buildWhatsAppUrl } from '../lib/whatsapp';
 import { MrfQrBrandLogo, SerialLicenseEmblem } from './BrandEmblems';
+import { AdminOverviewSection } from './AdminOverviewSection';
 
 interface AdminOverviewResponse {
   kpis: {
@@ -47,6 +65,7 @@ interface AdminOverviewResponse {
     unusedSerials: number;
     redeemedSerials: number;
     revenueCents: number;
+    revenueByCurrency?: { USD: number; IQD: number };
   };
   storageProviders: {
     id: number;
@@ -64,6 +83,7 @@ interface AdminOverviewResponse {
     userEmail: string;
     userFullName: string;
     userPhoneNumber: string | null;
+    userBioHandle?: string | null;
   })[];
   plans: SubscriptionPlan[];
   packages: CreditPackage[];
@@ -72,6 +92,8 @@ interface AdminOverviewResponse {
     email: string;
     fullName: string;
     phoneNumber?: string | null;
+    bioHandle?: string | null;
+    bioIsPublished?: boolean;
     preferredLocale: string;
     status: 'active' | 'suspended';
     hasActivatedSerial: boolean;
@@ -112,9 +134,11 @@ interface AdminConsoleProps {
   onAdminAuthenticated: (token: string) => void;
   onAdminLogout: () => void;
   onCatalogUpdated: () => void;
+  onToggleLocale?: () => void;
+  onGoHome?: () => void;
 }
 
-type AdminTab = 'orders' | 'serials' | 'users' | 'catalog' | 'design' | 'storage';
+type AdminTab = 'overview' | 'orders' | 'serials' | 'users' | 'catalog' | 'design' | 'storage';
 
 export function AdminConsole({
   locale,
@@ -122,13 +146,17 @@ export function AdminConsole({
   onAdminAuthenticated,
   onAdminLogout,
   onCatalogUpdated,
+  onToggleLocale,
+  onGoHome,
 }: AdminConsoleProps) {
   const [adminMode, setAdminMode] = useState<'loading' | 'unclaimed' | 'claimed' | 'env'>('loading');
   const [passcodeInput, setPasscodeInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
-  const [tab, setTab] = useState<AdminTab>('orders');
+  const [tab, setTab] = useState<AdminTab>('overview');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -436,6 +464,7 @@ export function AdminConsole({
         | 'billingInterval'
         | 'durationDays'
         | 'priceCents'
+        | 'currency'
         | 'creditsPerCycle'
         | 'maxPdfSizeMb'
         | 'isActive'
@@ -472,6 +501,7 @@ export function AdminConsole({
     billingInterval: 'monthly' | 'annual' | 'custom';
     durationDays: number;
     priceCents: number;
+    currency: SupportedCurrency;
     creditsPerCycle: number;
     maxPdfSizeMb: number;
   }) => {
@@ -523,7 +553,9 @@ export function AdminConsole({
 
   const handleUpdatePackage = async (
     pkgId: number,
-    patch: Partial<Pick<CreditPackage, 'nameAr' | 'nameEn' | 'priceCents' | 'creditsAmount' | 'isActive'>>
+    patch: Partial<
+      Pick<CreditPackage, 'nameAr' | 'nameEn' | 'priceCents' | 'currency' | 'creditsAmount' | 'isActive'>
+    >
   ) => {
     if (!adminToken) return;
     setErrorMessage(null);
@@ -551,6 +583,7 @@ export function AdminConsole({
     nameAr: string;
     nameEn: string;
     priceCents: number;
+    currency: SupportedCurrency;
     creditsAmount: number;
   }) => {
     if (!adminToken) return;
@@ -572,6 +605,38 @@ export function AdminConsole({
       return true;
     } catch (err) {
       setErrorMessage(err instanceof ApiError ? err.message : 'Failed to create credit package');
+      return false;
+    }
+  };
+
+  const handleSwitchCatalogCurrency = async (
+    currency: SupportedCurrency,
+    usdToIqdRate: number,
+    convertAmounts: boolean
+  ) => {
+    if (!adminToken) return false;
+    setErrorMessage(null);
+    setMessage(null);
+    try {
+      const result = await apiRequest<{
+        targetCurrency: SupportedCurrency;
+        updatedPlans: number;
+        updatedPackages: number;
+      }>('/api/admin/catalog/currency', {
+        method: 'POST',
+        token: adminToken,
+        body: { currency, usdToIqdRate, convertAmounts },
+      });
+      setMessage(
+        locale === 'ar'
+          ? `تم تحديث عملة الأسعار إلى ${currencyLabel(result.targetCurrency, 'ar')} (${result.updatedPlans} باقة، ${result.updatedPackages} حزمة رصيد).`
+          : `All catalog pricing updated to ${currencyLabel(result.targetCurrency, 'en')} (${result.updatedPlans} plans, ${result.updatedPackages} credit packs).`
+      );
+      onCatalogUpdated();
+      await loadOverview();
+      return true;
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : 'Failed to switch catalog currency');
       return false;
     }
   };
@@ -772,40 +837,51 @@ export function AdminConsole({
   const pendingOrdersCount =
     overview?.serialOrders.filter((o) => o.status === 'pending').length ?? 0;
 
+  const isAr = locale === 'ar';
+
+  const handleManualRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await loadOverview();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   if (!adminToken) {
     return (
       <div className="max-w-md mx-auto px-4 py-16">
-        <div className="bg-[#0B1221] text-[#F5F2EB] border border-[#1E2C47] rounded-xl p-7 shadow-xl">
-          <div className="flex items-center gap-3 pb-4 border-b border-[#1E2C47]">
-            <MrfQrBrandLogo size={38} variant="gold" />
+        <div className="bg-[#191C24] text-[#F5F2EB] border border-[#2C2E33] rounded-2xl p-7 shadow-2xl">
+          <div className="flex items-center gap-3.5 pb-5 border-b border-[#2C2E33]">
+            <MrfQrBrandLogo size={40} variant="gold" />
             <div>
               <div className="flex items-center gap-1.5 text-[#D9AE57] text-xs font-semibold">
                 <Shield className="w-3.5 h-3.5" />
-                <span>{locale === 'ar' ? 'الإدارة التنفيذية' : 'Executive Administration'}</span>
+                <span>{isAr ? 'الإدارة التنفيذية' : 'Executive Administration'}</span>
               </div>
-              <h1 className="mt-0.5 text-lg font-bold text-[#F8F7F4]">
+              <h1 className="mt-0.5 text-lg font-bold text-white">
                 {adminMode === 'unclaimed'
-                  ? locale === 'ar'
+                  ? isAr
                     ? 'إعداد كلمة مرور الإدارة لأول مرة'
                     : 'First-Run Admin Setup'
-                  : locale === 'ar'
-                  ? 'تسجيل دخول لوحة الإدارة'
-                  : 'Admin Console Sign In'}
+                  : isAr
+                    ? 'تسجيل دخول لوحة الإدارة'
+                    : 'Admin Console Sign In'}
               </h1>
             </div>
           </div>
-          <p className="mt-3 text-xs text-slate-300 leading-relaxed">
+          <p className="mt-4 text-xs text-[#9EA6B8] leading-relaxed">
             {adminMode === 'unclaimed'
-              ? locale === 'ar'
+              ? isAr
                 ? 'اختر كلمة مرور إدارة قوية (8 أحرف على الأقل) لتأمين لوحة التحكم.'
                 : 'Choose an initial admin passcode (min 8 chars) to lock and claim admin access.'
-              : locale === 'ar'
-              ? 'أدخل رمز المرور الإداري للوصول إلى إدارة المستخدمين، الخطط، والأرقام التسلسلية.'
-              : 'Enter the admin passcode to manage users, plans, serial batches, and audit logs.'}
+              : isAr
+                ? 'أدخل رمز المرور الإداري للوصول إلى إدارة المستخدمين، الخطط، والأرقام التسلسلية.'
+                : 'Enter the admin passcode to manage users, plans, serial batches, and audit logs.'}
           </p>
 
           {authError && (
-            <div className="mt-4 text-xs text-red-950 bg-red-50 border border-red-200 rounded-lg p-3">
+            <div className="mt-4 text-xs text-[#ff6b72] bg-[#FC424A]/10 border border-[#FC424A]/35 rounded-lg p-3">
               {authError}
             </div>
           )}
@@ -819,22 +895,22 @@ export function AdminConsole({
               value={passcodeInput}
               onChange={(e) => setPasscodeInput(e.target.value)}
               placeholder={adminMode === 'unclaimed' ? 'New admin passcode (min 8 chars)' : 'Admin passcode'}
-              className="w-full px-3.5 py-2.5 text-sm text-[#0B1221] bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg focus:outline-none focus:bg-white focus:border-[#D9AE57]"
+              className="w-full px-3.5 py-2.5 text-sm text-white placeholder-[#6C7293] bg-[#0F1015] border border-[#2C2E33] rounded-lg focus:outline-none focus:border-[#00D25B]"
             />
             <button
               type="submit"
               disabled={authBusy || adminMode === 'loading'}
-              className="w-full py-2.5 px-4 text-sm font-bold text-[#0B1221] bg-[#D9AE57] hover:bg-[#E4BE70] rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
+              className="w-full py-2.5 px-4 text-sm font-bold text-[#052212] bg-[#00D25B] hover:bg-[#00b84f] rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
             >
               {authBusy
                 ? '...'
                 : adminMode === 'unclaimed'
-                ? locale === 'ar'
-                  ? 'حفظ كلمة المرور والدخول'
-                  : 'Claim Admin Access'
-                : locale === 'ar'
-                ? 'دخول الإدارة'
-                : 'Sign In to Admin'}
+                  ? isAr
+                    ? 'حفظ كلمة المرور والدخول'
+                    : 'Claim Admin Access'
+                  : isAr
+                    ? 'دخول الإدارة'
+                    : 'Sign In to Admin'}
             </button>
           </form>
         </div>
@@ -842,111 +918,343 @@ export function AdminConsole({
     );
   }
 
+  const navGroups: {
+    heading: string;
+    items: {
+      id: AdminTab;
+      label: string;
+      icon: typeof LayoutDashboard;
+      color: string;
+      badge?: number;
+    }[];
+  }[] = [
+    {
+      heading: isAr ? 'العمليات' : 'OPERATIONS',
+      items: [
+        {
+          id: 'overview',
+          label: isAr ? 'نظرة عامة' : 'Overview',
+          icon: LayoutDashboard,
+          color: '#0090E7',
+        },
+        {
+          id: 'orders',
+          label: isAr ? 'طلبات الشراء' : 'Orders & WhatsApp',
+          icon: ShoppingBag,
+          color: '#FFAB00',
+          badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
+        },
+        {
+          id: 'serials',
+          label: isAr ? 'الأرقام التسلسلية' : 'Serial Licenses',
+          icon: KeyRound,
+          color: '#00D25B',
+        },
+        {
+          id: 'users',
+          label: isAr ? 'المستخدمون والاشتراكات' : 'Users & Subs',
+          icon: Users,
+          color: '#8F5FE8',
+        },
+      ],
+    },
+    {
+      heading: isAr ? 'المنصة' : 'PLATFORM',
+      items: [
+        {
+          id: 'catalog',
+          label: isAr ? 'الخطط والأسعار' : 'Plans & Packages',
+          icon: Sliders,
+          color: '#FC424A',
+        },
+        {
+          id: 'design',
+          label: isAr ? 'تصميم الواجهة' : 'Site Design',
+          icon: Palette,
+          color: '#D9AE57',
+        },
+        {
+          id: 'storage',
+          label: isAr ? 'التخزين والتدقيق' : 'Storage & Audit',
+          icon: HardDrive,
+          color: '#38BDF8',
+        },
+      ],
+    },
+  ];
+
+  const activeNavItem = navGroups.flatMap((g) => g.items).find((i) => i.id === tab);
+
+  const selectTab = (next: AdminTab) => {
+    setTab(next);
+    setMobileNavOpen(false);
+  };
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      <div className="bg-[#0B1221] text-[#F5F2EB] border border-[#1E2C47] rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <MrfQrBrandLogo size={40} variant="gold" />
-          <div>
-            <div className="text-xs font-semibold text-[#D9AE57]">
-              {locale === 'ar' ? 'الإدارة التنفيذية للمنصة' : 'Executive Administration'}
-            </div>
-            <h1 className="mt-0.5 text-xl font-bold text-[#F8F7F4]">
-              {locale === 'ar' ? 'لوحة إدارة MRF-QR' : 'MRF-QR Administration Console'}
-            </h1>
-            <p className="mt-0.5 text-xs text-slate-300">
-              {locale === 'ar'
-                ? 'إدارة الأرقام التسلسلية المشفرة، الخطط، المستخدمين، ومزودي التخزين'
-                : 'Manage hashed serial licenses, configurable pricing, users, storage, and audit logs'}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onAdminLogout}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#F5F2EB] bg-[#131E35] border border-[#263759] hover:border-[#C69749] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <LogOut className="w-3.5 h-3.5 text-[#D9AE57]" />
-          <span>{locale === 'ar' ? 'خروج الإدارة' : 'Lock Admin'}</span>
-        </button>
-      </div>
-
-      {message && (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-xs text-emerald-950">
-          {message}
-        </div>
+    <div className="mrf-dash-dark min-h-screen flex bg-[#000000] text-[#E6EBF2]">
+      {/* Mobile Sidebar Backdrop */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/75 lg:hidden"
+          onClick={() => setMobileNavOpen(false)}
+          aria-hidden="true"
+        />
       )}
 
-      {errorMessage && (
-        <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-xs text-red-950">
-          {errorMessage}
+      {/* Persistent Left/Right Sidebar */}
+      <aside
+        className={`fixed inset-y-0 start-0 z-50 w-[256px] bg-[#191C24] border-e border-[#2C2E33] flex flex-col transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+          mobileNavOpen
+            ? 'translate-x-0'
+            : locale === 'ar'
+              ? 'translate-x-full lg:translate-x-0'
+              : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
+        {/* Brand Header */}
+        <div className="h-16 px-5 border-b border-[#2C2E33] flex items-center justify-between gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => selectTab('overview')}
+            className="inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap"
+            style={{ fontFamily: "'Outfit', 'Tajawal', sans-serif" }}
+          >
+            <MrfQrBrandLogo size={28} variant="gold" />
+            <span className="text-base font-extrabold tracking-tight text-white">
+              MRF<span className="text-[#D9AE57]">-QR</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            className="lg:hidden p-1.5 text-[#9EA6B8] hover:text-white cursor-pointer"
+            aria-label="Close menu"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-      )}
 
-      {overview && (
-        <>
-          {/* Admin KPI Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-            {[
-              { label: 'Users', val: overview.kpis.totalUsers },
-              { label: 'Active Subs', val: overview.kpis.activeSubscriptions },
-              { label: 'PDF Docs', val: overview.kpis.totalDocuments },
-              { label: 'QR Scans', val: overview.kpis.totalScans },
-              { label: 'Unused Serials', val: overview.kpis.unusedSerials },
-              { label: 'Redeemed', val: overview.kpis.redeemedSerials },
-              { label: 'Revenue', val: `$${(overview.kpis.revenueCents / 100).toFixed(2)}` },
-            ].map((item, idx) => (
-              <div key={item.label} className="bg-white border border-[#DFDCD2] rounded-xl p-4">
-                <div className="text-[11px] text-slate-500">{item.label}</div>
-                <div
-                  className={`mt-1 text-lg font-bold font-mono tabular-nums ${
-                    idx === 6 ? 'text-[#966B1D]' : 'text-[#0B1221]'
-                  }`}
-                >
-                  {item.val}
-                </div>
+        {/* Admin Profile Card */}
+        <div className="px-4 py-4 border-b border-[#2C2E33]">
+          <div className="flex items-center gap-3 px-2 py-2 rounded-xl bg-[#0F1015] border border-[#2C2E33]">
+            <span className="w-9 h-9 rounded-full bg-[#D9AE57]/15 border border-[#D9AE57]/40 flex items-center justify-center shrink-0">
+              <Shield className="w-4 h-4 text-[#D9AE57]" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-white truncate">
+                {isAr ? 'مدير النظام' : 'Executive Admin'}
               </div>
-            ))}
+              <div className="text-[11px] text-[#6C7293] truncate">
+                {isAr ? 'صلاحية كاملة' : 'Full Control'}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation Groups */}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+          {navGroups.map((group) => (
+            <div key={group.heading} className="space-y-1">
+              <div className="px-3 pb-1.5 text-[10px] font-bold tracking-wider text-[#6C7293]">
+                {group.heading}
+              </div>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectTab(item.id)}
+                    className={`relative w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#0F1015] text-white'
+                        : 'text-[#9EA6B8] hover:text-white hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    {active && (
+                      <span
+                        className="absolute start-0 top-2 bottom-2 w-1 rounded-e-full"
+                        style={{ backgroundColor: item.color }}
+                      />
+                    )}
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
+                        style={{
+                          backgroundColor: `${item.color}1f`,
+                          color: item.color,
+                        }}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.badge !== undefined && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold font-mono rounded-full bg-[#FC424A] text-white tabular-nums shrink-0">
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        {/* Bottom Sidebar Quick Links */}
+        <div className="p-3 border-t border-[#2C2E33] space-y-1 shrink-0">
+          {onGoHome && (
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#9EA6B8] hover:text-white hover:bg-white/[0.04] cursor-pointer"
+            >
+              <Home className="w-4 h-4" />
+              <span className="truncate">{isAr ? 'العودة للموقع الرئيسي' : 'Back to Site'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onAdminLogout}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#ff6b72] hover:bg-[#FC424A]/10 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span className="truncate">{isAr ? 'قفل لوحة الإدارة' : 'Lock Admin'}</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Sticky Topbar */}
+        <header className="h-16 sticky top-0 z-30 bg-[#191C24] border-b border-[#2C2E33] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="lg:hidden p-2 rounded-lg bg-[#0F1015] border border-[#2C2E33] text-[#9EA6B8] hover:text-white cursor-pointer shrink-0"
+              aria-label="Open menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
+            <div className="hidden md:flex items-center gap-2 text-xs text-[#6C7293] whitespace-nowrap shrink-0">
+              <span>{isAr ? 'الإدارة' : 'Admin'}</span>
+              <span>/</span>
+              <span className="text-white font-semibold">{activeNavItem?.label}</span>
+            </div>
+
+            <div className="relative flex-1 max-w-xs ms-1">
+              <Search className="w-3.5 h-3.5 text-[#6C7293] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+              <input
+                type="text"
+                value={userSearch}
+                onChange={(e) => {
+                  setUserSearch(e.target.value);
+                  if (tab !== 'users' && e.target.value.trim()) {
+                    setTab('users');
+                  }
+                }}
+                placeholder={
+                  isAr ? 'بحث بالاسم، البريد، أو @handle...' : 'Search name, email, or @handle...'
+                }
+                className="w-full ps-9 pe-3 py-2 text-xs bg-[#0F1015] border border-[#2C2E33] rounded-lg text-white placeholder-[#6C7293] focus:outline-none focus:border-[#0090E7]"
+              />
+            </div>
           </div>
 
-          {/* Admin Tabs */}
-          <div className="flex flex-wrap gap-1.5 p-1.5 bg-[#0B1221] border border-[#1E2C47] rounded-xl">
-            {(
-              [
-                {
-                  id: 'orders',
-                  label:
-                    locale === 'ar'
-                      ? `طلبات الشراء والواتساب${pendingOrdersCount > 0 ? ` (${pendingOrdersCount})` : ''}`
-                      : `Orders & WhatsApp${pendingOrdersCount > 0 ? ` (${pendingOrdersCount})` : ''}`,
-                  icon: ShoppingBag,
-                },
-                { id: 'serials', label: locale === 'ar' ? 'الأرقام التسلسلية' : 'Serial Licenses', icon: KeyRound },
-                { id: 'users', label: locale === 'ar' ? 'المستخدمون والاشتراكات' : 'Users & Subs', icon: Users },
-                { id: 'catalog', label: locale === 'ar' ? 'الخطط والأسعار' : 'Plans & Packages', icon: Sliders },
-                { id: 'design', label: locale === 'ar' ? 'تصميم الواجهة' : 'Site Design', icon: Palette },
-                { id: 'storage', label: locale === 'ar' ? 'التخزين وسجل التدقيق' : 'Storage & Audit', icon: HardDrive },
-              ] as const
-            ).map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    tab === item.id
-                      ? 'bg-[#D9AE57] text-[#0B1221] font-bold'
-                      : 'text-slate-300 hover:bg-[#131E35] hover:text-white'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => selectTab('serials')}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#052212] bg-[#00D25B] hover:bg-[#00b84f] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{isAr ? 'توليد سيريال' : 'New Serials'}</span>
+            </button>
 
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              disabled={refreshing}
+              title={isAr ? 'تحديث البيانات' : 'Refresh data'}
+              className="p-2 rounded-lg bg-[#0F1015] border border-[#2C2E33] text-[#9EA6B8] hover:text-white cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
+
+            {onToggleLocale && (
+              <button
+                type="button"
+                onClick={onToggleLocale}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#C5CFDE] bg-[#0F1015] border border-[#2C2E33] hover:text-white rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Globe className="w-3.5 h-3.5 text-[#D9AE57]" />
+                <span>{isAr ? 'EN' : 'AR'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onAdminLogout}
+              title={isAr ? 'قفل الإدارة' : 'Lock Admin'}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#ff6b72] bg-[#FC424A]/10 border border-[#FC424A]/25 hover:bg-[#FC424A]/20 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">{isAr ? 'خروج' : 'Lock'}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Scrollable Workspace Content */}
+        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-5">
+          {message && (
+            <div className="bg-[#00D25B]/10 border border-[#00D25B]/35 rounded-xl px-4 py-3 text-xs text-[#2ee57d] flex items-center justify-between gap-3">
+              <span>{message}</span>
+              <button
+                type="button"
+                onClick={() => setMessage(null)}
+                className="text-[#2ee57d]/80 hover:text-[#2ee57d] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {errorMessage && (
+            <div className="bg-[#FC424A]/10 border border-[#FC424A]/35 rounded-xl px-4 py-3 text-xs text-[#ff6b72] flex items-center justify-between gap-3">
+              <span>{errorMessage}</span>
+              <button
+                type="button"
+                onClick={() => setErrorMessage(null)}
+                className="text-[#ff6b72]/80 hover:text-[#ff6b72] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {!overview ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              {[1, 2, 3, 4].map((n) => (
+                <div
+                  key={n}
+                  className="h-28 rounded-xl bg-[#191C24] border border-[#2C2E33] animate-pulse"
+                />
+              ))}
+            </div>
+          ) : (
+            <>
+              {tab === 'overview' && (
+                <AdminOverviewSection
+                  locale={locale}
+                  overview={overview}
+                  onNavigate={(nextTab) => selectTab(nextTab)}
+                />
+              )}
+
+              <div className={tab === 'overview' ? 'hidden' : 'mrf-dash-workspace space-y-5'}>
           {/* TAB: Customer Serial Orders, Merchant QR & WhatsApp Settings */}
           {tab === 'orders' && (
             <OrdersAndSalesSection
@@ -1189,6 +1497,7 @@ export function AdminConsole({
           {/* TAB: Users & Subscriptions */}
           {tab === 'users' && (() => {
             const q = userSearch.trim().toLowerCase();
+            const qNoAt = q.replace(/^@+/, '');
             const filteredUsers = overview.users.filter((u) => {
               if (userFilter === 'pending_activation' && u.hasActivatedSerial) return false;
               if (userFilter === 'active' && (u.status !== 'active' || !u.hasActivatedSerial)) return false;
@@ -1197,7 +1506,8 @@ export function AdminConsole({
               return (
                 u.email.toLowerCase().includes(q) ||
                 u.fullName.toLowerCase().includes(q) ||
-                (u.phoneNumber || '').toLowerCase().includes(q)
+                (u.phoneNumber || '').toLowerCase().includes(q) ||
+                (Boolean(qNoAt) && (u.bioHandle || '').toLowerCase().includes(qNoAt))
               );
             });
 
@@ -1212,8 +1522,8 @@ export function AdminConsole({
                       onChange={(e) => setUserSearch(e.target.value)}
                       placeholder={
                         locale === 'ar'
-                          ? 'ابحث بالاسم أو البريد أو الهاتف...'
-                          : 'Search by name, email, or phone...'
+                          ? 'ابحث بالاسم أو البريد أو الهاتف أو @handle...'
+                          : 'Search by name, email, phone, or @handle...'
                       }
                       className="w-full ps-8 pe-3 py-2 text-xs bg-white border border-[#D4D0C5] rounded-lg focus:outline-none focus:border-[#0B1221]"
                     />
@@ -1300,6 +1610,24 @@ export function AdminConsole({
                                 <div className="font-mono text-slate-500" dir="ltr">
                                   {u.email}
                                 </div>
+                                {u.bioHandle && (
+                                  <div className="mt-0.5 flex items-center gap-1.5" dir="ltr">
+                                    <a
+                                      href={`/@${u.bioHandle}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#0090E7] hover:text-[#38a8ff] hover:underline"
+                                    >
+                                      <span>@{u.bioHandle}</span>
+                                      <ExternalLink className="w-3 h-3 shrink-0" />
+                                    </a>
+                                    {!u.bioIsPublished && (
+                                      <span className="text-[10px] text-slate-500">
+                                        {locale === 'ar' ? '(مسودة)' : '(draft)'}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                                 {u.phoneNumber && (
                                   <div className="font-mono text-[11px] text-[#966B1D] mt-0.5" dir="ltr">
                                     {u.phoneNumber}
@@ -1438,6 +1766,7 @@ export function AdminConsole({
               onUpdatePackage={handleUpdatePackage}
               onCreatePackage={handleCreatePackage}
               onDeletePackage={handleDeletePackage}
+              onSwitchCatalogCurrency={handleSwitchCatalogCurrency}
             />
           )}
 
@@ -1523,13 +1852,16 @@ export function AdminConsole({
               </div>
             </div>
           )}
-        </>
-      )}
+              </div>
+            </>
+          )}
+        </main>
+      </div>
 
       {/* MODAL: Activate User & Grant Plan */}
       {activateTarget && overview && (
-        <div className="fixed inset-0 z-50 bg-[#0B1221]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#DFDCD2] rounded-xl max-w-md w-full p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="mrf-dash-workspace bg-white border border-[#DFDCD2] rounded-xl max-w-md w-full p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-[#0B1221]">
@@ -1666,11 +1998,11 @@ export function AdminConsole({
 
       {/* MODAL: Confirm Delete User */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-[#0B1221]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-red-200 rounded-xl max-w-md w-full p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="mrf-dash-workspace bg-white border border-red-200 rounded-xl max-w-md w-full p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-red-900">
+                <h3 className="text-base font-bold text-[#ff6b72]">
                   {locale === 'ar' ? 'تأكيد حذف المستخدم نهائياً' : 'Delete User Permanently'}
                 </h3>
                 <p className="mt-1 text-xs font-mono text-slate-700" dir="ltr">
@@ -1930,6 +2262,18 @@ function OrdersAndSalesSection({
                       <td className="py-3 px-4">
                         <div className="font-semibold text-[#0B1221]">{ord.userFullName}</div>
                         <div className="font-mono text-slate-500">{ord.userEmail}</div>
+                        {ord.userBioHandle && (
+                          <a
+                            href={`/@${ord.userBioHandle}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            dir="ltr"
+                            className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#0090E7] hover:text-[#38a8ff] hover:underline"
+                          >
+                            <span>@{ord.userBioHandle}</span>
+                            <ExternalLink className="w-3 h-3 shrink-0" />
+                          </a>
+                        )}
                         {ord.userPhoneNumber && (
                           <div className="mt-1 flex items-center gap-2">
                             <span className="font-mono text-[11px] text-[#966B1D]" dir="ltr">
@@ -1953,8 +2297,8 @@ function OrdersAndSalesSection({
                         <div className="font-semibold text-[#0B1221]">
                           {isAr ? ord.itemTitleAr : ord.itemTitleEn}
                         </div>
-                        <div className="font-mono tabular-nums text-[#966B1D] font-bold mt-0.5">
-                          ${(ord.amountCents / 100).toFixed(2)}
+                        <div className="font-mono tabular-nums text-[#966B1D] font-bold mt-0.5 whitespace-nowrap">
+                          {formatPrice(ord.amountCents, ord.currency, locale)}
                         </div>
                       </td>
                       <td className="py-3 px-4 text-slate-600 max-w-xs">{ord.note || '—'}</td>
@@ -2249,6 +2593,7 @@ function CatalogManagerSection({
   onUpdatePackage,
   onCreatePackage,
   onDeletePackage,
+  onSwitchCatalogCurrency,
 }: {
   locale: LocaleCode;
   plans: SubscriptionPlan[];
@@ -2265,6 +2610,7 @@ function CatalogManagerSection({
         | 'billingInterval'
         | 'durationDays'
         | 'priceCents'
+        | 'currency'
         | 'creditsPerCycle'
         | 'maxPdfSizeMb'
         | 'isActive'
@@ -2280,24 +2626,47 @@ function CatalogManagerSection({
     billingInterval: 'monthly' | 'annual' | 'custom';
     durationDays: number;
     priceCents: number;
+    currency: SupportedCurrency;
     creditsPerCycle: number;
     maxPdfSizeMb: number;
   }) => Promise<boolean | undefined>;
   onDeletePlan: (planId: number) => Promise<void>;
   onUpdatePackage: (
     pkgId: number,
-    patch: Partial<Pick<CreditPackage, 'nameAr' | 'nameEn' | 'priceCents' | 'creditsAmount' | 'isActive'>>
+    patch: Partial<
+      Pick<CreditPackage, 'nameAr' | 'nameEn' | 'priceCents' | 'currency' | 'creditsAmount' | 'isActive'>
+    >
   ) => Promise<void>;
   onCreatePackage: (payload: {
     code: string;
     nameAr: string;
     nameEn: string;
     priceCents: number;
+    currency: SupportedCurrency;
     creditsAmount: number;
   }) => Promise<boolean | undefined>;
   onDeletePackage: (pkgId: number) => Promise<void>;
+  onSwitchCatalogCurrency: (
+    currency: SupportedCurrency,
+    usdToIqdRate: number,
+    convertAmounts: boolean
+  ) => Promise<boolean>;
 }) {
   const isAr = locale === 'ar';
+  const [exchangeRate, setExchangeRate] = useState(String(DEFAULT_USD_TO_IQD_RATE));
+  const [convertOnSwitch, setConvertOnSwitch] = useState(true);
+  const [switchingCurrency, setSwitchingCurrency] = useState<SupportedCurrency | null>(null);
+
+  const numericRate =
+    Number.isFinite(Number(exchangeRate)) && Number(exchangeRate) > 0
+      ? Number(exchangeRate)
+      : DEFAULT_USD_TO_IQD_RATE;
+
+  const allItems = [...plans, ...packages];
+  const usdItemCount = allItems.filter((item) => normalizeCurrency(item.currency) === 'USD').length;
+  const iqdItemCount = allItems.filter((item) => normalizeCurrency(item.currency) === 'IQD').length;
+  const defaultNewCurrency: SupportedCurrency = iqdItemCount > usdItemCount ? 'IQD' : 'USD';
+
   const [showNewPlan, setShowNewPlan] = useState(false);
   const [newPlanCode, setNewPlanCode] = useState('');
   const [newPlanNameAr, setNewPlanNameAr] = useState('');
@@ -2306,7 +2675,10 @@ function CatalogManagerSection({
   const [newPlanDescEn, setNewPlanDescEn] = useState('');
   const [newPlanInterval, setNewPlanInterval] = useState<'monthly' | 'annual' | 'custom'>('monthly');
   const [newPlanDays, setNewPlanDays] = useState('30');
-  const [newPlanPriceUsd, setNewPlanPriceUsd] = useState('10.00');
+  const [newPlanCurrency, setNewPlanCurrency] = useState<SupportedCurrency>(defaultNewCurrency);
+  const [newPlanPrice, setNewPlanPrice] = useState(
+    defaultNewCurrency === 'IQD' ? String(10 * DEFAULT_USD_TO_IQD_RATE) : '10.00'
+  );
   const [newPlanCredits, setNewPlanCredits] = useState('150');
   const [newPlanMaxMb, setNewPlanMaxMb] = useState('35');
   const [creatingPlan, setCreatingPlan] = useState(false);
@@ -2315,9 +2687,27 @@ function CatalogManagerSection({
   const [newPkgCode, setNewPkgCode] = useState('');
   const [newPkgNameAr, setNewPkgNameAr] = useState('');
   const [newPkgNameEn, setNewPkgNameEn] = useState('');
-  const [newPkgPriceUsd, setNewPkgPriceUsd] = useState('15.00');
+  const [newPkgCurrency, setNewPkgCurrency] = useState<SupportedCurrency>(defaultNewCurrency);
+  const [newPkgPrice, setNewPkgPrice] = useState(
+    defaultNewCurrency === 'IQD' ? String(15 * DEFAULT_USD_TO_IQD_RATE) : '15.00'
+  );
   const [newPkgCredits, setNewPkgCredits] = useState('200');
   const [creatingPkg, setCreatingPkg] = useState(false);
+
+  const handleBulkCurrency = async (target: SupportedCurrency) => {
+    setSwitchingCurrency(target);
+    try {
+      const ok = await onSwitchCatalogCurrency(target, numericRate, convertOnSwitch);
+      if (ok) {
+        setNewPlanCurrency(target);
+        setNewPlanPrice((prev) => convertPriceAmount(prev, newPlanCurrency, target, numericRate));
+        setNewPkgCurrency(target);
+        setNewPkgPrice((prev) => convertPriceAmount(prev, newPkgCurrency, target, numericRate));
+      }
+    } finally {
+      setSwitchingCurrency(null);
+    }
+  };
 
   const submitNewPlan = async (e: FormEvent) => {
     e.preventDefault();
@@ -2331,7 +2721,8 @@ function CatalogManagerSection({
         descriptionEn: newPlanDescEn,
         billingInterval: newPlanInterval,
         durationDays: Math.max(1, Number(newPlanDays) || 30),
-        priceCents: Math.max(0, Math.round(Number(newPlanPriceUsd) * 100)),
+        priceCents: parsePriceToCents(newPlanPrice, newPlanCurrency),
+        currency: newPlanCurrency,
         creditsPerCycle: Math.max(0, Number(newPlanCredits) || 0),
         maxPdfSizeMb: Math.max(1, Number(newPlanMaxMb) || 20),
       });
@@ -2356,7 +2747,8 @@ function CatalogManagerSection({
         code: newPkgCode,
         nameAr: newPkgNameAr,
         nameEn: newPkgNameEn,
-        priceCents: Math.max(0, Math.round(Number(newPkgPriceUsd) * 100)),
+        priceCents: parsePriceToCents(newPkgPrice, newPkgCurrency),
+        currency: newPkgCurrency,
         creditsAmount: Math.max(1, Number(newPkgCredits) || 1),
       });
       if (ok) {
@@ -2372,6 +2764,102 @@ function CatalogManagerSection({
 
   return (
     <div className="space-y-6">
+      {/* Global Currency Switcher (USD / Iraqi Dinar) */}
+      <div className="bg-white border border-[#DFDCD2] rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <span className="w-10 h-10 rounded-xl bg-[#00D25B]/15 border border-[#00D25B]/30 flex items-center justify-center text-[#00D25B] shrink-0">
+              <Banknote className="w-5 h-5" />
+            </span>
+            <div>
+              <h2 className="text-base font-bold text-[#0B1221]">
+                {isAr ? 'عملة التسعير (دولار أمريكي / دينار عراقي)' : 'Pricing Currency (USD / Iraqi Dinar)'}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {isAr
+                  ? 'اختر العملة لكل باقة بشكل فردي أدناه، أو بدّل جميع الباقات والحزم دفعة واحدة بسعر الصرف الذي تحدده.'
+                  : 'Choose USD or IQD per plan below, or switch every plan and credit pack at once using your custom exchange rate.'}
+              </p>
+            </div>
+          </div>
+          <div className="text-xs font-mono tabular-nums text-slate-500 shrink-0">
+            {isAr
+              ? `الحالي: ${usdItemCount} دولار · ${iqdItemCount} دينار`
+              : `Active: ${usdItemCount} USD · ${iqdItemCount} IQD`}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end pt-2 border-t border-[#ECEAE3]">
+          <div className="lg:col-span-3">
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+              {isAr ? 'سعر الصرف (1 دولار = ؟ دينار)' : 'Exchange Rate (1 USD = ? IQD)'}
+            </label>
+            <input
+              type="number"
+              min={1}
+              step="10"
+              dir="ltr"
+              value={exchangeRate}
+              onChange={(e) => setExchangeRate(e.target.value)}
+              className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg"
+            />
+          </div>
+
+          <label className="lg:col-span-4 flex items-center gap-2 text-xs text-slate-600 py-2 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={convertOnSwitch}
+              onChange={(e) => setConvertOnSwitch(e.target.checked)}
+              className="rounded border-[#D4D0C5] accent-[#00D25B]"
+            />
+            <span>
+              {isAr
+                ? 'تحويل المبالغ تلقائياً عند التبديل (تقريب لأقرب 250 د.ع)'
+                : 'Auto-convert existing amounts (nearest 250 IQD / $0.50)'}
+            </span>
+          </label>
+
+          <div className="lg:col-span-5 flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={switchingCurrency !== null}
+              onClick={() => handleBulkCurrency('USD')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                iqdItemCount === 0 && usdItemCount > 0
+                  ? 'bg-[#00D25B] text-[#051b0e] border-[#00D25B]'
+                  : 'bg-[#F8F7F4] text-[#0B1221] border-[#D4D0C5] hover:bg-[#ECEAE3]'
+              }`}
+            >
+              <span>
+                {switchingCurrency === 'USD'
+                  ? '...'
+                  : isAr
+                    ? 'تحويل الكل إلى دولار ($)'
+                    : 'Set All to USD ($)'}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={switchingCurrency !== null}
+              onClick={() => handleBulkCurrency('IQD')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                usdItemCount === 0 && iqdItemCount > 0
+                  ? 'bg-[#00D25B] text-[#051b0e] border-[#00D25B]'
+                  : 'bg-[#F8F7F4] text-[#0B1221] border-[#D4D0C5] hover:bg-[#ECEAE3]'
+              }`}
+            >
+              <span>
+                {switchingCurrency === 'IQD'
+                  ? '...'
+                  : isAr
+                    ? 'تحويل الكل إلى دينار (د.ع)'
+                    : 'Set All to IQD (د.ع)'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Subscription Plans Editor */}
       <div className="bg-white border border-[#DFDCD2] rounded-xl p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2462,18 +2950,41 @@ function CatalogManagerSection({
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                {isAr ? 'السعر (دولار)' : 'Price (USD)'}
+                {newPlanCurrency === 'IQD'
+                  ? isAr
+                    ? 'السعر (دينار عراقي)'
+                    : 'Price (IQD)'
+                  : isAr
+                    ? 'السعر (دولار)'
+                    : 'Price (USD)'}
               </label>
-              <input
-                type="number"
-                step="0.50"
-                min={0}
-                required
-                dir="ltr"
-                value={newPlanPriceUsd}
-                onChange={(e) => setNewPlanPriceUsd(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#D4D0C5] rounded-lg"
-              />
+              <div className="flex gap-1.5">
+                <input
+                  type="number"
+                  step={newPlanCurrency === 'IQD' ? '250' : '0.50'}
+                  min={0}
+                  required
+                  dir="ltr"
+                  value={newPlanPrice}
+                  onChange={(e) => setNewPlanPrice(e.target.value)}
+                  className="flex-1 min-w-0 px-3 py-2 text-xs font-mono tabular-nums bg-white border border-[#D4D0C5] rounded-lg"
+                />
+                <select
+                  aria-label="Currency"
+                  value={newPlanCurrency}
+                  onChange={(e) => {
+                    const next = normalizeCurrency(e.target.value);
+                    setNewPlanPrice((prev) =>
+                      convertPriceAmount(prev, newPlanCurrency, next, numericRate)
+                    );
+                    setNewPlanCurrency(next);
+                  }}
+                  className="w-20 px-1.5 py-2 text-[11px] font-mono bg-white border border-[#D4D0C5] rounded-lg shrink-0"
+                >
+                  <option value="USD">USD</option>
+                  <option value="IQD">{currencyShortLabel('IQD', locale)}</option>
+                </select>
+              </div>
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-700 mb-1">
@@ -2569,6 +3080,7 @@ function CatalogManagerSection({
               key={plan.id}
               locale={locale}
               plan={plan}
+              usdToIqdRate={numericRate}
               onSave={onUpdatePlan}
               onDelete={onDeletePlan}
             />
@@ -2661,18 +3173,41 @@ function CatalogManagerSection({
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                {isAr ? 'السعر (دولار)' : 'Price (USD)'}
+                {newPkgCurrency === 'IQD'
+                  ? isAr
+                    ? 'السعر (دينار عراقي)'
+                    : 'Price (IQD)'
+                  : isAr
+                    ? 'السعر (دولار)'
+                    : 'Price (USD)'}
               </label>
-              <input
-                type="number"
-                step="0.50"
-                min={0}
-                required
-                dir="ltr"
-                value={newPkgPriceUsd}
-                onChange={(e) => setNewPkgPriceUsd(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#D4D0C5] rounded-lg"
-              />
+              <div className="flex gap-1.5">
+                <input
+                  type="number"
+                  step={newPkgCurrency === 'IQD' ? '250' : '0.50'}
+                  min={0}
+                  required
+                  dir="ltr"
+                  value={newPkgPrice}
+                  onChange={(e) => setNewPkgPrice(e.target.value)}
+                  className="flex-1 min-w-0 px-3 py-2 text-xs font-mono tabular-nums bg-white border border-[#D4D0C5] rounded-lg"
+                />
+                <select
+                  aria-label="Currency"
+                  value={newPkgCurrency}
+                  onChange={(e) => {
+                    const next = normalizeCurrency(e.target.value);
+                    setNewPkgPrice((prev) =>
+                      convertPriceAmount(prev, newPkgCurrency, next, numericRate)
+                    );
+                    setNewPkgCurrency(next);
+                  }}
+                  className="w-20 px-1.5 py-2 text-[11px] font-mono bg-white border border-[#D4D0C5] rounded-lg shrink-0"
+                >
+                  <option value="USD">USD</option>
+                  <option value="IQD">{currencyShortLabel('IQD', locale)}</option>
+                </select>
+              </div>
             </div>
             <div className="sm:col-span-2 lg:col-span-5 flex items-center justify-end gap-2">
               <button
@@ -2700,6 +3235,7 @@ function CatalogManagerSection({
               key={pkg.id}
               locale={locale}
               pkg={pkg}
+              usdToIqdRate={numericRate}
               onSave={onUpdatePackage}
               onDelete={onDeletePackage}
             />
@@ -2713,11 +3249,13 @@ function CatalogManagerSection({
 function PlanEditorRow({
   locale,
   plan,
+  usdToIqdRate,
   onSave,
   onDelete,
 }: {
   locale: LocaleCode;
   plan: SubscriptionPlan;
+  usdToIqdRate: number;
   onSave: (
     planId: number,
     patch: Partial<
@@ -2730,6 +3268,7 @@ function PlanEditorRow({
         | 'billingInterval'
         | 'durationDays'
         | 'priceCents'
+        | 'currency'
         | 'creditsPerCycle'
         | 'maxPdfSizeMb'
         | 'isActive'
@@ -2739,6 +3278,7 @@ function PlanEditorRow({
   onDelete: (planId: number) => Promise<void>;
 }) {
   const isAr = locale === 'ar';
+  const initialCurrency = normalizeCurrency(plan.currency);
   const [nameAr, setNameAr] = useState(plan.nameAr);
   const [nameEn, setNameEn] = useState(plan.nameEn);
   const [descriptionAr, setDescriptionAr] = useState(plan.descriptionAr);
@@ -2747,20 +3287,25 @@ function PlanEditorRow({
     plan.billingInterval
   );
   const [durationDays, setDurationDays] = useState(String(plan.durationDays));
-  const [priceUsd, setPriceUsd] = useState((plan.priceCents / 100).toFixed(2));
+  const [currency, setCurrency] = useState<SupportedCurrency>(initialCurrency);
+  const [priceInput, setPriceInput] = useState(
+    formatPriceInputValue(plan.priceCents, initialCurrency)
+  );
   const [credits, setCredits] = useState(String(plan.creditsPerCycle));
   const [maxMb, setMaxMb] = useState(String(plan.maxPdfSizeMb));
   const [isActive, setIsActive] = useState(plan.isActive);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    const nextCurrency = normalizeCurrency(plan.currency);
     setNameAr(plan.nameAr);
     setNameEn(plan.nameEn);
     setDescriptionAr(plan.descriptionAr);
     setDescriptionEn(plan.descriptionEn);
     setBillingInterval(plan.billingInterval);
     setDurationDays(String(plan.durationDays));
-    setPriceUsd((plan.priceCents / 100).toFixed(2));
+    setCurrency(nextCurrency);
+    setPriceInput(formatPriceInputValue(plan.priceCents, nextCurrency));
     setCredits(String(plan.creditsPerCycle));
     setMaxMb(String(plan.maxPdfSizeMb));
     setIsActive(plan.isActive);
@@ -2776,7 +3321,8 @@ function PlanEditorRow({
         descriptionEn,
         billingInterval,
         durationDays: Math.max(1, Number(durationDays) || 30),
-        priceCents: Math.max(0, Math.round(Number(priceUsd) * 100)),
+        priceCents: parsePriceToCents(priceInput, currency),
+        currency,
         creditsPerCycle: Math.max(0, Number(credits) || 0),
         maxPdfSizeMb: Math.max(1, Math.min(50, Number(maxMb) || 20)),
         isActive,
@@ -2793,10 +3339,14 @@ function PlanEditorRow({
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-bold text-[#0B1221]">{isAr ? plan.nameAr : plan.nameEn}</span>
           <span className="text-slate-300">·</span>
           <span className="font-mono text-slate-500">{plan.code}</span>
+          <span className="text-slate-300">·</span>
+          <span className="font-mono font-bold text-[#D9AE57] tabular-nums">
+            {formatPrice(plan.priceCents, plan.currency, locale, { compact: true })}
+          </span>
           <span className="text-slate-300">·</span>
           <span className={isActive ? 'font-semibold text-emerald-700' : 'font-semibold text-slate-500'}>
             {isActive ? (isAr ? 'مفعّلة' : 'Active') : isAr ? 'مخفية' : 'Hidden'}
@@ -2849,17 +3399,38 @@ function PlanEditorRow({
         </div>
         <div>
           <label className="block text-[11px] font-medium text-slate-600 mb-1">
-            {isAr ? 'السعر (USD)' : 'Price (USD)'}
+            {currency === 'IQD'
+              ? isAr
+                ? 'السعر (د.ع)'
+                : 'Price (IQD)'
+              : isAr
+                ? 'السعر (USD)'
+                : 'Price (USD)'}
           </label>
-          <input
-            type="number"
-            step="0.50"
-            min={0}
-            dir="ltr"
-            value={priceUsd}
-            onChange={(e) => setPriceUsd(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white border border-[#D4D0C5] rounded-lg"
-          />
+          <div className="flex gap-1">
+            <input
+              type="number"
+              step={currency === 'IQD' ? '250' : '0.50'}
+              min={0}
+              dir="ltr"
+              value={priceInput}
+              onChange={(e) => setPriceInput(e.target.value)}
+              className="flex-1 min-w-0 px-2 py-1.5 text-xs font-mono tabular-nums bg-white border border-[#D4D0C5] rounded-lg"
+            />
+            <select
+              aria-label="Currency"
+              value={currency}
+              onChange={(e) => {
+                const next = normalizeCurrency(e.target.value);
+                setPriceInput((prev) => convertPriceAmount(prev, currency, next, usdToIqdRate));
+                setCurrency(next);
+              }}
+              className="w-16 px-1 py-1.5 text-[10px] font-mono bg-white border border-[#D4D0C5] rounded-lg shrink-0"
+            >
+              <option value="USD">USD</option>
+              <option value="IQD">{currencyShortLabel('IQD', locale)}</option>
+            </select>
+          </div>
         </div>
         <div>
           <label className="block text-[11px] font-medium text-slate-600 mb-1">
@@ -2955,29 +3526,39 @@ function PlanEditorRow({
 function PackageEditorRow({
   locale,
   pkg,
+  usdToIqdRate,
   onSave,
   onDelete,
 }: {
   locale: LocaleCode;
   pkg: CreditPackage;
+  usdToIqdRate: number;
   onSave: (
     pkgId: number,
-    patch: Partial<Pick<CreditPackage, 'nameAr' | 'nameEn' | 'priceCents' | 'creditsAmount' | 'isActive'>>
+    patch: Partial<
+      Pick<CreditPackage, 'nameAr' | 'nameEn' | 'priceCents' | 'currency' | 'creditsAmount' | 'isActive'>
+    >
   ) => Promise<void>;
   onDelete: (pkgId: number) => Promise<void>;
 }) {
   const isAr = locale === 'ar';
+  const initialCurrency = normalizeCurrency(pkg.currency);
   const [nameAr, setNameAr] = useState(pkg.nameAr);
   const [nameEn, setNameEn] = useState(pkg.nameEn);
-  const [priceUsd, setPriceUsd] = useState((pkg.priceCents / 100).toFixed(2));
+  const [currency, setCurrency] = useState<SupportedCurrency>(initialCurrency);
+  const [priceInput, setPriceInput] = useState(
+    formatPriceInputValue(pkg.priceCents, initialCurrency)
+  );
   const [credits, setCredits] = useState(String(pkg.creditsAmount));
   const [isActive, setIsActive] = useState(pkg.isActive);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    const nextCurrency = normalizeCurrency(pkg.currency);
     setNameAr(pkg.nameAr);
     setNameEn(pkg.nameEn);
-    setPriceUsd((pkg.priceCents / 100).toFixed(2));
+    setCurrency(nextCurrency);
+    setPriceInput(formatPriceInputValue(pkg.priceCents, nextCurrency));
     setCredits(String(pkg.creditsAmount));
     setIsActive(pkg.isActive);
   }, [pkg]);
@@ -2988,7 +3569,8 @@ function PackageEditorRow({
       await onSave(pkg.id, {
         nameAr,
         nameEn,
-        priceCents: Math.max(0, Math.round(Number(priceUsd) * 100)),
+        priceCents: parsePriceToCents(priceInput, currency),
+        currency,
         creditsAmount: Math.max(1, Number(credits) || 1),
         isActive,
       });
@@ -3004,10 +3586,14 @@ function PackageEditorRow({
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs min-w-0">
+        <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
           <span className="font-bold text-[#0B1221] truncate">{isAr ? pkg.nameAr : pkg.nameEn}</span>
           <span className="text-slate-300">·</span>
           <span className="font-mono text-slate-500">{pkg.code}</span>
+          <span className="text-slate-300">·</span>
+          <span className="font-mono font-bold text-[#D9AE57] tabular-nums">
+            {formatPrice(pkg.priceCents, pkg.currency, locale, { compact: true })}
+          </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -3053,19 +3639,40 @@ function PackageEditorRow({
             className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#D4D0C5] rounded-lg"
           />
         </div>
-        <div>
+        <div className="col-span-2 sm:col-span-2">
           <label className="block text-[11px] text-slate-600 mb-1">
-            {isAr ? 'السعر (USD)' : 'Price (USD)'}
+            {currency === 'IQD'
+              ? isAr
+                ? 'السعر (دينار عراقي)'
+                : 'Price (IQD)'
+              : isAr
+                ? 'السعر (USD)'
+                : 'Price (USD)'}
           </label>
-          <input
-            type="number"
-            step="0.50"
-            min={0}
-            dir="ltr"
-            value={priceUsd}
-            onChange={(e) => setPriceUsd(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white border border-[#D4D0C5] rounded-lg"
-          />
+          <div className="flex gap-1.5">
+            <input
+              type="number"
+              step={currency === 'IQD' ? '250' : '0.50'}
+              min={0}
+              dir="ltr"
+              value={priceInput}
+              onChange={(e) => setPriceInput(e.target.value)}
+              className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white border border-[#D4D0C5] rounded-lg"
+            />
+            <select
+              aria-label="Currency"
+              value={currency}
+              onChange={(e) => {
+                const next = normalizeCurrency(e.target.value);
+                setPriceInput((prev) => convertPriceAmount(prev, currency, next, usdToIqdRate));
+                setCurrency(next);
+              }}
+              className="w-20 px-1.5 py-1.5 text-[11px] font-mono bg-white border border-[#D4D0C5] rounded-lg shrink-0"
+            >
+              <option value="USD">USD</option>
+              <option value="IQD">{currencyShortLabel('IQD', locale)}</option>
+            </select>
+          </div>
         </div>
         <div>
           <label className="block text-[11px] text-slate-600 mb-1">
