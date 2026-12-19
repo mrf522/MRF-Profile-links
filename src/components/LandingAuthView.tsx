@@ -13,7 +13,6 @@ import {
   Info,
   Instagram,
   Link2,
-  Lock,
   Mail,
   MapPin,
   Package,
@@ -42,8 +41,6 @@ interface LandingAuthViewProps {
   onOpenDemo?: () => void;
   landingTheme?: LandingTheme;
 }
-
-type MiniFrameStyle = 'solid' | 'double' | 'corners';
 
 export function LandingAuthView(props: LandingAuthViewProps) {
   if (props.landingTheme === 'classic_light') {
@@ -82,9 +79,7 @@ function ObsidianLandingView({
   const prefersReducedMotion = useReducedMotion();
   const DirArrow = isAr ? ArrowLeft : ArrowRight;
 
-  // Interactive mini QR studio state in the hero
-  const [miniFrame, setMiniFrame] = useState<MiniFrameStyle>('corners');
-  const [miniCtaIdx, setMiniCtaIdx] = useState(0);
+  // Real scannable QR previews for the showcase gallery
   const [demoQrLight, setDemoQrLight] = useState<string>('');
   const [demoQrDark, setDemoQrDark] = useState<string>('');
 
@@ -122,10 +117,6 @@ function ObsidianLandingView({
   // Image fallback state
   const [badgeImgError, setBadgeImgError] = useState(false);
   const [phoneImgError, setPhoneImgError] = useState(false);
-
-  const miniCtaLabels = isAr
-    ? ['امسح الرمز', 'تصفح القائمة', 'افتح الملف']
-    : ['SCAN ME', 'VIEW MENU', 'OPEN PDF'];
 
   // Generate real scannable QR codes for the interactive showcase
   useEffect(() => {
@@ -314,9 +305,9 @@ function ObsidianLandingView({
           BAND 1: DENSE BALANCED HERO + INTERACTIVE LIVE SHOWCASE
       ================================================================ */}
       <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-7 sm:pt-9 pb-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-6 items-stretch">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           {/* LEFT COLUMN: Crest Lockup + Headline + CTAs + Capability Trio */}
-          <div className="lg:col-span-6 flex flex-col justify-between gap-5">
+          <div className="lg:col-span-7 flex flex-col justify-between gap-6">
             <div className="space-y-4">
               {/* Integrated Lamassu Crest + Eyebrow Lockup (eliminates dead top space) */}
               <div className="flex items-center gap-4">
@@ -455,8 +446,8 @@ function ObsidianLandingView({
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Dense Balanced 2-Column Showcase (Browser + Interactive QR Studio | Real iPhone Preview) */}
-          <div className="lg:col-span-6 relative">
+          {/* RIGHT COLUMN: Real iPhone @mrfcorb Preview */}
+          <div className="lg:col-span-5 relative flex items-center justify-center">
             {/* Subtle neon MRF watermark accent */}
             <div
               aria-hidden="true"
@@ -466,170 +457,49 @@ function ObsidianLandingView({
               MRF
             </div>
 
-            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-12 gap-4 h-full items-stretch">
-              {/* Stacked Browser Card + Interactive Live QR Frame Studio */}
-              <div className="sm:col-span-6 flex flex-col gap-4 justify-between">
-                {/* Browser Address Card */}
+            <div className="relative z-10 w-full flex items-center justify-center">
+              <div
+                className="relative w-full max-w-[300px] min-h-[500px] rounded-[42px] p-2.5 flex flex-col"
+                style={{
+                  background:
+                    'linear-gradient(180deg, #6B7280 0%, #3A3F48 6%, #1B1F27 45%, #2A2F39 100%)',
+                  boxShadow:
+                    '0 28px 70px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.16), inset 0 0 0 1px rgba(255,255,255,0.1)',
+                }}
+              >
                 <div
-                  className="rounded-2xl overflow-hidden border border-white/[0.1] shadow-[0_18px_40px_rgba(0,0,0,0.4)]"
-                  style={{ background: 'linear-gradient(180deg, #19263F 0%, #111B2E 100%)' }}
+                  className="relative flex-1 rounded-[34px] overflow-hidden bg-[#0E1525]"
+                  dir="ltr"
                 >
                   <div
-                    className="h-9 flex items-center gap-1.5 px-3 bg-white/[0.04] border-b border-white/[0.08]"
-                    dir="ltr"
+                    aria-hidden="true"
+                    className="absolute top-2.5 left-1/2 -translate-x-1/2 w-[78px] h-[22px] rounded-full bg-[#050608] z-20"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-3 left-5 right-5 flex items-center justify-between text-[10px] font-bold text-white/90 z-10 font-mono"
                   >
-                    <span className="w-2 h-2 rounded-full bg-[#F87171]/90" />
-                    <span className="w-2 h-2 rounded-full bg-[#FBBF24]/90" />
-                    <span className="w-2 h-2 rounded-full bg-[#4ADE80]/90" />
-                    <div className="ms-1.5 flex-1 h-5 rounded bg-black/30 px-2 flex items-center gap-1 text-[10px] font-mono text-[#9FB0CA] truncate">
-                      <Lock className="w-2.5 h-2.5 text-[#86EFAC] shrink-0" />
-                      <span className="truncate">mrf-qr.shop/@mrfcorb</span>
-                    </div>
+                    <span>9:41</span>
+                    <span>5G</span>
                   </div>
-                  <div className="p-4 space-y-2">
-                    <div className="text-[11px] font-bold text-[#F0D58A]">
-                      {isAr ? 'صفحة عامة جاهزة للجوال' : 'Mobile-ready public bio page'}
-                    </div>
-                    <div className="text-base font-extrabold text-white leading-snug">
-                      {isAr
-                        ? 'كل روابطك وملفاتك في مكان واحد.'
-                        : 'All your links & files in one hub.'}
-                    </div>
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-[11px] text-[#9EB0CA] font-mono" dir="ltr">
-                        HTTPS · Fast · RTL/LTR
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleOpenDemo}
-                        className="text-[11px] font-bold text-[#6FA0FF] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        {isAr ? 'افتح الصفحة' : 'Open demo'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Interactive Live QR Frame Studio Mini-Widget */}
-                <div
-                  className="flex-1 rounded-2xl p-4 border border-[#D7B46A]/35 shadow-[0_18px_40px_rgba(0,0,0,0.38)] flex flex-col justify-between gap-3"
-                  style={{
-                    background:
-                      'linear-gradient(160deg, rgba(28, 39, 60, 0.96) 0%, rgba(14, 22, 37, 0.98) 100%)',
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-white">
-                      {isAr ? 'جرّب إطار QR مباشرة' : 'Try a QR frame live'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setMiniCtaIdx((i) => (i + 1) % miniCtaLabels.length)}
-                      className="text-[11px] font-semibold text-[#F0D58A] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      {isAr ? 'تبديل النص' : 'Next label'}
-                    </button>
-                  </div>
-
-                  {/* Live Framed QR Canvas Preview */}
-                  <div className="flex items-center justify-center py-1">
-                    <div
-                      className="relative bg-white rounded-xl p-2.5 flex flex-col items-center gap-1.5 transition-all"
-                      style={
-                        miniFrame === 'solid'
-                          ? { border: '3px solid #966B1D' }
-                          : miniFrame === 'double'
-                            ? { border: '6px double #0B1221' }
-                            : { boxShadow: '0 8px 20px rgba(0,0,0,0.35)' }
+                  {!phoneImgError ? (
+                    <img
+                      src="/assets/aistudio/mrfcorb-phone_b4a82227.png"
+                      alt={
+                        isAr
+                          ? 'معاينة حية لصفحة mrf-qr.shop/@mrfcorb'
+                          : 'Live preview of mrf-qr.shop/@mrfcorb bio page'
                       }
-                    >
-                      {/* Corner viewfinder SVG brackets */}
-                      {miniFrame === 'corners' && (
-                        <>
-                          <span className="absolute -top-1 -left-1 w-4 h-4 border-t-[3px] border-l-[3px] border-[#D7B46A] rounded-tl-md" />
-                          <span className="absolute -top-1 -right-1 w-4 h-4 border-t-[3px] border-r-[3px] border-[#D7B46A] rounded-tr-md" />
-                          <span className="absolute -bottom-1 -left-1 w-4 h-4 border-b-[3px] border-l-[3px] border-[#D7B46A] rounded-bl-md" />
-                          <span className="absolute -bottom-1 -right-1 w-4 h-4 border-b-[3px] border-r-[3px] border-[#D7B46A] rounded-br-md" />
-                        </>
-                      )}
-                      {renderQrThumb(false, 'w-[104px] h-[104px]')}
-                      <div className="w-full py-1 px-3 rounded-md bg-[#0B1221] text-[#F5E4B2] text-[10px] font-bold text-center tracking-wider">
-                        {miniCtaLabels[miniCtaIdx]}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Interactive Frame Selector */}
-                  <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-black/25 border border-white/[0.08]">
-                    {(
-                      [
-                        { id: 'corners' as MiniFrameStyle, en: 'Corners', ar: 'زوايا' },
-                        { id: 'solid' as MiniFrameStyle, en: 'Solid', ar: 'متصل' },
-                        { id: 'double' as MiniFrameStyle, en: 'Double', ar: 'مزدوج' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setMiniFrame(opt.id)}
-                        className={`py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                          miniFrame === opt.id
-                            ? 'bg-[#D7B46A] text-[#09111D]'
-                            : 'text-[#A8B3C7] hover:text-white'
-                        }`}
-                      >
-                        {isAr ? opt.ar : opt.en}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Real iPhone @mrfcorb Preview Column */}
-              <div className="sm:col-span-6 flex items-stretch justify-center">
-                <div
-                  className="relative w-full max-w-[290px] sm:max-w-none min-h-[450px] rounded-[42px] p-2.5 flex flex-col"
-                  style={{
-                    background:
-                      'linear-gradient(180deg, #6B7280 0%, #3A3F48 6%, #1B1F27 45%, #2A2F39 100%)',
-                    boxShadow:
-                      '0 28px 70px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.16), inset 0 0 0 1px rgba(255,255,255,0.1)',
-                  }}
-                >
-                  <div
-                    className="relative flex-1 rounded-[34px] overflow-hidden bg-[#0E1525]"
-                    dir="ltr"
-                  >
-                    <div
-                      aria-hidden="true"
-                      className="absolute top-2.5 left-1/2 -translate-x-1/2 w-[78px] h-[22px] rounded-full bg-[#050608] z-20"
+                      referrerPolicy="no-referrer"
+                      onError={() => setPhoneImgError(true)}
+                      className="absolute inset-0 w-full h-full object-cover object-top pt-7 bg-[#0E1525]"
                     />
-                    <div
-                      aria-hidden="true"
-                      className="absolute top-3 left-5 right-5 flex items-center justify-between text-[10px] font-bold text-white/90 z-10 font-mono"
-                    >
-                      <span>9:41</span>
-                      <span>5G</span>
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-[#CBD5E1] gap-2">
+                      <Link2 className="w-8 h-8 text-[#D7B46A]" />
+                      <span className="text-sm font-bold text-white">@mrfcorb</span>
                     </div>
-                    {!phoneImgError ? (
-                      <img
-                        src="/assets/aistudio/mrfcorb-phone_b4a82227.png"
-                        alt={
-                          isAr
-                            ? 'معاينة حية لصفحة mrf-qr.shop/@mrfcorb'
-                            : 'Live preview of mrf-qr.shop/@mrfcorb bio page'
-                        }
-                        referrerPolicy="no-referrer"
-                        onError={() => setPhoneImgError(true)}
-                        className="absolute inset-0 w-full h-full object-cover object-top pt-7 bg-[#0E1525]"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-[#CBD5E1] gap-2">
-                        <Link2 className="w-8 h-8 text-[#D7B46A]" />
-                        <span className="text-sm font-bold text-white">@mrfcorb</span>
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </div>
               </div>
             </div>
