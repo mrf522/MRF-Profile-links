@@ -104,6 +104,12 @@
   font-family: 'Tajawal', 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
+[dir="rtl"] .mrf-landing h1.mrf-hero-headline-ar,
+.mrf-hero-headline-ar {
+  font-family: 'Almarai', 'Cairo', sans-serif !important;
+  letter-spacing: 0 !important;
+}
+
 .mrf-gold-text {
   background: linear-gradient(120deg, #f5dea0 0%, #d7b46a 40%, #f7e7b5 70%, #d2a84f 100%);
   background-size: 200% auto;
@@ -182,3 +188,154 @@
     animation: none !important;
   }
 }
+
+/* =====================================================================
+   SCOPED OBSIDIAN PRO USER DASHBOARD THEME (Corona-inspired dark UI)
+   ===================================================================== */
+.mrf-dash-dark {
+  background-color: #000000;
+  color: #e6ebf2;
+}
+
+/* Smooth custom dark scrollbar inside workspace */
+.mrf-dash-dark ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.mrf-dash-dark ::-webkit-scrollbar-track {
+  background: #0f1015;
+}
+.mrf-dash-dark ::-webkit-scrollbar-thumb {
+  background: #2c2e33;
+  border-radius: 9999px;
+}
+.mrf-dash-dark ::-webkit-scrollbar-thumb:hover {
+  background: #3d424d;
+}
+
+/* Map light card/panel surfaces inside embedded tabs to #191C24 / #0F1015 */
+.mrf-dash-workspace .bg-white,
+.mrf-dash-workspace .bg-\[\#FAF9F6\],
+.mrf-dash-workspace .bg-\[\#F8F7F4\] {
+  background-color: #191c24 !important;
+}
+
+.mrf-dash-workspace .bg-\[\#F4F3EF\],
+.mrf-dash-workspace .bg-\[\#F3F1EB\],
+.mrf-dash-workspace .bg-\[\#ECEAE3\],
+.mrf-dash-workspace .bg-slate-50,
+.mrf-dash-workspace .bg-slate-100 {
+  background-color: #0f1015 !important;
+}
+
+/* Keep crisp status tint blocks legible on dark */
+.mrf-dash-workspace .bg-emerald-50 {
+  background-color: rgba(0, 210, 91, 0.1) !important;
+  border-color: rgba(0, 210, 91, 0.35) !important;
+}
+.mrf-dash-workspace .bg-rose-50,
+.mrf-dash-workspace .bg-red-50,
+.mrf-dash-workspace .bg-\[\#FEF2F2\] {
+  background-color: rgba(252, 66, 74, 0.11) !important;
+  border-color: rgba(252, 66, 74, 0.35) !important;
+}
+.mrf-dash-workspace .bg-amber-50,
+.mrf-dash-workspace .bg-\[\#FBF6EB\] {
+  background-color: rgba(255, 171, 0, 0.12) !important;
+  border-color: rgba(255, 171, 0, 0.35) !important;
+}
+.mrf-dash-workspace .bg-blue-50,
+.mrf-dash-workspace .bg-sky-50 {
+  background-color: rgba(0, 144, 231, 0.12) !important;
+  border-color: rgba(0, 144, 231, 0.35) !important;
+}
+
+/* Borders */
+.mrf-dash-workspace .border-\[\#DFDCD2\],
+.mrf-dash-workspace .border-\[\#E2DFD7\],
+.mrf-dash-workspace .border-\[\#E5E2D9\],
+.mrf-dash-workspace .border-\[\#ECEAE3\],
+.mrf-dash-workspace .border-\[\#D4D0C5\],
+.mrf-dash-workspace .border-slate-200,
+.mrf-dash-workspace .border-slate-300 {
+  border-color: #2c2e33 !important;
+}
+.mrf-dash-workspace .divide-\[\#ECEAE3\] > :not(:first-child),
+.mrf-dash-workspace .divide-slate-200 > :not(:first-child) {
+  border-color: #2c2e33 !important;
+}
+
+/* Text colors inside embedded legacy panels */
+.mrf-dash-workspace .text-\[\#0B1221\],
+.mrf-dash-workspace .text-\[\#0F172A\],
+.mrf-dash-workspace .text-slate-900,
+.mrf-dash-workspace .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+.mrf-dash-workspace .text-slate-700,
+.mrf-dash-workspace .text-slate-600 {
+  color: #9ea6b8 !important;
+}
+.mrf-dash-workspace .text-slate-500 {
+  color: #7c8599 !important;
+}
+.mrf-dash-workspace .text-emerald-700,
+.mrf-dash-workspace .text-emerald-800,
+.mrf-dash-workspace .text-emerald-950 {
+  color: #2ee57d !important;
+}
+.mrf-dash-workspace .text-rose-800,
+.mrf-dash-workspace .text-rose-950,
+.mrf-dash-workspace .text-red-700,
+.mrf-dash-workspace .text-red-950 {
+  color: #ff6b72 !important;
+}
+.mrf-dash-workspace .text-\[\#966B1D\],
+.mrf-dash-workspace .text-\[\#7A5412\] {
+  color: #ffbc33 !important;
+}
+.mrf-dash-workspace .text-\[\#1E40AF\] {
+  color: #38a8ff !important;
+}
+
+/* Form controls inside embedded panels */
+.mrf-dash-workspace input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+.mrf-dash-workspace select,
+.mrf-dash-workspace textarea {
+  background-color: #2a3038 !important;
+  border-color: #363c46 !important;
+  color: #f1f5f9 !important;
+}
+.mrf-dash-workspace input::placeholder,
+.mrf-dash-workspace textarea::placeholder {
+  color: #6c7293 !important;
+}
+.mrf-dash-workspace input:focus,
+.mrf-dash-workspace select:focus,
+.mrf-dash-workspace textarea:focus {
+  border-color: #0090e7 !important;
+  background-color: #232830 !important;
+  outline: none !important;
+}
+
+/* Keep QR code preview frame background strictly white for scannability */
+.mrf-dash-workspace .mrf-qr-plate,
+.mrf-dash-workspace .mrf-qr-plate img {
+  background-color: #ffffff !important;
+}
+
+/* Keep hover states snappy and dark */
+.mrf-dash-workspace button.hover\:bg-\[\#ECEAE3\]:hover,
+.mrf-dash-workspace button.hover\:bg-\[\#F8F7F4\]:hover,
+.mrf-dash-workspace button.hover\:bg-\[\#F1EFE9\]:hover,
+.mrf-dash-workspace a.hover\:bg-\[\#ECEAE3\]:hover {
+  background-color: #2a3038 !important;
+}
+
+/* Exempt modals that must stay bright (like QR Poster Studio) */
+.mrf-dash-light-exempt,
+.mrf-dash-light-exempt .bg-white {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+

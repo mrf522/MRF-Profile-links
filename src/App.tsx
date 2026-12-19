@@ -221,9 +221,29 @@ export default function App() {
   }
 
   const isLanding = !userToken && activeArea === 'app';
+  const isUserDashboard = Boolean(
+    userToken && userSummary && activeArea === 'app' && !restoringSession
+  );
   const landingTheme =
     salesSettings.landingTheme === 'classic_light' ? 'classic_light' : 'obsidian_gold';
   const isDarkLanding = isLanding && landingTheme === 'obsidian_gold';
+
+  if (isUserDashboard && userToken && userSummary) {
+    return (
+      <UserDashboard
+        locale={locale}
+        token={userToken}
+        summary={userSummary}
+        plans={plans}
+        packages={packages}
+        salesSettings={salesSettings}
+        onRefreshSummary={handleRefreshSummary}
+        onToggleLocale={handleToggleLocale}
+        onLogout={handleUserLogout}
+        onGoHome={goHome}
+      />
+    );
+  }
 
   return (
     <div
@@ -370,16 +390,6 @@ export default function App() {
             onAdminAuthenticated={setAdminToken}
             onAdminLogout={handleAdminLogout}
             onCatalogUpdated={loadCatalog}
-          />
-        ) : userToken && userSummary ? (
-          <UserDashboard
-            locale={locale}
-            token={userToken}
-            summary={userSummary}
-            plans={plans}
-            packages={packages}
-            salesSettings={salesSettings}
-            onRefreshSummary={handleRefreshSummary}
           />
         ) : (
           <LandingAuthView

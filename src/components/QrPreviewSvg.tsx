@@ -64,7 +64,7 @@ export function QrPreviewImage({
       whileHover={prefersReducedMotion ? undefined : { y: -3, scale: 1.035 }}
       whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
       transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
-      className="group relative rounded-lg overflow-hidden border border-[#DFDCD2] bg-white shrink-0 shadow-[0_2px_10px_rgba(11,18,33,0.06)] hover:shadow-[0_14px_28px_rgba(11,18,33,0.16)] hover:border-[#D9AE57]/75 transition-[box-shadow,border-color] duration-300"
+      className="mrf-qr-plate group relative rounded-lg overflow-hidden border border-[#DFDCD2] bg-white shrink-0 shadow-[0_2px_10px_rgba(11,18,33,0.06)] hover:shadow-[0_14px_28px_rgba(11,18,33,0.16)] hover:border-[#D9AE57]/75 transition-[box-shadow,border-color] duration-300"
     >
       <img
         src={dataUrl}

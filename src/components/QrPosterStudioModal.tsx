@@ -915,7 +915,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
         initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-        className="bg-white border border-[#DFDCD2] rounded-2xl w-full max-w-5xl shadow-xl overflow-hidden flex flex-col max-h-[92vh]"
+        className="mrf-dash-light-exempt bg-white border border-[#DFDCD2] rounded-2xl w-full max-w-5xl shadow-xl overflow-hidden flex flex-col max-h-[92vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#E2DFD7] bg-[#F8F7F4]">

@@ -9,14 +9,20 @@ import {
   ExternalLink,
   FileText,
   Fingerprint,
+  Globe,
   KeyRound,
+  LayoutDashboard,
   Link2,
   Lock,
+  LogOut,
+  Menu,
   MessageCircle,
   Pause,
   Play,
+  Plus,
   QrCode,
   RefreshCw,
+  Search,
   Send,
   ShoppingBag,
   Sliders,
@@ -47,13 +53,16 @@ import { BioBuilderStudio } from './BioBuilderStudio';
 import { PasskeySecurityPanel } from './PasskeySecurityPanel';
 import { AnalyticsTrendChart } from './AnalyticsTrendChart';
 import { QrPosterStudioModal } from './QrPosterStudioModal';
+import { DashboardOverview } from './DashboardOverview';
 import {
   EmptyDocsArtwork,
+  MrfQrBrandLogo,
   PdfToQrEmblem,
   SerialLicenseEmblem,
 } from './BrandEmblems';
 
 type DashboardTab =
+  | 'overview'
   | 'bio_hub'
   | 'bio_share'
   | 'bio_analytics'
@@ -72,6 +81,9 @@ interface UserDashboardProps {
   packages: CreditPackage[];
   salesSettings: SalesSettings;
   onRefreshSummary: (next?: UserSummary) => void;
+  onToggleLocale?: () => void;
+  onLogout?: () => void;
+  onGoHome?: () => void;
 }
 
 export function UserDashboard({
@@ -82,11 +94,14 @@ export function UserDashboard({
   packages,
   salesSettings,
   onRefreshSummary,
+  onToggleLocale,
+  onLogout,
+  onGoHome,
 }: UserDashboardProps) {
   const t = getCopy(locale);
-  const [tab, setTab] = useState<DashboardTab>(() =>
-    summary.hasActivatedSerial ? 'documents' : 'bio_hub'
-  );
+  const [tab, setTab] = useState<DashboardTab>('overview');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [docSearch, setDocSearch] = useState('');
   const [documents, setDocuments] = useState<PdfDocumentItem[]>([]);
   const [transactions, setTransactions] = useState<CreditTransactionItem[]>([]);
   const [activations, setActivations] = useState<SerialActivationItem[]>([]);
@@ -569,17 +584,88 @@ export function UserDashboard({
 
   const wallet = summary.wallet;
 
-  const navItems = [
-    { id: 'bio_hub', label: t.tabBioHub, icon: Link2 },
-    { id: 'bio_share', label: t.tabBioShare, icon: QrCode },
-    { id: 'bio_analytics', label: t.tabBioAnalytics, icon: Activity },
-    { id: 'documents', label: t.tabDocuments, icon: FileText },
-    { id: 'upload', label: t.tabUpload, icon: Upload },
-    { id: 'serial', label: t.tabSerial, icon: KeyRound },
-    { id: 'billing', label: t.tabBilling, icon: CreditCard },
-    { id: 'ledger', label: t.tabLedger, icon: BarChart3 },
-    { id: 'security', label: locale === 'ar' ? 'الأمان والبصمة' : 'Passkeys & Security', icon: Fingerprint },
-  ] as const;
+  const navGroups = [
+    {
+      heading: locale === 'ar' ? 'التنقل' : 'Navigation',
+      items: [
+        {
+          id: 'overview' as DashboardTab,
+          label: locale === 'ar' ? 'لوحة المتابعة' : 'Dashboard',
+          icon: LayoutDashboard,
+          color: 'text-[#8F5FE8]',
+          ring: 'bg-[#8F5FE8]/15',
+        },
+        {
+          id: 'documents' as DashboardTab,
+          label: t.tabDocuments,
+          icon: FileText,
+          color: 'text-[#0090E7]',
+          ring: 'bg-[#0090E7]/15',
+        },
+        {
+          id: 'upload' as DashboardTab,
+          label: t.tabUpload,
+          icon: Upload,
+          color: 'text-[#00D25B]',
+          ring: 'bg-[#00D25B]/15',
+        },
+        {
+          id: 'bio_hub' as DashboardTab,
+          label: t.tabBioHub,
+          icon: Link2,
+          color: 'text-[#FFAB00]',
+          ring: 'bg-[#FFAB00]/15',
+        },
+        {
+          id: 'bio_share' as DashboardTab,
+          label: t.tabBioShare,
+          icon: QrCode,
+          color: 'text-[#00D25B]',
+          ring: 'bg-[#00D25B]/15',
+        },
+        {
+          id: 'bio_analytics' as DashboardTab,
+          label: t.tabBioAnalytics,
+          icon: Activity,
+          color: 'text-[#FC424A]',
+          ring: 'bg-[#FC424A]/15',
+        },
+      ],
+    },
+    {
+      heading: locale === 'ar' ? 'الحساب والأمان' : 'Account',
+      items: [
+        {
+          id: 'serial' as DashboardTab,
+          label: t.tabSerial,
+          icon: KeyRound,
+          color: 'text-[#FFAB00]',
+          ring: 'bg-[#FFAB00]/15',
+        },
+        {
+          id: 'billing' as DashboardTab,
+          label: t.tabBilling,
+          icon: CreditCard,
+          color: 'text-[#0090E7]',
+          ring: 'bg-[#0090E7]/15',
+        },
+        {
+          id: 'ledger' as DashboardTab,
+          label: t.tabLedger,
+          icon: BarChart3,
+          color: 'text-[#8F5FE8]',
+          ring: 'bg-[#8F5FE8]/15',
+        },
+        {
+          id: 'security' as DashboardTab,
+          label: locale === 'ar' ? 'الأمان والبصمة' : 'Passkeys & Security',
+          icon: Fingerprint,
+          color: 'text-[#00D25B]',
+          ring: 'bg-[#00D25B]/15',
+        },
+      ],
+    },
+  ];
 
   const activePlanName = summary.activeSubscription
     ? locale === 'ar'
@@ -589,198 +675,309 @@ export function UserDashboard({
     ? t.subExpired
     : t.subNone;
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-      <div className="flex flex-col lg:flex-row gap-6 items-start">
-        {/* Executive Obsidian Navy Sidebar Rail (Desktop) */}
-        <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-[#0B1221] text-[#F5F2EB] border border-[#1E2C47] rounded-xl overflow-hidden sticky top-6">
-          <div className="p-5 border-b border-[#1E2C47]">
-            <div className="text-sm font-bold text-[#F8F7F4] truncate">
-              {summary.profile?.fullName || summary.user?.email}
-            </div>
-            <div className="mt-1 text-xs font-mono text-slate-400 truncate" dir="ltr">
-              {summary.user?.email}
-            </div>
-            {summary.profile?.phoneNumber && (
-              <div className="mt-1 text-xs font-mono text-[#D9AE57] truncate" dir="ltr">
-                {summary.profile.phoneNumber}
-              </div>
-            )}
-          </div>
+  const userDisplayName = summary.profile?.fullName || summary.user?.email || 'MRF Member';
+  const userInitials = userDisplayName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('') || 'M';
 
-          <nav className="p-2.5 space-y-1">
-            {navItems.map((item) => {
+  const filteredDocuments = docSearch.trim()
+    ? documents.filter(
+        (d) =>
+          d.title.toLowerCase().includes(docSearch.trim().toLowerCase()) ||
+          d.documentToken.toLowerCase().includes(docSearch.trim().toLowerCase())
+      )
+    : documents;
+
+  const handleSelectTab = (next: DashboardTab) => {
+    setTab(next);
+    setMobileNavOpen(false);
+  };
+
+  const renderSidebarContent = () => (
+    <div className="flex flex-col h-full bg-[#191C24] text-[#9EA6B8] select-none">
+      {/* Brand Wordmark */}
+      <div className="h-[68px] px-5 flex items-center justify-between border-b border-[#2C2E33] shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            setTab('overview');
+            onGoHome?.();
+          }}
+          className="inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap"
+          style={{ fontFamily: "'Outfit', 'Tajawal', sans-serif" }}
+        >
+          <MrfQrBrandLogo size={28} variant="gold" />
+          <span className="text-lg font-extrabold tracking-[0.14em] text-white">
+            MRF<span className="text-[#D9AE57]">-QR</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg text-[#9EA6B8] hover:text-white hover:bg-[#2A3038] cursor-pointer"
+          aria-label="Close navigation"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* User Profile Tile */}
+      <div className="px-4 py-4 border-b border-[#2C2E33]/70 shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="relative shrink-0">
+            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#D9AE57] to-[#966B1D] text-[#0B1221] font-extrabold text-sm flex items-center justify-center">
+              {userInitials}
+            </div>
+            <span className="absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full bg-[#00D25B] border-2 border-[#191C24]" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-white truncate">{userDisplayName}</div>
+            <div className="text-[11px] text-[#6C7293] truncate">{activePlanName}</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Grouped Navigation */}
+      <div className="flex-1 overflow-y-auto py-4 px-2 space-y-5">
+        {navGroups.map((group) => (
+          <div key={group.heading} className="space-y-1">
+            <div className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#6C7293]">
+              {group.heading}
+            </div>
+            {group.items.map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  onClick={() => handleSelectTab(item.id)}
+                  className={`relative w-full flex items-center gap-3 px-3 py-2 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap rounded-e-full rounded-s-md ${
                     active
-                      ? 'bg-[#D9AE57] text-[#0B1221] font-bold'
-                      : 'text-slate-300 hover:bg-[#131E35] hover:text-white'
+                      ? 'bg-[#0F1015] text-white font-semibold'
+                      : 'text-[#8D94A5] hover:bg-[#0F1015]/60 hover:text-white'
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute start-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-[#0090E7]"
+                    />
+                  )}
+                  <span
+                    className={`w-8 h-8 rounded-full ${item.ring} ${item.color} flex items-center justify-center shrink-0`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </span>
                   <span className="truncate">{item.label}</span>
                 </button>
               );
             })}
-          </nav>
+          </div>
+        ))}
+      </div>
 
-          <div className="p-4 border-t border-[#1E2C47] bg-[#111B30] space-y-2.5 text-xs">
-            <div className="flex items-center justify-between text-slate-400">
-              <span>{t.subscriptionStatus}</span>
-              <span className="font-semibold text-[#D9AE57]">{activePlanName}</span>
-            </div>
-            <div className="flex items-center justify-between text-slate-400">
-              <span>{t.subscriptionCredits}</span>
-              <span className="font-mono font-bold tabular-nums text-[#F8F7F4]">
-                {wallet?.subscriptionCreditsBalance ?? 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-slate-400">
-              <span>{t.purchasedCredits}</span>
-              <span className="font-mono font-bold tabular-nums text-[#F8F7F4]">
-                {wallet?.purchasedCreditsBalance ?? 0}
-              </span>
+      {/* Compact Wallet Summary Footer */}
+      <div className="p-4 border-t border-[#2C2E33] bg-[#141720] space-y-2 text-xs shrink-0">
+        <div className="flex items-center justify-between text-[#6C7293]">
+          <span>{t.subscriptionCredits}</span>
+          <span className="font-mono font-bold tabular-nums text-[#00D25B]">
+            {wallet?.subscriptionCreditsBalance ?? 0}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-[#6C7293]">
+          <span>{t.purchasedCredits}</span>
+          <span className="font-mono font-bold tabular-nums text-[#FFAB00]">
+            {wallet?.purchasedCreditsBalance ?? 0}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="mrf-dash-dark min-h-screen flex bg-[#000000] text-[#E6EBF2]">
+      {/* Desktop Persistent Sidebar */}
+      <aside className="hidden lg:block w-[252px] shrink-0 border-e border-[#2C2E33] sticky top-0 h-screen">
+        {renderSidebarContent()}
+      </aside>
+
+      {/* Mobile Slide-Over Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <aside className="relative z-10 w-[264px] max-w-[85vw] h-full border-e border-[#2C2E33] shadow-2xl">
+            {renderSidebarContent()}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        {/* Sticky Topbar */}
+        <header className="h-[68px] shrink-0 sticky top-0 z-30 bg-[#191C24] border-b border-[#2C2E33] px-4 sm:px-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-1 min-w-0 max-w-lg">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="lg:hidden p-2 rounded-lg text-[#9EA6B8] hover:text-white hover:bg-[#2A3038] cursor-pointer shrink-0"
+              aria-label="Open menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <div className="relative flex-1 max-w-md hidden sm:block">
+              <Search className="w-4 h-4 text-[#6C7293] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={docSearch}
+                onChange={(e) => {
+                  setDocSearch(e.target.value);
+                  if (tab !== 'documents' && e.target.value.trim()) {
+                    setTab('documents');
+                  }
+                }}
+                placeholder={
+                  locale === 'ar' ? 'ابحث في المستندات أو الرموز...' : 'Search documents or tokens...'
+                }
+                className="w-full ps-9 pe-3 py-2 text-xs rounded-lg bg-[#0F1015] border border-[#2C2E33] text-white placeholder-[#6C7293] focus:outline-none focus:border-[#0090E7]"
+              />
             </div>
           </div>
-        </aside>
 
-        {/* Mobile Nav Tabs */}
-        <div className="lg:hidden w-full flex overflow-x-auto gap-1.5 p-1.5 bg-[#0B1221] border border-[#1E2C47] rounded-xl">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSelectTab(hasActivatedSerial ? 'upload' : 'serial')}
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-bold text-[#051B0E] bg-[#00D25B] hover:bg-[#00B850] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" />
+              <span className="hidden sm:inline">
+                {hasActivatedSerial
+                  ? locale === 'ar'
+                    ? 'رفع PDF جديد'
+                    : 'Upload New PDF'
+                  : locale === 'ar'
+                    ? 'تفعيل سيريال'
+                    : 'Activate Serial'}
+              </span>
+            </button>
+
+            {onToggleLocale && (
               <button
-                key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
-                  active ? 'bg-[#D9AE57] text-[#0B1221] font-bold' : 'text-slate-300 hover:bg-[#131E35]'
-                }`}
+                onClick={onToggleLocale}
+                className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-[#C5CFDE] bg-[#0F1015] border border-[#2C2E33] hover:border-[#3D424D] hover:text-white rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{item.label}</span>
+                <Globe className="w-3.5 h-3.5 text-[#D9AE57]" />
+                <span className="hidden md:inline">{t.switchLang}</span>
               </button>
-            );
-          })}
-        </div>
+            )}
 
-        {/* Main Workspace Content */}
-        <div className="flex-1 min-w-0 w-full space-y-5">
-          {/* Compact Metric Strip */}
-          <div className="bg-white border border-[#DFDCD2] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-6">
-              <div>
-                <div className="text-xs text-slate-500">{t.subscriptionCredits}</div>
-                <div className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-[#0B1221]">
-                  {wallet?.subscriptionCreditsBalance ?? 0}
-                </div>
+            <div className="hidden md:flex items-center gap-2 ps-2 border-s border-[#2C2E33]">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#D9AE57] to-[#966B1D] text-[#0B1221] font-extrabold text-xs flex items-center justify-center shrink-0">
+                {userInitials}
               </div>
-              <div className="h-9 w-px bg-[#E5E2D9] hidden sm:block" />
-              <div>
-                <div className="text-xs text-slate-500">{t.purchasedCredits}</div>
-                <div className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-[#0B1221]">
-                  {wallet?.purchasedCreditsBalance ?? 0}
-                </div>
-              </div>
-              <div className="h-9 w-px bg-[#E5E2D9] hidden sm:block" />
-              <div>
-                <div className="text-xs text-slate-500">{t.totalScans}</div>
-                <div className="mt-0.5 text-2xl font-bold font-mono tabular-nums text-[#966B1D]">
-                  {totalScans}
-                </div>
-              </div>
+              <span className="text-xs font-semibold text-white max-w-[120px] truncate">
+                {userDisplayName}
+              </span>
             </div>
 
-            {tab !== 'upload' && (
+            {onLogout && (
               <button
                 type="button"
-                onClick={() => setTab(hasActivatedSerial ? 'upload' : 'serial')}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#F5F2EB] bg-[#0B1221] hover:bg-[#16223B] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={onLogout}
+                title={t.signOut}
+                className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-[#FC424A] bg-[#FC424A]/10 border border-[#FC424A]/30 hover:bg-[#FC424A]/20 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {hasActivatedSerial ? (
-                  <>
-                    <Upload className="w-3.5 h-3.5 text-[#D9AE57]" />
-                    <span>{t.tabUpload}</span>
-                  </>
-                ) : (
-                  <>
-                    <KeyRound className="w-3.5 h-3.5 text-[#D9AE57]" />
-                    <span>{t.goToSerialBtn}</span>
-                  </>
-                )}
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{t.signOut}</span>
               </button>
             )}
           </div>
+        </header>
 
-          {!hasActivatedSerial && !tab.startsWith('bio_') && (
-            <div className="bg-[#0B1221] text-[#F5F2EB] border border-[#C69749]/60 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-4 min-w-0">
-                <img
-                  src="/src/assets/images/showcase_serial_card_1796687472279.jpg"
-                  referrerPolicy="no-referrer"
-                  alt=""
-                  className="hidden sm:block w-24 h-16 object-cover rounded-lg border border-[#243454] shrink-0"
-                />
-                <div className="flex items-start gap-3 min-w-0">
-                  <SerialLicenseEmblem />
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-[#D9AE57]">
-                      {t.serialRequiredBannerTitle}
-                    </div>
-                    <p className="mt-1 text-xs text-slate-300 leading-relaxed max-w-2xl">
-                      {t.serialRequiredBannerBody}
-                    </p>
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTab('serial')}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#0B1221] bg-[#D9AE57] hover:bg-[#E4BE70] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                <span>{t.goToSerialBtn}</span>
-              </button>
-            </div>
-          )}
-
-          {isExpiredWithoutActiveSub && !tab.startsWith('bio_') && (
-            <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 sm:p-5 text-rose-950">
-              <div className="text-sm font-bold">{t.expiredBannerTitle}</div>
-              <p className="mt-1 text-xs text-rose-800 leading-relaxed">{t.expiredBannerBody}</p>
-            </div>
-          )}
-
+        {/* Main Workspace Canvas */}
+        <main className="flex-1 p-4 sm:p-6 space-y-5 max-w-[1480px] w-full mx-auto">
           {feedback && (
             <div
               className={`rounded-xl px-4 py-3 text-xs border flex items-center justify-between gap-3 ${
                 feedback.type === 'ok'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-                  : 'bg-red-50 border-red-200 text-red-950'
+                  ? 'bg-[#00D25B]/10 border-[#00D25B]/40 text-[#2EE57D]'
+                  : 'bg-[#FC424A]/10 border-[#FC424A]/40 text-[#FF6B72]'
               }`}
             >
               <span>{feedback.text}</span>
               <button
                 type="button"
                 onClick={() => setFeedback(null)}
-                className="p-0.5 opacity-70 hover:opacity-100 cursor-pointer"
+                className="p-0.5 opacity-80 hover:opacity-100 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
 
-          {/* BIO TABS: Link-in-Bio Hub, Share/vCard/Signature Kit, and Bio Analytics */}
-          {(tab === 'bio_hub' || tab === 'bio_share' || tab === 'bio_analytics') && (
-            <BioBuilderStudio mode={tab} locale={locale} token={token} />
+          {/* TAB: OVERVIEW HOME (Corona-inspired Obsidian Dashboard) */}
+          {tab === 'overview' && (
+            <DashboardOverview
+              locale={locale}
+              summary={summary}
+              documents={documents}
+              transactions={transactions}
+              serialOrders={serialOrders}
+              hasActivatedSerial={hasActivatedSerial}
+              isExpiredWithoutActiveSub={isExpiredWithoutActiveSub}
+              totalScans={totalScans}
+              activePlanName={activePlanName}
+              onNavigate={handleSelectTab}
+              onOpenPoster={(doc) => setPosterTarget(doc)}
+            />
           )}
+
+          {/* Scoped Dark Theme Wrapper for all existing functional tabs */}
+          <div className={tab === 'overview' ? 'hidden' : 'mrf-dash-workspace space-y-5'}>
+            {!hasActivatedSerial && !tab.startsWith('bio_') && (
+              <div className="bg-[#191C24] text-[#F5F2EB] border border-[#FFAB00]/50 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-start gap-3 min-w-0">
+                  <SerialLicenseEmblem />
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[#FFBC33]">
+                      {t.serialRequiredBannerTitle}
+                    </div>
+                    <p className="mt-1 text-xs text-[#9EA6B8] leading-relaxed max-w-2xl">
+                      {t.serialRequiredBannerBody}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('serial')}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#0B1221] bg-[#FFAB00] hover:bg-[#FFB726] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>{t.goToSerialBtn}</span>
+                </button>
+              </div>
+            )}
+
+            {isExpiredWithoutActiveSub && !tab.startsWith('bio_') && (
+              <div className="bg-[#FC424A]/10 border border-[#FC424A]/40 rounded-xl p-4 sm:p-5 text-[#FF6B72]">
+                <div className="text-sm font-bold">{t.expiredBannerTitle}</div>
+                <p className="mt-1 text-xs text-[#FFA8AC] leading-relaxed">{t.expiredBannerBody}</p>
+              </div>
+            )}
+
+            {/* BIO TABS: Link-in-Bio Hub, Share/vCard/Signature Kit, and Bio Analytics */}
+            {(tab === 'bio_hub' || tab === 'bio_share' || tab === 'bio_analytics') && (
+              <BioBuilderStudio mode={tab} locale={locale} token={token} />
+            )}
 
           {/* TAB 1: Documents & Dynamic QR Codes */}
           {tab === 'documents' && (
@@ -814,8 +1011,22 @@ export function UserDashboard({
                     )}
                   </button>
                 </div>
+              ) : filteredDocuments.length === 0 ? (
+                <div className="bg-white border border-[#DFDCD2] rounded-xl p-10 text-center space-y-3">
+                  <p className="text-sm font-semibold text-slate-600">
+                    {locale === 'ar' ? 'لا توجد مستندات مطابقة للبحث.' : 'No documents match your search.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setDocSearch('')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#DFDCD2] text-slate-700 hover:bg-[#F8F7F4] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>{locale === 'ar' ? 'مسح البحث' : 'Clear search'}</span>
+                  </button>
+                </div>
               ) : (
-                documents.map((doc) => (
+                filteredDocuments.map((doc) => (
                   <div
                     key={doc.id}
                     className="bg-white border border-[#DFDCD2] rounded-xl p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-5"
@@ -1629,13 +1840,24 @@ export function UserDashboard({
 
           {/* TAB: Passkeys & Biometric Security */}
           {tab === 'security' && <PasskeySecurityPanel locale={locale} token={token} />}
-        </div>
+          </div>
+        </main>
+
+        {/* Subtle Dark Footer */}
+        <footer className="border-t border-[#2C2E33] bg-[#0D0E12] px-6 py-4 text-[11px] text-[#6C7293] flex flex-wrap items-center justify-between gap-2">
+          <span>© {new Date().getFullYear()} MRF-QR</span>
+          <span>
+            {locale === 'ar'
+              ? 'منصة الروابط الموحدة ورموز QR الديناميكية'
+              : 'Dynamic PDF-to-QR & Digital Identity Workspace'}
+          </span>
+        </footer>
       </div>
 
       {/* MODAL: Replace PDF */}
       {replaceTarget && (
-        <div className="fixed inset-0 z-50 bg-[#0B1221]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#DFDCD2] rounded-xl max-w-md w-full p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="mrf-dash-workspace bg-white border border-[#DFDCD2] rounded-xl max-w-md w-full p-6 shadow-xl">
             <h3 className="text-base font-bold text-[#0B1221]">{t.replaceModalTitle}</h3>
             <p className="mt-1 text-xs text-slate-500">{t.replaceModalHint}</p>
             <form onSubmit={handleReplaceSubmit} className="mt-4 space-y-4">
@@ -1669,8 +1891,8 @@ export function UserDashboard({
 
       {/* MODAL: QR Settings & Password Protection */}
       {settingsTarget && (
-        <div className="fixed inset-0 z-50 bg-[#0B1221]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#DFDCD2] rounded-xl max-w-md w-full p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="mrf-dash-workspace bg-white border border-[#DFDCD2] rounded-xl max-w-md w-full p-6 shadow-xl">
             <h3 className="text-base font-bold text-[#0B1221]">{t.qrSettings}</h3>
             <form onSubmit={handleSaveSettings} className="mt-4 space-y-3.5">
               <div>
@@ -1768,8 +1990,8 @@ export function UserDashboard({
 
       {/* MODAL: Scan Analytics */}
       {analyticsTarget && (
-        <div className="fixed inset-0 z-50 bg-[#0B1221]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#DFDCD2] rounded-xl max-w-3xl w-full p-6 max-h-[88vh] overflow-y-auto shadow-xl">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="mrf-dash-workspace bg-white border border-[#DFDCD2] rounded-xl max-w-3xl w-full p-6 max-h-[88vh] overflow-y-auto shadow-xl">
             <div className="flex items-center justify-between gap-2 mb-4">
               <h3 className="text-base font-bold text-[#0B1221] truncate">
                 {t.analytics} · {analyticsTarget.title}

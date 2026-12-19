@@ -346,7 +346,11 @@ function ObsidianLandingView({
                 </div>
               </div>
 
-              <h1 className="text-4xl sm:text-5xl xl:text-[56px] font-extrabold leading-[1.12] tracking-tight text-[#F5F7FB] [text-wrap:balance]">
+              <h1
+                className={`text-4xl sm:text-5xl xl:text-[56px] font-extrabold leading-[1.18] text-[#F5F7FB] [text-wrap:balance] ${
+                  isAr ? 'mrf-hero-headline-ar tracking-normal' : 'tracking-tight leading-[1.12]'
+                }`}
+              >
                 {isAr ? (
                   <>
                     رابط واحد. رمز QR واحد.{' '}
@@ -675,21 +679,8 @@ function ObsidianLandingView({
       ================================================================ */}
       <section
         id="capabilities-section"
-        className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-5"
+        className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-5"
       >
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="max-w-2xl">
-            <div className="text-xs font-bold text-[#D7B46A] mb-1.5">
-              {isAr ? 'ماذا ستحصل' : 'What you get'}
-            </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight [text-wrap:balance]">
-              {isAr
-                ? 'كل ما يحتاجه جمهورك، خلف مسحة واحدة.'
-                : 'Everything your audience needs, behind one scan.'}
-            </h2>
-          </div>
-        </div>
-
         {/* Row 1: Asymmetric Bento Cards */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Wide Card: Link-in-Bio Hub with Mini Link Stack */}
