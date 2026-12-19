@@ -319,6 +319,12 @@ export const BIO_BACKGROUND_EFFECT_OPTIONS: BioBackgroundEffectMeta[] = [
   { id: 'spotlight', labelAr: 'إضاءة مسرحية', labelEn: 'Spotlight', descAr: 'هالة علوية تتنفس', descEn: 'Breathing overhead halo' },
   { id: 'waves', labelAr: 'أمواج انسيابية', labelEn: 'Flowing Waves', descAr: 'موجات سفلية متحركة', descEn: 'Gliding layered waves' },
   { id: 'starfield', labelAr: 'نجوم متلألئة', labelEn: 'Starfield', descAr: 'وميض ناعم في الخلفية', descEn: 'Subtle twinkling stars' },
+  { id: 'silk_grain', labelAr: 'نسيج حريري', labelEn: 'Silk Grain', descAr: 'تدرج مع ملمس ناعم', descEn: 'Drifting film grain silk' },
+  { id: 'topo_lines', labelAr: 'خريطة تضاريس', labelEn: 'Topo Contour', descAr: 'خطوط كنتور متحركة', descEn: 'Organic contour texture' },
+  { id: 'carbon_weave', labelAr: 'نسج كربوني', labelEn: 'Carbon Weave', descAr: 'نسيج هندسي مع لمعان', descEn: 'Woven sheen micro-texture' },
+  { id: 'prism_glass', labelAr: 'زجاج مصنفر', labelEn: 'Fluted Glass', descAr: 'أضلاع ضوئية منكسرة', descEn: 'Ribbed glass refraction' },
+  { id: 'dot_matrix', labelAr: 'مصفوفة نقطية', labelEn: 'Dot Matrix', descAr: 'نقاط متناغمة نابضة', descEn: 'Shifting halftone texture' },
+  { id: 'marble_veins', labelAr: 'رخام متحرك', labelEn: 'Liquid Marble', descAr: 'عروق حجرية انسيابية', descEn: 'Flowing veined stone' },
 ];
 
 export const BIO_ACCENT_SWATCHES: string[] = [

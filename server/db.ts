@@ -332,7 +332,13 @@ export type BioBackgroundEffect =
   | 'grid_pulse'
   | 'spotlight'
   | 'waves'
-  | 'starfield';
+  | 'starfield'
+  | 'silk_grain'
+  | 'topo_lines'
+  | 'carbon_weave'
+  | 'prism_glass'
+  | 'dot_matrix'
+  | 'marble_veins';
 export type BioBlockType =
   | 'link'
   | 'header'

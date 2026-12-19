@@ -455,6 +455,64 @@
   will-change: transform, opacity;
 }
 
+@keyframes bioSilkDrift {
+  0% { transform: translate3d(-4%, -3%, 0) scale(1.04); }
+  50% { transform: translate3d(4%, 3%, 0) scale(1.1); }
+  100% { transform: translate3d(-2%, 5%, 0) scale(1.05); }
+}
+
+@keyframes bioTopoFloat {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-28px, -22px, 0); }
+}
+
+@keyframes bioSheenSweep {
+  0% { transform: translate3d(-120%, 0, 0); }
+  100% { transform: translate3d(260%, 0, 0); }
+}
+
+@keyframes bioDotWave {
+  0% { transform: translate3d(-12%, -10%, 0) scale(0.95); opacity: 0.55; }
+  50% { transform: translate3d(12%, 10%, 0) scale(1.12); opacity: 0.95; }
+  100% { transform: translate3d(-8%, 12%, 0) scale(0.96); opacity: 0.6; }
+}
+
+@keyframes bioMarbleDrift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(18px, -20px, 0) scale(1.05); }
+  100% { transform: translate3d(-14px, 14px, 0) scale(1.02); }
+}
+
+.bio-bg-silk {
+  animation: bioSilkDrift 16s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.bio-bg-topo {
+  animation: bioTopoFloat 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.bio-bg-sheen {
+  animation: bioSheenSweep 6.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.bio-bg-dot-wave {
+  animation: bioDotWave 9s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.bio-bg-marble {
+  animation: bioMarbleDrift 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.bio-bg-marble-svg {
+  animation: bioMarbleDrift 22s ease-in-out infinite alternate-reverse;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bio-bg-aurora-a,
   .bio-bg-aurora-b,
@@ -465,7 +523,13 @@
   .bio-bg-spotlight,
   .bio-bg-wave-a,
   .bio-bg-wave-b,
-  .bio-bg-star {
+  .bio-bg-star,
+  .bio-bg-silk,
+  .bio-bg-topo,
+  .bio-bg-sheen,
+  .bio-bg-dot-wave,
+  .bio-bg-marble,
+  .bio-bg-marble-svg {
     animation: none !important;
   }
 }

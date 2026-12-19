@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { BioBackgroundEffect } from '../types';
 import { hexToRgba, type BioThemeConfig } from '../lib/bioThemes';
 
@@ -38,6 +39,7 @@ const STAR_SEEDS = [
 ];
 
 export function BioLiveBackground({ effect = 'none', theme, compact = false }: BioLiveBackgroundProps) {
+  const uid = useId().replace(/:/g, '');
   if (!effect || effect === 'none') return null;
 
   const accent = theme.accentBg;
@@ -204,6 +206,196 @@ export function BioLiveBackground({ effect = 'none', theme, compact = false }: B
             }}
           />
         ))}
+      </div>
+    );
+  }
+
+  if (effect === 'silk_grain') {
+    const grainId = `bio-grain-${uid}`;
+    return (
+      <div className={containerClass} aria-hidden="true">
+        <div
+          className="bio-bg-silk absolute -inset-12"
+          style={{
+            backgroundImage: `radial-gradient(ellipse 70% 55% at 25% 20%, ${hexToRgba(
+              accent,
+              theme.isDark ? 0.36 : 0.24
+            )} 0%, transparent 65%), radial-gradient(ellipse 65% 50% at 80% 70%, ${hexToRgba(
+              tertiary,
+              theme.isDark ? 0.28 : 0.18
+            )} 0%, transparent 68%), radial-gradient(ellipse 60% 45% at 60% 10%, ${hexToRgba(
+              secondary,
+              theme.isDark ? 0.2 : 0.14
+            )} 0%, transparent 65%)`,
+          }}
+        />
+        <svg
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          style={{ opacity: theme.isDark ? 0.22 : 0.14, mixBlendMode: theme.isDark ? 'screen' : 'multiply' }}
+        >
+          <filter id={grainId}>
+            <feTurbulence type="fractalNoise" baseFrequency={compact ? '0.9' : '0.78'} numOctaves="3" stitchTiles="stitch" />
+            <feColorMatrix type="saturate" values="0" />
+          </filter>
+          <rect width="100%" height="100%" filter={`url(#${grainId})`} />
+        </svg>
+      </div>
+    );
+  }
+
+  if (effect === 'topo_lines') {
+    const patternId = `bio-topo-${uid}`;
+    const strokeMain = hexToRgba(accent, theme.isDark ? 0.34 : 0.24);
+    const strokeSoft = theme.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.09)';
+    const tile = compact ? 140 : 220;
+    return (
+      <div className={containerClass} aria-hidden="true">
+        <div
+          className="bio-bg-aurora-a absolute -top-20 -end-16 rounded-full blur-3xl"
+          style={{
+            width: compact ? '190px' : '360px',
+            height: compact ? '190px' : '360px',
+            backgroundImage: `radial-gradient(circle, ${hexToRgba(
+              accent,
+              theme.isDark ? 0.26 : 0.16
+            )} 0%, transparent 72%)`,
+          }}
+        />
+        <svg className="bio-bg-topo absolute -inset-12 w-[calc(100%+6rem)] h-[calc(100%+6rem)]">
+          <defs>
+            <pattern id={patternId} width={tile} height={tile} patternUnits="userSpaceOnUse">
+              <g fill="none" strokeWidth="1.2">
+                <path d={`M0,${tile * 0.25} Q${tile * 0.25},${tile * 0.05} ${tile * 0.5},${tile * 0.25} T${tile},${tile * 0.25}`} stroke={strokeMain} />
+                <path d={`M0,${tile * 0.42} Q${tile * 0.3},${tile * 0.22} ${tile * 0.55},${tile * 0.42} T${tile},${tile * 0.42}`} stroke={strokeSoft} />
+                <path d={`M0,${tile * 0.62} Q${tile * 0.2},${tile * 0.44} ${tile * 0.5},${tile * 0.62} T${tile},${tile * 0.62}`} stroke={strokeMain} />
+                <path d={`M0,${tile * 0.8} Q${tile * 0.28},${tile * 0.65} ${tile * 0.52},${tile * 0.8} T${tile},${tile * 0.8}`} stroke={strokeSoft} />
+                <ellipse cx={tile * 0.72} cy={tile * 0.34} rx={tile * 0.18} ry={tile * 0.1} stroke={strokeSoft} />
+                <ellipse cx={tile * 0.26} cy={tile * 0.72} rx={tile * 0.16} ry={tile * 0.09} stroke={strokeMain} />
+              </g>
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${patternId})`} />
+        </svg>
+      </div>
+    );
+  }
+
+  if (effect === 'carbon_weave') {
+    const lineA = theme.isDark ? 'rgba(255,255,255,0.065)' : 'rgba(15,23,42,0.06)';
+    const lineB = theme.isDark ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.035)';
+    const cell = compact ? '10px' : '16px';
+    return (
+      <div className={containerClass} aria-hidden="true">
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: `repeating-linear-gradient(45deg, ${lineA} 0px, ${lineA} 1px, transparent 1px, transparent 6px), repeating-linear-gradient(-45deg, ${lineB} 0px, ${lineB} 1px, transparent 1px, transparent 6px)`,
+            backgroundSize: `${cell} ${cell}`,
+          }}
+        />
+        <div
+          className="bio-bg-sheen absolute inset-y-[-20%] w-[55%]"
+          style={{
+            backgroundImage: `linear-gradient(105deg, transparent 0%, ${hexToRgba(
+              accent,
+              theme.isDark ? 0.2 : 0.14
+            )} 48%, rgba(255,255,255,${theme.isDark ? 0.08 : 0.28}) 52%, transparent 100%)`,
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (effect === 'prism_glass') {
+    const slatW = compact ? 10 : 18;
+    const slatEdge = theme.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.55)';
+    const slatShade = theme.isDark ? 'rgba(0,0,0,0.22)' : 'rgba(15,23,42,0.05)';
+    return (
+      <div className={containerClass} aria-hidden="true">
+        <div
+          className="bio-bg-aurora-b absolute top-[-15%] start-[-10%] rounded-full blur-2xl"
+          style={{
+            width: compact ? '180px' : '360px',
+            height: compact ? '180px' : '360px',
+            backgroundImage: `radial-gradient(circle, ${hexToRgba(
+              accent,
+              theme.isDark ? 0.45 : 0.34
+            )} 0%, transparent 70%)`,
+          }}
+        />
+        <div
+          className="bio-bg-aurora-c absolute bottom-[-15%] end-[-10%] rounded-full blur-2xl"
+          style={{
+            width: compact ? '170px' : '340px',
+            height: compact ? '170px' : '340px',
+            backgroundImage: `radial-gradient(circle, ${hexToRgba(
+              secondary,
+              theme.isDark ? 0.34 : 0.24
+            )} 0%, transparent 70%)`,
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: `repeating-linear-gradient(90deg, ${slatEdge} 0px, transparent 2px, ${slatShade} ${slatW}px, ${slatEdge} ${slatW + 1}px)`,
+            backdropFilter: 'blur(4px)',
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (effect === 'dot_matrix') {
+    const dotSize = compact ? '14px' : '22px';
+    const dotColor = hexToRgba(accent, theme.isDark ? 0.32 : 0.26);
+    return (
+      <div className={containerClass} aria-hidden="true">
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: `radial-gradient(${dotColor} ${compact ? '1px' : '1.4px'}, transparent ${compact ? '1px' : '1.4px'})`,
+            backgroundSize: `${dotSize} ${dotSize}`,
+            maskImage: 'radial-gradient(ellipse 90% 80% at 50% 45%, black 35%, transparent 100%)',
+          }}
+        />
+        <div
+          className="bio-bg-dot-wave absolute -inset-12"
+          style={{
+            backgroundImage: `radial-gradient(circle at 50% 50%, ${hexToRgba(
+              accent,
+              theme.isDark ? 0.22 : 0.16
+            )} 0%, transparent 55%)`,
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (effect === 'marble_veins') {
+    const veinA = hexToRgba(accent, theme.isDark ? 0.28 : 0.22);
+    const veinB = theme.isDark ? 'rgba(255,255,255,0.09)' : 'rgba(15,23,42,0.09)';
+    const veinC = hexToRgba(tertiary, theme.isDark ? 0.22 : 0.14);
+    return (
+      <div className={containerClass} aria-hidden="true">
+        <div
+          className="bio-bg-marble absolute -inset-16"
+          style={{
+            backgroundImage: `radial-gradient(ellipse 80% 40% at 20% 30%, ${veinA} 0%, transparent 60%), radial-gradient(ellipse 70% 35% at 85% 65%, ${veinC} 0%, transparent 62%)`,
+          }}
+        />
+        <svg
+          viewBox="0 0 600 800"
+          preserveAspectRatio="xMidYMid slice"
+          className="bio-bg-marble-svg absolute -inset-8 w-[calc(100%+4rem)] h-[calc(100%+4rem)]"
+        >
+          <g fill="none" strokeLinecap="round">
+            <path d="M-40,120 C120,180 180,40 340,160 C460,250 520,140 650,210" stroke={veinA} strokeWidth="2.2" />
+            <path d="M-20,310 C150,240 240,390 410,290 C500,240 560,340 660,310" stroke={veinB} strokeWidth="1.4" />
+            <path d="M-30,490 C110,560 210,410 370,530 C490,620 550,480 650,550" stroke={veinC} strokeWidth="2" />
+            <path d="M-20,660 C140,610 260,740 430,650 C520,600 570,690 660,680" stroke={veinA} strokeWidth="1.5" />
+            <path d="M80,-20 C140,150 40,260 150,420 C240,560 130,670 210,820" stroke={veinB} strokeWidth="1" />
+          </g>
+        </svg>
       </div>
     );
   }

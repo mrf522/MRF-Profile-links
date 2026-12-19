@@ -137,6 +137,12 @@ const VALID_BACKGROUND_EFFECTS = new Set<BioBackgroundEffect>([
   'spotlight',
   'waves',
   'starfield',
+  'silk_grain',
+  'topo_lines',
+  'carbon_weave',
+  'prism_glass',
+  'dot_matrix',
+  'marble_veins',
 ]);
 
 const VALID_ICON_KEYS = new Set<string>([
