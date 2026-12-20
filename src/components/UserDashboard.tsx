@@ -1849,8 +1849,15 @@ export function UserDashboard({
             </section>
           )}
 
-          {/* TAB: Passkeys & Biometric Security */}
-          {tab === 'security' && <PasskeySecurityPanel locale={locale} token={token} />}
+          {/* TAB: Passkeys, Phone OTP & Biometric Security */}
+          {tab === 'security' && (
+            <PasskeySecurityPanel
+              locale={locale}
+              token={token}
+              profile={summary.profile}
+              onProfileUpdated={loadData}
+            />
+          )}
           </div>
         </main>
 

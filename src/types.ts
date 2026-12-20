@@ -12,6 +12,7 @@ export interface UserSummary {
     userId: number;
     fullName: string;
     phoneNumber?: string | null;
+    phoneVerifiedAt?: string | null;
     companyName: string | null;
     preferredLocale: LocaleCode;
     timezone: string;
@@ -181,6 +182,13 @@ export interface OrderItem {
 }
 
 export type LandingTheme = 'obsidian_gold' | 'classic_light';
+export type OtpProvider = 'whatsapp-sms' | 'whatsapp' | 'sms';
+
+export interface OtpPublicConfig {
+  configured: boolean;
+  provider: OtpProvider;
+  requiredOnRegister: boolean;
+}
 
 export interface SalesSettings {
   whatsappNumber: string;
@@ -191,6 +199,8 @@ export interface SalesSettings {
   merchantQrLabelAr?: string;
   merchantQrLabelEn?: string;
   landingTheme?: LandingTheme;
+  otpProvider?: OtpProvider;
+  requirePhoneOtpOnRegister?: boolean;
   updatedAt?: string;
 }
 

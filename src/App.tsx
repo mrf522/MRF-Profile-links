@@ -3,6 +3,7 @@ import { Globe, LogOut } from 'lucide-react';
 import type {
   CreditPackage,
   LocaleCode,
+  OtpPublicConfig,
   SalesSettings,
   SubscriptionPlan,
   UserSummary,
@@ -60,6 +61,7 @@ export default function App() {
     merchantQrLabelEn: '',
     landingTheme: 'obsidian_gold',
   });
+  const [otpConfig, setOtpConfig] = useState<OtpPublicConfig | null>(null);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -98,11 +100,15 @@ export default function App() {
         plans?: SubscriptionPlan[];
         packages?: CreditPackage[];
         salesSettings?: SalesSettings;
+        otpVerification?: OtpPublicConfig;
       }>('/api/catalog');
       setPlans(Array.isArray(res?.plans) ? res.plans : []);
       setPackages(Array.isArray(res?.packages) ? res.packages : []);
       if (res?.salesSettings) {
         setSalesSettings(res.salesSettings);
+      }
+      if (res?.otpVerification) {
+        setOtpConfig(res.otpVerification);
       }
     } catch {
       // Keep safe empty arrays when catalog endpoint is temporarily unavailable
@@ -414,6 +420,7 @@ export default function App() {
             plans={plans}
             packages={packages}
             landingTheme={landingTheme}
+            otpConfig={otpConfig}
             onAuthenticated={handleUserAuthenticated}
             onOpenDemo={() => openPublicBio('mrfcorb')}
           />

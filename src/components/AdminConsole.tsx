@@ -17,12 +17,14 @@ import {
   LogOut,
   Menu,
   MessageCircle,
+  MessageSquare,
   Palette,
   Plus,
   QrCode,
   RefreshCw,
   Search,
   Shield,
+  ShieldCheck,
   ShoppingBag,
   Sliders,
   Trash2,
@@ -36,6 +38,7 @@ import type {
   HostingerStorageStatus,
   LandingTheme,
   LocaleCode,
+  OtpProvider,
   SalesSettings,
   SerialOrderRequestItem,
   SubscriptionPlan,
@@ -78,6 +81,8 @@ interface AdminOverviewResponse {
     quotaBytes: number;
   }[];
   hostingerStorage?: HostingerStorageStatus;
+  otpiqConfigured?: boolean;
+  otpProviderEffective?: OtpProvider;
   salesSettings: SalesSettings;
   serialOrders: (SerialOrderRequestItem & {
     userEmail: string;
@@ -92,6 +97,7 @@ interface AdminOverviewResponse {
     email: string;
     fullName: string;
     phoneNumber?: string | null;
+    phoneVerifiedAt?: string | null;
     bioHandle?: string | null;
     bioIsPublished?: boolean;
     preferredLocale: string;
@@ -715,6 +721,37 @@ export function AdminConsole({
     }
   };
 
+  const handleTestOtp = async (
+    phoneNumber: string,
+    provider: OtpProvider
+  ): Promise<{ ok: boolean; message: string }> => {
+    if (!adminToken) {
+      return { ok: false, message: 'Admin session required' };
+    }
+    try {
+      const res = await apiRequest<{ ok: boolean; maskedPhone: string; provider: OtpProvider }>(
+        '/api/admin/otp/test',
+        {
+          method: 'POST',
+          token: adminToken,
+          body: { phoneNumber, provider },
+        }
+      );
+      return {
+        ok: true,
+        message:
+          locale === 'ar'
+            ? `تم إرسال رمز اختبار بنجاح إلى ${res.maskedPhone} عبر (${res.provider}).`
+            : `Test OTP sent to ${res.maskedPhone} via (${res.provider}).`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        message: err instanceof ApiError ? err.message : 'Failed to send test OTP.',
+      };
+    }
+  };
+
   const handleUploadMerchantQr = async (file: File) => {
     if (!adminToken) return;
     setUploadingMerchantQr(true);
@@ -1260,6 +1297,8 @@ export function AdminConsole({
             <OrdersAndSalesSection
               locale={locale}
               salesSettings={overview.salesSettings}
+              otpiqConfigured={Boolean(overview.otpiqConfigured)}
+              otpProviderEffective={overview.otpProviderEffective || 'whatsapp-sms'}
               serialOrders={overview.serialOrders}
               busyOrderId={busyOrderId}
               uploadingMerchantQr={uploadingMerchantQr}
@@ -1276,6 +1315,7 @@ export function AdminConsole({
               }}
               onDismissBanner={() => setIssuedOrderBanner(null)}
               onSaveSettings={handleSaveSalesSettings}
+              onTestOtp={handleTestOtp}
               onUploadMerchantQr={handleUploadMerchantQr}
               onRemoveMerchantQr={handleRemoveMerchantQr}
               onFulfill={handleFulfillOrder}
@@ -1629,8 +1669,23 @@ export function AdminConsole({
                                   </div>
                                 )}
                                 {u.phoneNumber && (
-                                  <div className="font-mono text-[11px] text-[#966B1D] mt-0.5" dir="ltr">
-                                    {u.phoneNumber}
+                                  <div className="mt-0.5 flex items-center gap-1.5" dir="ltr">
+                                    <span className="font-mono text-[11px] text-[#966B1D]">
+                                      {u.phoneNumber}
+                                    </span>
+                                    {u.phoneVerifiedAt && (
+                                      <span
+                                        title={
+                                          locale === 'ar'
+                                            ? 'رقم الهاتف موثّق عبر واتساب/SMS'
+                                            : 'Phone verified via WhatsApp/SMS'
+                                        }
+                                        className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-700"
+                                      >
+                                        <ShieldCheck className="w-3 h-3 shrink-0" />
+                                        <span>{locale === 'ar' ? 'موثّق' : 'Verified'}</span>
+                                      </span>
+                                    )}
                                   </div>
                                 )}
                               </td>
@@ -2059,6 +2114,8 @@ export function AdminConsole({
 function OrdersAndSalesSection({
   locale,
   salesSettings,
+  otpiqConfigured,
+  otpProviderEffective,
   serialOrders,
   busyOrderId,
   uploadingMerchantQr,
@@ -2067,6 +2124,7 @@ function OrdersAndSalesSection({
   onCopyIssuedCode,
   onDismissBanner,
   onSaveSettings,
+  onTestOtp,
   onUploadMerchantQr,
   onRemoveMerchantQr,
   onFulfill,
@@ -2074,6 +2132,8 @@ function OrdersAndSalesSection({
 }: {
   locale: LocaleCode;
   salesSettings: SalesSettings;
+  otpiqConfigured: boolean;
+  otpProviderEffective: OtpProvider;
   serialOrders: AdminOverviewResponse['serialOrders'];
   busyOrderId: number | null;
   uploadingMerchantQr: boolean;
@@ -2089,6 +2149,10 @@ function OrdersAndSalesSection({
   onCopyIssuedCode: (code: string) => void;
   onDismissBanner: () => void;
   onSaveSettings: (payload: SalesSettings) => Promise<void>;
+  onTestOtp: (
+    phoneNumber: string,
+    provider: OtpProvider
+  ) => Promise<{ ok: boolean; message: string }>;
   onUploadMerchantQr: (file: File) => Promise<void>;
   onRemoveMerchantQr: () => Promise<void>;
   onFulfill: (
@@ -2112,6 +2176,15 @@ function OrdersAndSalesSection({
   const [merchantQrLabelEn, setMerchantQrLabelEn] = useState(
     salesSettings.merchantQrLabelEn || ''
   );
+  const [otpProvider, setOtpProvider] = useState<OtpProvider>(
+    salesSettings.otpProvider || otpProviderEffective || 'whatsapp-sms'
+  );
+  const [requirePhoneOtpOnRegister, setRequirePhoneOtpOnRegister] = useState<boolean>(
+    salesSettings.requirePhoneOtpOnRegister !== false
+  );
+  const [testOtpPhone, setTestOtpPhone] = useState('9647729298910');
+  const [testingOtp, setTestingOtp] = useState(false);
+  const [testOtpResult, setTestOtpResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
 
   useEffect(() => {
@@ -2121,7 +2194,9 @@ function OrdersAndSalesSection({
     setPaymentInstructionsEn(salesSettings.paymentInstructionsEn);
     setMerchantQrLabelAr(salesSettings.merchantQrLabelAr || '');
     setMerchantQrLabelEn(salesSettings.merchantQrLabelEn || '');
-  }, [salesSettings]);
+    setOtpProvider(salesSettings.otpProvider || otpProviderEffective || 'whatsapp-sms');
+    setRequirePhoneOtpOnRegister(salesSettings.requirePhoneOtpOnRegister !== false);
+  }, [salesSettings, otpProviderEffective]);
 
   const handleSubmitSettings = async (e: FormEvent) => {
     e.preventDefault();
@@ -2134,9 +2209,23 @@ function OrdersAndSalesSection({
         paymentInstructionsEn,
         merchantQrLabelAr,
         merchantQrLabelEn,
+        otpProvider,
+        requirePhoneOtpOnRegister,
       });
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleSendTestOtp = async (e: FormEvent) => {
+    e.preventDefault();
+    setTestingOtp(true);
+    setTestOtpResult(null);
+    try {
+      const res = await onTestOtp(testOtpPhone, otpProvider);
+      setTestOtpResult(res);
+    } finally {
+      setTestingOtp(false);
     }
   };
 
@@ -2579,6 +2668,159 @@ function OrdersAndSalesSection({
           </button>
         </div>
       </form>
+
+      {/* OTPIQ WhatsApp & SMS OTP Verification Card */}
+      <div className="bg-white border border-[#DFDCD2] rounded-xl p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <span className="w-10 h-10 rounded-xl bg-[#00D25B]/15 border border-[#00D25B]/30 flex items-center justify-center text-[#00D25B] shrink-0">
+              <MessageSquare className="w-5 h-5" />
+            </span>
+            <div>
+              <h3 className="text-sm font-bold text-[#0B1221]">
+                {isAr
+                  ? 'التحقق بالرسائل وواتساب (OTPIQ Verification)'
+                  : 'OTPIQ WhatsApp & SMS OTP Verification'}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
+                {isAr
+                  ? 'تحكّم بقناة الإرسال (whatsapp-sms أو whatsapp أو sms) وإلزامية تأكيد الهاتف عند إنشاء الحساب أو الدخول السريع بالرمز.'
+                  : 'Configure OTPIQ delivery channel (whatsapp-sms, whatsapp, or sms), registration requirement, and test live verification sends.'}
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`inline-flex items-center gap-1.5 text-xs font-bold whitespace-nowrap shrink-0 ${
+              otpiqConfigured ? 'text-emerald-700' : 'text-amber-700'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>
+              {otpiqConfigured
+                ? isAr
+                  ? 'مفتاح OTPIQ مفعّل في الخادم'
+                  : 'OTPIQ_API_KEY active'
+                : isAr
+                  ? 'بانتظار إضافة OTPIQ_API_KEY في الأسرار'
+                  : 'Add OTPIQ_API_KEY in Secrets'}
+            </span>
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end pt-3 border-t border-[#ECEAE3]">
+          <div className="md:col-span-4">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {isAr ? 'قناة إرسال رمز التحقق' : 'OTP Delivery Provider'}
+            </label>
+            <select
+              value={otpProvider}
+              onChange={(e) => setOtpProvider(e.target.value as OtpProvider)}
+              className="w-full px-3.5 py-2 text-xs bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg"
+            >
+              <option value="whatsapp-sms">
+                {isAr ? 'whatsapp-sms (واتساب + SMS احتياطي)' : 'whatsapp-sms (WhatsApp + SMS fallback)'}
+              </option>
+              <option value="whatsapp">
+                {isAr ? 'whatsapp (واتساب فقط)' : 'whatsapp (WhatsApp only)'}
+              </option>
+              <option value="sms">
+                {isAr ? 'sms (رسالة نصية SMS فقط)' : 'sms (SMS only)'}
+              </option>
+            </select>
+          </div>
+
+          <label className="md:col-span-5 flex items-center gap-2 text-xs text-slate-700 py-2 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={requirePhoneOtpOnRegister}
+              onChange={(e) => setRequirePhoneOtpOnRegister(e.target.checked)}
+              className="rounded border-[#D4D0C5] accent-[#00D25B]"
+            />
+            <span>
+              {isAr
+                ? 'إلزام العميل بتأكيد رقم الهاتف عند التسجيل الجديد'
+                : 'Require phone OTP verification on new registration'}
+            </span>
+          </label>
+
+          <div className="md:col-span-3 flex justify-end">
+            <button
+              type="button"
+              disabled={savingSettings}
+              onClick={() =>
+                onSaveSettings({
+                  whatsappNumber,
+                  telegramHandle,
+                  paymentInstructionsAr,
+                  paymentInstructionsEn,
+                  merchantQrLabelAr,
+                  merchantQrLabelEn,
+                  otpProvider,
+                  requirePhoneOtpOnRegister,
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[#F5F2EB] bg-[#0B1221] hover:bg-[#16223B] rounded-lg cursor-pointer whitespace-nowrap disabled:opacity-50"
+            >
+              <Check className="w-3.5 h-3.5 text-[#D9AE57]" />
+              <span>{savingSettings ? '...' : isAr ? 'حفظ إعدادات OTPIQ' : 'Save OTPIQ Settings'}</span>
+            </button>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleSendTestOtp}
+          className="pt-4 border-t border-[#ECEAE3] grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+        >
+          <div className="sm:col-span-8">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {isAr
+                ? 'اختبار إرسال رمز تحقق (أدخل الرقم بالصيغة الدولية مثل 9647729298910 أو 07729298910)'
+                : 'Test OTP Delivery (enter Iraqi/international phone e.g. 9647729298910 or 07729298910)'}
+            </label>
+            <input
+              type="tel"
+              dir="ltr"
+              required
+              value={testOtpPhone}
+              onChange={(e) => setTestOtpPhone(e.target.value)}
+              placeholder="9647729298910"
+              className="w-full px-3.5 py-2 text-xs font-mono bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg"
+            />
+          </div>
+          <div className="sm:col-span-4 flex justify-end">
+            <button
+              type="submit"
+              disabled={testingOtp || !otpiqConfigured}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-[#052212] bg-[#00D25B] hover:bg-[#00b84f] rounded-lg cursor-pointer whitespace-nowrap disabled:opacity-50"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>
+                {testingOtp
+                  ? isAr
+                    ? 'جارٍ الإرسال...'
+                    : 'Sending...'
+                  : isAr
+                    ? 'إرسال رمز تجريبي الآن'
+                    : 'Send Test OTP Now'}
+              </span>
+            </button>
+          </div>
+        </form>
+
+        {testOtpResult && (
+          <div
+            role="status"
+            className={`p-3 rounded-lg border text-xs font-medium ${
+              testOtpResult.ok
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            {testOtpResult.message}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

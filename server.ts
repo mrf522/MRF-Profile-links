@@ -1,10 +1,25 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { registerRoutes } from './server/routes.ts';
 import { db } from './server/db.ts';
 import { injectHeadMetadata, type SeoMetaPayload } from './server/seoMeta.ts';
+
+function parseCliFlag(flag: string, shortFlag?: string): string | undefined {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if ((arg === flag || (shortFlag && arg === shortFlag)) && i + 1 < args.length) {
+      return args[i + 1];
+    }
+    if (arg.startsWith(`${flag}=`)) {
+      return arg.slice(flag.length + 1);
+    }
+  }
+  return undefined;
+}
 
 function resolveRequestBaseUrl(req: express.Request): string {
   const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
@@ -65,9 +80,17 @@ async function buildBioSeoMeta(handle: string, baseUrl: string): Promise<SeoMeta
   };
 }
 
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection in MRF-QR server:', reason);
+});
+
 async function startServer() {
   const app = express();
-  const port = Number(process.env.PORT) || 3000;
+  const httpServer = http.createServer(app);
+  const cliPortRaw = parseCliFlag('--port', '-p');
+  const cliPort = cliPortRaw ? Number(cliPortRaw) : NaN;
+  const port = Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT) || 3000;
+  const host = parseCliFlag('--host') || process.env.HOST || '0.0.0.0';
 
   app.set('trust proxy', 1);
 
@@ -83,12 +106,20 @@ async function startServer() {
 
   registerRoutes(app);
 
+  let viteInstance: { close: () => Promise<void> } | null = null;
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: hmrDisabled ? false : { server: httpServer },
+        ...(hmrDisabled ? { ws: false } : {}),
+      },
       appType: 'spa',
     });
+    viteInstance = vite;
 
     app.get('/@:handle', async (req, res, next) => {
       try {
@@ -127,8 +158,23 @@ async function startServer() {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`MRF-QR server listening on http://0.0.0.0:${port}`);
+  const shutdown = () => {
+    void viteInstance?.close().catch(() => {});
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+
+  await new Promise<void>((resolve, reject) => {
+    httpServer.once('error', reject);
+    httpServer.listen(port, host, () => {
+      httpServer.off('error', reject);
+      console.log(`MRF-QR server listening on http://${host}:${port}`);
+      resolve();
+    });
   });
 }
 

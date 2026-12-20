@@ -59,7 +59,9 @@ export function isMySqlConnectionLimitError(err: unknown): boolean {
     code === 'ER_CON_COUNT_ERROR' ||
     errno === 1226 ||
     errno === 1040 ||
-    /max_connections_per_hour|ER_USER_LIMIT_REACHED|Too many connections/i.test(msg)
+    /max_connections_per_hour|ER_USER_LIMIT_REACHED|Too many connections|Queue limit reached/i.test(
+      msg
+    )
   );
 }
 
@@ -130,7 +132,7 @@ export function getMySqlPool(): Pool {
   if (!cfg) {
     throw new Error('MySQL connection environment variables are not configured.');
   }
-  global._mrfqrMysqlPool = mysql.createPool({
+  const pool = mysql.createPool({
     host: cfg.host,
     port: cfg.port,
     user: cfg.user,
@@ -141,7 +143,7 @@ export function getMySqlPool(): Pool {
     connectionLimit: 2,
     maxIdle: 2,
     idleTimeout: 300000,
-    queueLimit: 30,
+    queueLimit: 100,
     enableKeepAlive: true,
     keepAliveInitialDelay: 30000,
     connectTimeout: 10000,
@@ -150,6 +152,19 @@ export function getMySqlPool(): Pool {
     supportBigNumbers: true,
     bigNumberStrings: false,
   });
+  (pool as unknown as { on?: (event: string, listener: (err: unknown) => void) => void }).on?.(
+    'error',
+    (err: unknown) => {
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code || '') : '';
+      console.warn('MySQL pool background error:', code || (err instanceof Error ? err.message : err));
+      if (isMySqlConnectionLimitError(err)) {
+        global._mrfqrMysqlSchemaFailedUntil = Date.now() + 300000;
+      }
+      global._mrfqrMysqlHealthCache = undefined;
+    }
+  );
+  global._mrfqrMysqlPool = pool;
   return global._mrfqrMysqlPool;
 }
 
@@ -250,6 +265,7 @@ const SCHEMA_STATEMENTS: string[] = [
     \`full_name\` VARCHAR(150) NOT NULL,
     \`company_name\` VARCHAR(150) NULL,
     \`phone\` VARCHAR(30) NULL,
+    \`phone_verified_at\` DATETIME NULL DEFAULT NULL,
     \`preferred_locale\` ENUM('ar', 'en') NOT NULL DEFAULT 'ar',
     \`timezone\` VARCHAR(64) NOT NULL DEFAULT 'UTC',
     \`country_code\` CHAR(2) NULL,
@@ -927,6 +943,17 @@ export async function ensureMySqlSchema(defaults: StoreState): Promise<void> {
         );
       }
 
+      // Ensure user_profiles.phone_verified_at exists on pre-existing schemas
+      const [phoneVerifiedCols] = await conn.query<RowDataPacket[]>(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_profiles' AND COLUMN_NAME = 'phone_verified_at'`
+      );
+      if (phoneVerifiedCols.length === 0) {
+        await conn.query(
+          `ALTER TABLE user_profiles ADD COLUMN phone_verified_at DATETIME NULL DEFAULT NULL AFTER phone`
+        );
+      }
+
       // Ensure a default admin_users row exists so FK constraints on serial_batches/serial_numbers always resolve
       await conn.query(
         `INSERT IGNORE INTO admin_users (id, email, full_name, password_hash, role, preferred_locale, is_active)
@@ -1132,6 +1159,7 @@ export async function loadStateFromMySql(conn: PoolConnection | Pool, defaults: 
     userId: Number(r.user_id),
     fullName: String(r.full_name),
     phoneNumber: r.phone ? String(r.phone) : null,
+    phoneVerifiedAt: fromMysqlDateTime(r.phone_verified_at),
     companyName: r.company_name ? String(r.company_name) : null,
     preferredLocale: (r.preferred_locale === 'en' ? 'en' : 'ar') as LocaleCode,
     timezone: String(r.timezone || 'UTC'),
@@ -1641,12 +1669,13 @@ export async function persistDiffToMySql(
   }
   for (const p of profilesDiff.inserted) {
     await conn.query(
-      `INSERT INTO user_profiles (user_id, full_name, phone, company_name, preferred_locale, timezone, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO user_profiles (user_id, full_name, phone, phone_verified_at, company_name, preferred_locale, timezone, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         p.userId,
         p.fullName,
         p.phoneNumber ?? null,
+        toMysqlDateTime(p.phoneVerifiedAt ?? null),
         p.companyName,
         p.preferredLocale,
         p.timezone,
@@ -2079,10 +2108,11 @@ export async function persistDiffToMySql(
   }
   for (const p of profilesDiff.updated) {
     await conn.query(
-      `UPDATE user_profiles SET full_name = ?, phone = ?, company_name = ?, preferred_locale = ?, timezone = ?, updated_at = ? WHERE user_id = ?`,
+      `UPDATE user_profiles SET full_name = ?, phone = ?, phone_verified_at = ?, company_name = ?, preferred_locale = ?, timezone = ?, updated_at = ? WHERE user_id = ?`,
       [
         p.fullName,
         p.phoneNumber ?? null,
+        toMysqlDateTime(p.phoneVerifiedAt ?? null),
         p.companyName,
         p.preferredLocale,
         p.timezone,

@@ -1,17 +1,132 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Check, Fingerprint, Plus, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
-import type { LocaleCode, PasskeyItem } from '../types';
+import {
+  Check,
+  Fingerprint,
+  MessageSquare,
+  Phone,
+  Plus,
+  ShieldCheck,
+  Smartphone,
+  Trash2,
+} from 'lucide-react';
+import type { LocaleCode, OtpPublicConfig, PasskeyItem, UserSummary } from '../types';
 import { apiRequest } from '../lib/api';
+import { normalizePhonePreview } from '../lib/otp';
+import { formatOtpError } from '../hooks/usePhoneOtpFlow';
 import { formatPasskeyError, isPasskeySupported, registerNewPasskey } from '../lib/passkey';
 
 interface PasskeySecurityPanelProps {
   locale: LocaleCode;
   token: string;
+  profile?: UserSummary['profile'];
+  onProfileUpdated?: () => void | Promise<void>;
 }
 
-export function PasskeySecurityPanel({ locale, token }: PasskeySecurityPanelProps) {
+export function PasskeySecurityPanel({
+  locale,
+  token,
+  profile,
+  onProfileUpdated,
+}: PasskeySecurityPanelProps) {
   const isAr = locale === 'ar';
   const supported = isPasskeySupported();
+
+  // Phone WhatsApp / SMS OTP verification state
+  const [otpConfig, setOtpConfig] = useState<OtpPublicConfig | null>(null);
+  const [phoneInput, setPhoneInput] = useState(profile?.phoneNumber || '');
+  const [phoneChallengeId, setPhoneChallengeId] = useState<string | null>(null);
+  const [phoneMasked, setPhoneMasked] = useState<string | null>(null);
+  const [phoneOtpCode, setPhoneOtpCode] = useState('');
+  const [phoneCooldown, setPhoneCooldown] = useState(0);
+  const [sendingPhoneOtp, setSendingPhoneOtp] = useState(false);
+  const [verifyingPhoneOtp, setVerifyingPhoneOtp] = useState(false);
+  const [phoneFeedback, setPhoneFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
+
+  useEffect(() => {
+    setPhoneInput(profile?.phoneNumber || '');
+  }, [profile?.phoneNumber]);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<OtpPublicConfig>('/api/auth/otp/config')
+      .then((res) => {
+        if (active && typeof res?.configured === 'boolean') {
+          setOtpConfig(res);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (phoneCooldown <= 0) return;
+    const t = window.setInterval(() => {
+      setPhoneCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [phoneCooldown]);
+
+  const handleSendPhoneOtp = async (e: FormEvent) => {
+    e.preventDefault();
+    setPhoneFeedback(null);
+    setSendingPhoneOtp(true);
+    try {
+      const res = await apiRequest<{
+        challengeId: string;
+        maskedPhone: string;
+        cooldownSec: number;
+      }>('/api/user/phone/send-otp', {
+        method: 'POST',
+        token,
+        body: { phoneNumber: phoneInput },
+      });
+      setPhoneChallengeId(res.challengeId);
+      setPhoneMasked(res.maskedPhone);
+      setPhoneCooldown(res.cooldownSec || 45);
+      setPhoneOtpCode('');
+      setPhoneFeedback({
+        type: 'ok',
+        text: isAr
+          ? `تم إرسال رمز التحقق عبر واتساب/SMS إلى ${res.maskedPhone}`
+          : `Verification code sent via WhatsApp/SMS to ${res.maskedPhone}`,
+      });
+    } catch (err) {
+      setPhoneFeedback({ type: 'err', text: formatOtpError(err, locale) });
+    } finally {
+      setSendingPhoneOtp(false);
+    }
+  };
+
+  const handleVerifyPhoneOtp = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!phoneChallengeId) return;
+    setPhoneFeedback(null);
+    setVerifyingPhoneOtp(true);
+    try {
+      await apiRequest('/api/user/phone/verify-otp', {
+        method: 'POST',
+        token,
+        body: { challengeId: phoneChallengeId, code: phoneOtpCode },
+      });
+      setPhoneChallengeId(null);
+      setPhoneOtpCode('');
+      setPhoneFeedback({
+        type: 'ok',
+        text: isAr
+          ? 'تم توثيق رقم هاتفك بنجاح! يمكنك الآن استخدامه للدخول أو استعادة كلمة المرور.'
+          : 'Your mobile number is now verified for WhatsApp/SMS sign-in & password recovery.',
+      });
+      await onProfileUpdated?.();
+    } catch (err) {
+      setPhoneFeedback({ type: 'err', text: formatOtpError(err, locale) });
+    } finally {
+      setVerifyingPhoneOtp(false);
+    }
+  };
 
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,8 +192,165 @@ export function PasskeySecurityPanel({ locale, token }: PasskeySecurityPanelProp
     }
   };
 
+  const phoneNormalized = normalizePhonePreview(phoneInput);
+  const savedNormalized = normalizePhonePreview(profile?.phoneNumber || '');
+  const isPhoneAlreadyVerified =
+    Boolean(profile?.phoneVerifiedAt) &&
+    Boolean(phoneNormalized) &&
+    phoneNormalized === savedNormalized;
+
   return (
     <section className="space-y-6">
+      {/* Phone & WhatsApp / SMS Verification Card */}
+      <div className="bg-white border border-[#DFDCD2] rounded-xl p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3.5 max-w-2xl">
+            <div className="w-11 h-11 rounded-xl bg-[#0B1221] text-[#D9AE57] flex items-center justify-center shrink-0">
+              <MessageSquare className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-[#0B1221]">
+                {isAr
+                  ? 'توثيق رقم الهاتف عبر واتساب وSMS (OTPIQ)'
+                  : 'Mobile Verification via WhatsApp & SMS (OTPIQ)'}
+              </h2>
+              <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                {isAr
+                  ? 'وثّق رقم هاتفك لتفعيل تسجيل الدخول السريع برمز التحقق واستعادة كلمة المرور عند نسيانها.'
+                  : 'Verify your mobile number to enable quick WhatsApp/SMS OTP sign-in and self-service password recovery.'}
+              </p>
+            </div>
+          </div>
+          {profile?.phoneVerifiedAt ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 whitespace-nowrap shrink-0">
+              <ShieldCheck className="w-4 h-4" />
+              <span>{isAr ? 'الرقم موثّق' : 'Phone verified'}</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 whitespace-nowrap shrink-0">
+              <Phone className="w-4 h-4" />
+              <span>{isAr ? 'بانتظار التوثيق' : 'Not yet verified'}</span>
+            </span>
+          )}
+        </div>
+
+        {phoneFeedback && (
+          <div
+            role="status"
+            className={`mt-4 p-3 rounded-lg border text-xs font-medium flex items-center gap-2 ${
+              phoneFeedback.type === 'ok'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            {phoneFeedback.type === 'ok' && <Check className="w-4 h-4 shrink-0" />}
+            <span>{phoneFeedback.text}</span>
+          </div>
+        )}
+
+        <form
+          onSubmit={handleSendPhoneOtp}
+          className="mt-5 pt-5 border-t border-[#ECEAE3] flex flex-col sm:flex-row gap-3 items-stretch sm:items-end"
+        >
+          <div className="flex-1">
+            <label
+              htmlFor="security-phone-input"
+              className="block text-xs font-semibold text-slate-700 mb-1.5"
+            >
+              {isAr ? 'رقم الهاتف (واتساب / SMS)' : 'Mobile number (WhatsApp / SMS)'}
+            </label>
+            <input
+              id="security-phone-input"
+              type="tel"
+              dir="ltr"
+              value={phoneInput}
+              onChange={(e) => {
+                setPhoneInput(e.target.value);
+                setPhoneChallengeId(null);
+              }}
+              placeholder="07729298910 / 9647729298910"
+              disabled={otpConfig?.configured === false || sendingPhoneOtp}
+              className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-[#DFDCD2] bg-[#F8F7F4] text-[#0B1221] font-mono focus:outline-none focus:border-[#0B1221] disabled:opacity-60"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={
+              otpConfig?.configured === false ||
+              sendingPhoneOtp ||
+              phoneCooldown > 0 ||
+              !phoneNormalized ||
+              isPhoneAlreadyVerified
+            }
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#0B1221] hover:bg-[#192845] text-[#D9AE57] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 transition-colors"
+          >
+            <MessageSquare className="w-4 h-4" />
+            <span>
+              {isPhoneAlreadyVerified
+                ? isAr
+                  ? 'موثّق حالياً'
+                  : 'Verified'
+                : sendingPhoneOtp
+                  ? isAr
+                    ? 'جارٍ الإرسال...'
+                    : 'Sending...'
+                  : phoneCooldown > 0
+                    ? `${phoneCooldown}s`
+                    : isAr
+                      ? 'إرسال رمز التحقق'
+                      : 'Send verification code'}
+            </span>
+          </button>
+        </form>
+
+        {phoneChallengeId && (
+          <form
+            onSubmit={handleVerifyPhoneOtp}
+            className="mt-4 p-4 rounded-xl border border-[#D9AE57] bg-[#FAF6EC] flex flex-col sm:flex-row gap-3 items-stretch sm:items-end"
+          >
+            <div className="flex-1">
+              <label className="block text-xs font-semibold text-[#0B1221] mb-1">
+                {isAr
+                  ? `أدخل الرمز المرسل إلى ${phoneMasked}`
+                  : `Enter the 6-digit code sent to ${phoneMasked}`}
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                dir="ltr"
+                maxLength={8}
+                required
+                value={phoneOtpCode}
+                onChange={(e) => setPhoneOtpCode(e.target.value)}
+                placeholder="123456"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tracking-widest rounded-lg border border-[#D4D0C5] bg-white text-[#0B1221] focus:outline-none focus:border-[#0B1221]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={verifyingPhoneOtp || phoneOtpCode.trim().length < 4}
+              className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
+            >
+              {verifyingPhoneOtp
+                ? isAr
+                  ? 'جارٍ التأكيد...'
+                  : 'Verifying...'
+                : isAr
+                  ? 'تأكيد وتوثيق الرقم'
+                  : 'Confirm & verify'}
+            </button>
+          </form>
+        )}
+
+        {otpConfig?.configured === false && (
+          <p className="mt-3 text-xs text-amber-700">
+            {isAr
+              ? 'ملاحظة: خدمة إرسال رموز واتساب/SMS غير مفعّلة من الخادم بعد.'
+              : 'Note: OTPIQ verification service is not configured on the server yet.'}
+          </p>
+        )}
+      </div>
+
       {/* Header Card */}
       <div className="bg-white border border-[#DFDCD2] rounded-xl p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">

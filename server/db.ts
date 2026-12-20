@@ -39,6 +39,7 @@ export interface UserProfileRecord {
   userId: number;
   fullName: string;
   phoneNumber?: string | null;
+  phoneVerifiedAt?: string | null;
   companyName: string | null;
   preferredLocale: LocaleCode;
   timezone: string;
@@ -274,6 +275,7 @@ export interface AdminConfigRecord {
 }
 
 export type LandingTheme = 'obsidian_gold' | 'classic_light';
+export type OtpProvider = 'whatsapp-sms' | 'whatsapp' | 'sms';
 
 export interface SalesSettingsRecord {
   whatsappNumber: string;
@@ -284,6 +286,8 @@ export interface SalesSettingsRecord {
   merchantQrLabelAr: string;
   merchantQrLabelEn: string;
   landingTheme: LandingTheme;
+  otpProvider?: OtpProvider;
+  requirePhoneOtpOnRegister?: boolean;
   updatedAt: string;
 }
 
@@ -536,6 +540,8 @@ function createInitialState(): StoreState {
       merchantQrLabelAr: 'امسح رمز QR للدفع المباشر (QiCard / المحافظ الإلكترونية)',
       merchantQrLabelEn: 'Scan Merchant QR Code to Pay (QiCard)',
       landingTheme: 'obsidian_gold',
+      otpProvider: 'whatsapp-sms',
+      requirePhoneOtpOnRegister: true,
       updatedAt: new Date().toISOString(),
     },
     users: [],
@@ -721,6 +727,16 @@ class StoreManager {
             parsed.salesSettings?.landingTheme === 'classic_light'
               ? 'classic_light'
               : 'obsidian_gold',
+          otpProvider:
+            parsed.salesSettings?.otpProvider === 'whatsapp' ||
+            parsed.salesSettings?.otpProvider === 'sms' ||
+            parsed.salesSettings?.otpProvider === 'whatsapp-sms'
+              ? parsed.salesSettings.otpProvider
+              : 'whatsapp-sms',
+          requirePhoneOtpOnRegister:
+            typeof parsed.salesSettings?.requirePhoneOtpOnRegister === 'boolean'
+              ? parsed.salesSettings.requirePhoneOtpOnRegister
+              : true,
         },
         serialOrderRequests: parsed.serialOrderRequests ?? [],
         bioProfiles: (parsed.bioProfiles ?? []).map((bp) => ({
@@ -761,10 +777,41 @@ class StoreManager {
 
   private lastMySqlSnapshot: StoreState | null = null;
   private lastMySqlLoadedAt = 0;
+  private inFlightMySqlRead: Promise<StoreState> | null = null;
   private readonly mysqlReadCacheTtlMs = 15000;
 
   private cloneState(state: StoreState): StoreState {
     return JSON.parse(JSON.stringify(state)) as StoreState;
+  }
+
+  private async loadMySqlSnapshotSingleFlight(): Promise<StoreState> {
+    if (this.inFlightMySqlRead) {
+      return this.inFlightMySqlRead;
+    }
+
+    const loadPromise = (async () => {
+      const defaults = createInitialState();
+      await ensureMySqlSchema(defaults);
+      const pool = getMySqlPool();
+      const conn = await pool.getConnection();
+      try {
+        const state = await loadStateFromMySql(conn, defaults);
+        this.lastMySqlSnapshot = this.cloneState(state);
+        this.lastMySqlLoadedAt = Date.now();
+        return state;
+      } finally {
+        conn.release();
+      }
+    })();
+
+    this.inFlightMySqlRead = loadPromise;
+    try {
+      return await loadPromise;
+    } finally {
+      if (this.inFlightMySqlRead === loadPromise) {
+        this.inFlightMySqlRead = null;
+      }
+    }
   }
 
   public async read<T>(fn: (state: StoreState) => Promise<T> | T): Promise<T> {
@@ -774,12 +821,8 @@ class StoreManager {
         return fn(this.cloneState(this.lastMySqlSnapshot));
       }
       try {
-        const defaults = createInitialState();
-        await ensureMySqlSchema(defaults);
-        const state = await loadStateFromMySql(getMySqlPool(), defaults);
-        this.lastMySqlSnapshot = this.cloneState(state);
-        this.lastMySqlLoadedAt = Date.now();
-        return fn(state);
+        const state = await this.loadMySqlSnapshotSingleFlight();
+        return fn(this.cloneState(state));
       } catch (err) {
         if (this.lastMySqlSnapshot && isMySqlConnectionLimitError(err)) {
           return fn(this.cloneState(this.lastMySqlSnapshot));

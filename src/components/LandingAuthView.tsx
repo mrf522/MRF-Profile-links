@@ -15,23 +15,28 @@ import {
   Link2,
   Mail,
   MapPin,
+  MessageSquare,
   Package,
   Phone,
   Play,
   QrCode,
   RefreshCw,
+  ShieldCheck,
   UtensilsCrossed,
 } from 'lucide-react';
 import type {
   CreditPackage,
   LandingTheme,
   LocaleCode,
+  OtpPublicConfig,
   SubscriptionPlan,
   UserSummary,
 } from '../types';
-import { apiRequest, ApiError } from '../lib/api';
+import { apiRequest } from '../lib/api';
 import { formatPrice } from '../lib/currency';
+import { normalizePhonePreview } from '../lib/otp';
 import { formatPasskeyError, isPasskeySupported, loginWithPasskey } from '../lib/passkey';
+import { formatOtpError, usePhoneOtpFlow } from '../hooks/usePhoneOtpFlow';
 import { ClassicLandingView } from './ClassicLandingView';
 
 interface LandingAuthViewProps {
@@ -41,6 +46,7 @@ interface LandingAuthViewProps {
   onAuthenticated: (token: string, summary: UserSummary) => void;
   onOpenDemo?: () => void;
   landingTheme?: LandingTheme;
+  otpConfig?: OtpPublicConfig | null;
 }
 
 export function LandingAuthView(props: LandingAuthViewProps) {
@@ -50,6 +56,7 @@ export function LandingAuthView(props: LandingAuthViewProps) {
         locale={props.locale}
         plans={props.plans}
         packages={props.packages}
+        otpConfig={props.otpConfig}
         onAuthenticated={props.onAuthenticated}
         onOpenDemo={props.onOpenDemo}
       />
@@ -61,6 +68,7 @@ export function LandingAuthView(props: LandingAuthViewProps) {
       locale={props.locale}
       plans={props.plans}
       packages={props.packages}
+      otpConfig={props.otpConfig}
       onAuthenticated={props.onAuthenticated}
       onOpenDemo={props.onOpenDemo}
     />
@@ -71,12 +79,14 @@ function ObsidianLandingView({
   locale,
   plans = [],
   packages = [],
+  otpConfig: initialOtpConfig,
   onAuthenticated,
   onOpenDemo,
 }: Omit<LandingAuthViewProps, 'landingTheme'>) {
   const safePlans = Array.isArray(plans) ? plans : [];
   const safePackages = Array.isArray(packages) ? packages : [];
   const isAr = locale === 'ar';
+  const otp = usePhoneOtpFlow(locale, initialOtpConfig);
   const prefersReducedMotion = useReducedMotion();
   const DirArrow = isAr ? ArrowLeft : ArrowRight;
 
@@ -173,6 +183,19 @@ function ObsidianLandingView({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (
+      mode === 'register' &&
+      otp.otpConfig.configured &&
+      otp.otpConfig.requiredOnRegister &&
+      !otp.verifiedPhoneToken
+    ) {
+      setError(
+        isAr
+          ? 'يرجى إرسال وتأكيد رمز التحقق على رقم هاتفك أولاً قبل إنشاء الحساب.'
+          : 'Please send and verify your phone OTP code first before creating an account.'
+      );
+      return;
+    }
     setLoading(true);
     try {
       if (mode === 'register') {
@@ -183,6 +206,7 @@ function ObsidianLandingView({
             password,
             fullName,
             phoneNumber,
+            phoneVerificationToken: otp.verifiedPhoneToken || undefined,
             companyName,
             preferredLocale: locale,
           },
@@ -196,15 +220,7 @@ function ObsidianLandingView({
         onAuthenticated(res.token, res);
       }
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError(
-          isAr
-            ? 'حدث خطأ غير متوقع، يرجى المحاولة مرة أخرى.'
-            : 'Unexpected error occurred. Please try again.'
-        );
-      }
+      setError(formatOtpError(err, locale));
     } finally {
       setLoading(false);
     }
@@ -489,7 +505,7 @@ function ObsidianLandingView({
                   </div>
                   {!phoneImgError ? (
                     <img
-                      src="/assets/aistudio/mrfcorb-phone_b4a82227.png"
+                      src="/assets/aistudio/mrfcorb-phone_b4a82227_f19d160d.png"
                       alt={
                         isAr
                           ? 'معاينة حية لصفحة mrf-qr.shop/@mrfcorb'
@@ -1237,6 +1253,174 @@ function ObsidianLandingView({
                 </button>
               </div>
 
+              {mode === 'login' && otp.otpConfig.configured && (
+                <div className="flex items-center justify-between gap-2 mb-3 text-xs">
+                  <span className="text-[#9EB0CA]">
+                    {otp.loginMethod === 'otp'
+                      ? isAr
+                        ? 'دخول أو استعادة الحساب عبر واتساب / SMS'
+                        : 'Sign in or reset password via WhatsApp / SMS'
+                      : isAr
+                        ? 'نسيت كلمة المرور أو تفضّل رمز التحقق؟'
+                        : 'Prefer a WhatsApp / SMS code?'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      otp.setLoginMethod(otp.loginMethod === 'otp' ? 'password' : 'otp');
+                    }}
+                    className="font-bold text-[#D7B46A] hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    {otp.loginMethod === 'otp'
+                      ? isAr
+                        ? 'العودة لكلمة المرور'
+                        : 'Use email & password'
+                      : isAr
+                        ? 'الدخول برمز واتساب / SMS'
+                        : 'Use WhatsApp / SMS OTP'}
+                  </button>
+                </div>
+              )}
+
+              {mode === 'login' && otp.loginMethod === 'otp' && otp.otpConfig.configured ? (
+                <div className="space-y-3.5">
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-black/25 border border-white/[0.08]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        otp.setOtpLoginPurpose('login');
+                        otp.setLoginChallengeId(null);
+                      }}
+                      className={`py-1.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                        otp.otpLoginPurpose === 'login'
+                          ? 'bg-white/[0.12] text-white'
+                          : 'text-[#9EB0CA] hover:text-white'
+                      }`}
+                    >
+                      {isAr ? 'دخول برمز التحقق' : 'Sign in with code'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        otp.setOtpLoginPurpose('reset_password');
+                        otp.setLoginChallengeId(null);
+                      }}
+                      className={`py-1.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                        otp.otpLoginPurpose === 'reset_password'
+                          ? 'bg-white/[0.12] text-white'
+                          : 'text-[#9EB0CA] hover:text-white'
+                      }`}
+                    >
+                      {isAr ? 'تعيين كلمة مرور جديدة' : 'Reset password'}
+                    </button>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="auth-otp-login-phone"
+                      className="block text-xs font-semibold text-[#C5CFDE] mb-1"
+                    >
+                      {isAr ? 'رقم الهاتف الموثّق' : 'Verified phone number'}
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="auth-otp-login-phone"
+                        type="tel"
+                        dir="ltr"
+                        value={otp.otpPhone}
+                        onChange={(e) => otp.setOtpPhone(e.target.value)}
+                        placeholder="07729298910 / 9647729298910"
+                        className="flex-1 min-w-0 px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          otp.loginSending ||
+                          otp.loginCooldown > 0 ||
+                          !normalizePhonePreview(otp.otpPhone)
+                        }
+                        onClick={() => otp.sendLoginOtp(setError)}
+                        className="px-3.5 py-2.5 rounded-lg bg-[#D7B46A] hover:bg-[#E5C67E] text-[#09111D] text-xs font-bold whitespace-nowrap disabled:opacity-50 cursor-pointer transition-colors"
+                      >
+                        {otp.loginSending
+                          ? '...'
+                          : otp.loginCooldown > 0
+                            ? `${otp.loginCooldown}s`
+                            : otp.loginChallengeId
+                              ? isAr
+                                ? 'إعادة إرسال'
+                                : 'Resend'
+                              : isAr
+                                ? 'إرسال الرمز'
+                                : 'Send code'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {otp.loginChallengeId && (
+                    <div className="space-y-3 rounded-xl p-3.5 bg-white/[0.04] border border-[#D7B46A]/35">
+                      <div className="text-[11px] text-[#E5C67E]">
+                        {isAr
+                          ? `أدخل الرمز المرسل عبر واتساب/SMS إلى ${otp.loginMaskedPhone}`
+                          : `Enter the WhatsApp/SMS code sent to ${otp.loginMaskedPhone}`}
+                      </div>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        maxLength={8}
+                        value={otp.loginOtpCode}
+                        onChange={(e) => otp.setLoginOtpCode(e.target.value)}
+                        placeholder="6-digit code"
+                        className="w-full px-3.5 py-2.5 text-sm font-mono tracking-widest rounded-lg bg-[#0D1628] border border-white/[0.15] text-white focus:outline-none focus:border-[#D7B46A]"
+                      />
+                      {otp.otpLoginPurpose === 'reset_password' && (
+                        <input
+                          type="password"
+                          dir="ltr"
+                          minLength={8}
+                          value={otp.resetNewPassword}
+                          onChange={(e) => otp.setResetNewPassword(e.target.value)}
+                          placeholder={
+                            isAr ? 'كلمة المرور الجديدة (8+ أحرف)' : 'New password (8+ chars)'
+                          }
+                          className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#0D1628] border border-white/[0.15] text-white focus:outline-none focus:border-[#D7B46A]"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        disabled={otp.loginVerifying || otp.loginOtpCode.trim().length < 4}
+                        onClick={() => otp.verifyLoginOtp(onAuthenticated, setError)}
+                        className="w-full py-2.5 px-4 rounded-xl text-sm font-bold text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 disabled:opacity-50 cursor-pointer transition-all"
+                      >
+                        {otp.loginVerifying
+                          ? isAr
+                            ? 'جارٍ التحقق...'
+                            : 'Verifying...'
+                          : otp.otpLoginPurpose === 'reset_password'
+                            ? isAr
+                              ? 'تحديث كلمة المرور والدخول'
+                              : 'Update password & sign in'
+                            : isAr
+                              ? 'تأكيد الدخول'
+                              : 'Verify & sign in'}
+                      </button>
+                    </div>
+                  )}
+
+                  {error && (
+                    <div
+                      role="alert"
+                      className="p-3 rounded-lg bg-red-500/15 border border-red-400/35 text-xs font-medium text-red-200"
+                    >
+                      {error}
+                    </div>
+                  )}
+                </div>
+              ) : (
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 {mode === 'register' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1263,17 +1447,107 @@ function ObsidianLandingView({
                         className="block text-xs font-semibold text-[#C5CFDE] mb-1"
                       >
                         {isAr ? 'رقم الهاتف' : 'Phone number'}
+                        {otp.otpConfig.configured && otp.otpConfig.requiredOnRegister && (
+                          <span className="text-[#D7B46A] ms-1">*</span>
+                        )}
                       </label>
-                      <input
-                        id="auth-phone"
-                        type="tel"
-                        dir="ltr"
-                        value={phoneNumber}
-                        onChange={(e) => setPhoneNumber(e.target.value)}
-                        placeholder="+964 770 000 0000"
-                        className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
-                      />
+                      <div className="flex gap-1.5">
+                        <input
+                          id="auth-phone"
+                          type="tel"
+                          dir="ltr"
+                          required={otp.otpConfig.configured && otp.otpConfig.requiredOnRegister}
+                          value={phoneNumber}
+                          onChange={(e) => {
+                            setPhoneNumber(e.target.value);
+                            otp.syncPhoneDraft(e.target.value);
+                          }}
+                          placeholder="0772 929 8910"
+                          className="flex-1 min-w-0 px-3 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
+                        />
+                        {otp.otpConfig.configured &&
+                          (otp.verifiedPhoneToken ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-bold whitespace-nowrap shrink-0">
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              <span>{isAr ? 'موثّق' : 'Verified'}</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={
+                                otp.regSending ||
+                                otp.regCooldown > 0 ||
+                                !normalizePhonePreview(phoneNumber)
+                              }
+                              onClick={() => otp.sendRegisterOtp(phoneNumber)}
+                              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-[#D7B46A] hover:bg-[#E5C67E] text-[#09111D] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer transition-colors"
+                            >
+                              <MessageSquare className="w-3 h-3" />
+                              <span>
+                                {otp.regSending
+                                  ? '...'
+                                  : otp.regCooldown > 0
+                                    ? `${otp.regCooldown}s`
+                                    : otp.regChallengeId
+                                      ? isAr
+                                        ? 'إعادة'
+                                        : 'Resend'
+                                      : isAr
+                                        ? 'تحقق'
+                                        : 'Verify'}
+                              </span>
+                            </button>
+                          ))}
+                      </div>
                     </div>
+                  </div>
+                )}
+
+                {mode === 'register' && otp.otpConfig.configured && otp.regChallengeId && !otp.verifiedPhoneToken && (
+                  <div className="rounded-xl p-3 bg-white/[0.04] border border-[#D7B46A]/40 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#F0DCA0]">
+                      <span>
+                        {isAr
+                          ? `أدخل رمز واتساب/SMS المرسل إلى ${otp.regMaskedPhone}`
+                          : `Enter WhatsApp/SMS code sent to ${otp.regMaskedPhone}`}
+                      </span>
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        maxLength={8}
+                        value={otp.regCode}
+                        onChange={(e) => otp.setRegCode(e.target.value)}
+                        placeholder={isAr ? 'رمز التحقق (6 أرقام)' : '6-digit code'}
+                        className="flex-1 min-w-0 px-3 py-2 text-sm font-mono tracking-widest rounded-lg bg-[#0D1628] border border-white/[0.15] text-white focus:outline-none focus:border-[#D7B46A]"
+                      />
+                      <button
+                        type="button"
+                        disabled={otp.regVerifying || otp.regCode.trim().length < 4}
+                        onClick={otp.verifyRegisterOtp}
+                        className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#09111D] text-xs font-bold whitespace-nowrap disabled:opacity-50 cursor-pointer transition-colors"
+                      >
+                        {otp.regVerifying
+                          ? '...'
+                          : isAr
+                            ? 'تأكيد الرمز'
+                            : 'Confirm'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {mode === 'register' && (otp.regOtpError || otp.regOtpNotice) && (
+                  <div
+                    className={`p-2.5 rounded-lg border text-[11px] font-medium ${
+                      otp.regOtpError
+                        ? 'bg-red-500/15 border-red-400/35 text-red-200'
+                        : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                    }`}
+                  >
+                    {otp.regOtpError || otp.regOtpNotice}
                   </div>
                 )}
 
@@ -1390,6 +1664,7 @@ function ObsidianLandingView({
                   </>
                 )}
               </form>
+              )}
             </div>
           </div>
         </div>

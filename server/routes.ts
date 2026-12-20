@@ -37,6 +37,8 @@ import {
 import { checkMySqlHealth, isMySqlConfigured, isMySqlConnectionLimitError } from './mysql.ts';
 import { registerBioRoutes } from './bioRoutes.ts';
 import { registerPasskeyRoutes } from './passkeyRoutes.ts';
+import { registerOtpRoutes, verifyPhoneProofToken } from './otpRoutes.ts';
+import { isOtpiqConfigured, normalizeOtpiqPhone, resolveOtpProvider } from './otpiq.ts';
 import {
   buildPeakHours,
   buildUtcDayKeys,
@@ -457,6 +459,11 @@ export function registerRoutes(rawApp: Express) {
           .filter((p) => p.isActive)
           .sort((a, b) => a.sortOrder - b.sortOrder),
         salesSettings: state.salesSettings,
+        otpVerification: {
+          configured: isOtpiqConfigured(),
+          provider: resolveOtpProvider(state.salesSettings.otpProvider),
+          requiredOnRegister: state.salesSettings.requirePhoneOtpOnRegister !== false,
+        },
       }));
       res.json(data);
     } catch (err) {
@@ -465,6 +472,11 @@ export function registerRoutes(rawApp: Express) {
           plans: [],
           packages: [],
           salesSettings: null,
+          otpVerification: {
+            configured: isOtpiqConfigured(),
+            provider: resolveOtpProvider(null),
+            requiredOnRegister: true,
+          },
           databaseRateLimited: true,
         });
       }
@@ -504,17 +516,26 @@ export function registerRoutes(rawApp: Express) {
   // Authentication & Profile Locale
   // --------------------------------------------------------------------------
   app.post('/api/auth/register', async (req, res) => {
-    const { email, password, fullName, phoneNumber, companyName, preferredLocale } = req.body ?? {};
+    const {
+      email,
+      password,
+      fullName,
+      phoneNumber,
+      phoneVerificationToken,
+      companyName,
+      preferredLocale,
+    } = req.body ?? {};
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const cleanName = typeof fullName === 'string' ? fullName.trim() : '';
     const rawPhone = typeof phoneNumber === 'string' ? phoneNumber.trim() : '';
-    const cleanPhone = rawPhone ? rawPhone.replace(/\s+/g, ' ').slice(0, 24) : null;
+    const normalizedOtpPhone = rawPhone ? normalizeOtpiqPhone(rawPhone) : null;
+    const cleanPhone = normalizedOtpPhone || (rawPhone ? rawPhone.replace(/\s+/g, ' ').slice(0, 24) : null);
     const locale: LocaleCode = preferredLocale === 'en' ? 'en' : 'ar';
 
     if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       return res.status(400).json({ error: 'INVALID_EMAIL', message: 'Valid email is required' });
     }
-    if (cleanPhone && !/^\+?[0-9()\-\s]{7,24}$/.test(cleanPhone)) {
+    if (cleanPhone && !normalizedOtpPhone && !/^\+?[0-9()\-\s]{7,24}$/.test(cleanPhone)) {
       return res.status(400).json({ error: 'INVALID_PHONE', message: 'Valid mobile number is required' });
     }
     if (typeof password !== 'string' || password.length < 8) {
@@ -526,11 +547,37 @@ export function registerRoutes(rawApp: Express) {
       return res.status(400).json({ error: 'INVALID_NAME', message: 'Full name is required' });
     }
 
+    const otpConfigured = isOtpiqConfigured();
+    const hasVerificationToken =
+      typeof phoneVerificationToken === 'string' && phoneVerificationToken.trim().length > 0;
+
+    if (hasVerificationToken) {
+      if (!normalizedOtpPhone || !verifyPhoneProofToken(phoneVerificationToken, normalizedOtpPhone)) {
+        return res.status(400).json({
+          error: 'PHONE_OTP_INVALID',
+          message: 'Phone verification expired or does not match the entered number.',
+        });
+      }
+    }
+
     try {
       const result = await db.withTransaction((state) => {
         if (state.users.some((u) => u.email === normalizedEmail)) {
           throw new Error('EMAIL_EXISTS');
         }
+        const otpRequired = otpConfigured && state.salesSettings.requirePhoneOtpOnRegister !== false;
+        if (otpRequired && !hasVerificationToken) {
+          throw new Error('PHONE_OTP_REQUIRED');
+        }
+        if (hasVerificationToken && normalizedOtpPhone) {
+          const phoneTaken = state.userProfiles.find(
+            (p) => p.phoneVerifiedAt && normalizeOtpiqPhone(p.phoneNumber) === normalizedOtpPhone
+          );
+          if (phoneTaken) {
+            throw new Error('PHONE_IN_USE');
+          }
+        }
+
         const nowIso = new Date().toISOString();
         const userId = db.nextId('users');
         state.users.push({
@@ -548,6 +595,7 @@ export function registerRoutes(rawApp: Express) {
           userId,
           fullName: cleanName.slice(0, 120),
           phoneNumber: cleanPhone,
+          phoneVerifiedAt: hasVerificationToken && normalizedOtpPhone ? nowIso : null,
           companyName: typeof companyName === 'string' && companyName.trim() ? companyName.trim().slice(0, 120) : null,
           preferredLocale: locale,
           timezone: 'UTC',
@@ -563,7 +611,10 @@ export function registerRoutes(rawApp: Express) {
           version: 1,
           updatedAt: nowIso,
         });
-        writeAuditLog(state, 'user', userId, 'user.registered', 'users', userId, { locale });
+        writeAuditLog(state, 'user', userId, 'user.registered', 'users', userId, {
+          locale,
+          phoneVerified: Boolean(hasVerificationToken && normalizedOtpPhone),
+        });
         return serializeUserSummary(state, userId);
       });
 
@@ -571,8 +622,22 @@ export function registerRoutes(rawApp: Express) {
       setSessionCookie(res, req, USER_SESSION_COOKIE, token);
       res.status(201).json({ token, ...result });
     } catch (err) {
-      if (err instanceof Error && err.message === 'EMAIL_EXISTS') {
-        return res.status(409).json({ error: 'EMAIL_EXISTS', message: 'Email is already registered' });
+      if (err instanceof Error) {
+        if (err.message === 'EMAIL_EXISTS') {
+          return res.status(409).json({ error: 'EMAIL_EXISTS', message: 'Email is already registered' });
+        }
+        if (err.message === 'PHONE_OTP_REQUIRED') {
+          return res.status(400).json({
+            error: 'PHONE_OTP_REQUIRED',
+            message: 'Please verify your mobile number via WhatsApp/SMS code before creating an account.',
+          });
+        }
+        if (err.message === 'PHONE_IN_USE') {
+          return res.status(409).json({
+            error: 'PHONE_IN_USE',
+            message: 'This phone number is already verified on another account.',
+          });
+        }
       }
       console.error('Register error:', err);
       res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to create account' });
@@ -1900,6 +1965,8 @@ export function registerRoutes(rawApp: Express) {
         },
         storageProviders: state.storageProviders,
         hostingerStorage: getHostingerStorageStatus(),
+        otpiqConfigured: isOtpiqConfigured(),
+        otpProviderEffective: resolveOtpProvider(state.salesSettings.otpProvider),
         salesSettings: state.salesSettings,
         plans: state.subscriptionPlans.sort((a, b) => a.sortOrder - b.sortOrder),
         packages: state.creditPackages.sort((a, b) => a.sortOrder - b.sortOrder),
@@ -1936,6 +2003,7 @@ export function registerRoutes(rawApp: Express) {
             email: u.email,
             fullName: profile?.fullName || '',
             phoneNumber: profile?.phoneNumber || null,
+            phoneVerifiedAt: profile?.phoneVerifiedAt || null,
             bioHandle: bio?.handle || null,
             bioIsPublished: Boolean(bio?.isPublished),
             preferredLocale: profile?.preferredLocale || 'ar',
@@ -1981,6 +2049,8 @@ export function registerRoutes(rawApp: Express) {
       merchantQrLabelAr,
       merchantQrLabelEn,
       landingTheme,
+      otpProvider,
+      requirePhoneOtpOnRegister,
     } = req.body ?? {};
     const cleanPhone =
       typeof whatsappNumber === 'string'
@@ -2014,11 +2084,19 @@ export function registerRoutes(rawApp: Express) {
       if (landingTheme === 'obsidian_gold' || landingTheme === 'classic_light') {
         state.salesSettings.landingTheme = landingTheme;
       }
+      if (otpProvider === 'whatsapp-sms' || otpProvider === 'whatsapp' || otpProvider === 'sms') {
+        state.salesSettings.otpProvider = otpProvider;
+      }
+      if (typeof requirePhoneOtpOnRegister === 'boolean') {
+        state.salesSettings.requirePhoneOtpOnRegister = requirePhoneOtpOnRegister;
+      }
       state.salesSettings.updatedAt = new Date().toISOString();
       writeAuditLog(state, 'admin', null, 'sales_settings.updated', 'sales_settings', 1, {
         whatsappNumber: state.salesSettings.whatsappNumber,
         hasMerchantQr: Boolean(state.salesSettings.merchantQrImageUrl),
         landingTheme: state.salesSettings.landingTheme,
+        otpProvider: state.salesSettings.otpProvider,
+        requirePhoneOtpOnRegister: state.salesSettings.requirePhoneOtpOnRegister,
       });
       return state.salesSettings;
     });
@@ -3182,6 +3260,19 @@ export function registerRoutes(rawApp: Express) {
 
   registerPasskeyRoutes(app, {
     requireUser,
+    getClientIp,
+    checkAndIncrementRateLimit,
+    resetRateLimit,
+    createSession,
+    setUserSessionCookie: (res, req, token) =>
+      setSessionCookie(res, req, USER_SESSION_COOKIE, token),
+    serializeUserSummary,
+    writeAuditLog,
+  });
+
+  registerOtpRoutes(app, {
+    requireUser,
+    requireAdmin,
     getClientIp,
     checkAndIncrementRateLimit,
     resetRateLimit,
