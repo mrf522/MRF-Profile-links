@@ -258,11 +258,11 @@ async function startServer() {
 
       const template = await loadHtmlTemplate(req.originalUrl);
       let html = injectHeadMetadata(template, bioData.meta);
-      const ssrFallback = `<main style="max-width:720px;margin:40px auto;padding:24px">
+      const ssrFallback = `<div class="mrf-ssr"><main>
   <h1>${escapeHtmlAttr(bioData.meta.title)}</h1>
   <p>${escapeHtmlAttr(bioData.meta.description)}</p>
   <p><a href="/">MRF-QR Home</a> · <a href="/about">About</a> · <a href="/contact">Contact</a></p>
-</main>`;
+</main></div>`;
       html = html.replace(
         /<div\s+id=["']root["']\s*>\s*<\/div>/i,
         `<div id="root">\n${ssrFallback}\n    </div>`

@@ -59,7 +59,11 @@ export default function App() {
   const [userToken, setUserToken] = useState<string | null>(null);
   const [userSummary, setUserSummary] = useState<UserSummary | null>(null);
   const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [restoringSession, setRestoringSession] = useState<boolean>(true);
+  const [restoringSession, setRestoringSession] = useState<boolean>(
+    () =>
+      isAdminPath(window.location.pathname) ||
+      document.cookie.includes('mrfqr_has_session=1')
+  );
 
   // Admin portal is hidden from customers and accessible strictly via /admin
   const [activeArea, setActiveArea] = useState<'app' | 'admin'>(() =>
@@ -476,6 +480,10 @@ export default function App() {
               onCatalogUpdated={loadCatalog}
             />
           )
+        ) : restoringSession && !infoPage ? (
+          <div className="min-h-[60vh] flex items-center justify-center px-4">
+            <div className="w-8 h-8 rounded-full border-2 border-[#D9AE57]/30 border-t-[#D9AE57] animate-spin" />
+          </div>
         ) : infoPage ? (
           <PublicInfoPage
             page={infoPage}

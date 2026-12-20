@@ -351,38 +351,32 @@ function renderSsrBodyHtml(
   baseUrl: string,
   ctx: AgentSiteContext
 ): string {
-  const nav = `<header style="padding:16px 24px;border-bottom:1px solid #1e2c47;background:#09111d;color:#f5f7fb">
-  <nav aria-label="Primary navigation" style="max-width:1120px;margin:0 auto;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between">
-    <a href="/" style="font-weight:800;color:#ffffff;text-decoration:none">MRF-QR</a>
-    <div style="display:flex;flex-wrap:wrap;gap:16px">
-      <a href="/about" style="color:#c5cfde">About</a>
-      <a href="/contact" style="color:#c5cfde">Contact</a>
-      <a href="/terms" style="color:#c5cfde">Terms</a>
-      <a href="/privacy" style="color:#c5cfde">Privacy</a>
-      <a href="/@mrfcorb" style="color:#f0d58a">Live Demo (@mrfcorb)</a>
-    </div>
+  const nav = `<header>
+  <nav aria-label="Primary navigation">
+    <a href="/">MRF-QR</a>
+    <a href="/about">About</a>
+    <a href="/contact">Contact</a>
+    <a href="/terms">Terms</a>
+    <a href="/privacy">Privacy</a>
+    <a href="/@mrfcorb">Live Demo (@mrfcorb)</a>
   </nav>
 </header>`;
 
-  const footer = `<footer style="padding:24px;border-top:1px solid #1e2c47;background:#09111d;color:#9aa8be">
-  <div style="max-width:1120px;margin:0 auto;display:flex;flex-wrap:wrap;gap:20px;justify-content:space-between">
-    <div>
-      <strong>MRF-QR</strong> — Unified Link-in-Bio, Digital vCard &amp; Dynamic PDF-to-QR Platform.
-    </div>
-    <nav aria-label="Footer links" style="display:flex;flex-wrap:wrap;gap:14px">
-      <a href="/about" style="color:#e8edf5">About</a>
-      <a href="/contact" style="color:#e8edf5">Contact</a>
-      <a href="/terms" style="color:#e8edf5">Terms of Service</a>
-      <a href="/privacy" style="color:#e8edf5">Privacy Policy</a>
-      <a href="mailto:${escapeHtmlAttr(ctx.contactEmail)}" style="color:#f0d58a">${escapeHtmlAttr(ctx.contactEmail)}</a>
-      <a href="tel:${escapeHtmlAttr(ctx.contactPhoneTel)}" style="color:#f0d58a">${escapeHtmlAttr(ctx.contactPhoneDisplay)}</a>
-    </nav>
-  </div>
+  const footer = `<footer>
+  <p><strong>MRF-QR</strong> — Unified Link-in-Bio, Digital vCard &amp; Dynamic PDF-to-QR Platform.</p>
+  <nav aria-label="Footer links">
+    <a href="/about">About</a>
+    <a href="/contact">Contact</a>
+    <a href="/terms">Terms of Service</a>
+    <a href="/privacy">Privacy Policy</a>
+    <a href="mailto:${escapeHtmlAttr(ctx.contactEmail)}">${escapeHtmlAttr(ctx.contactEmail)}</a>
+    <a href="tel:${escapeHtmlAttr(ctx.contactPhoneTel)}">${escapeHtmlAttr(ctx.contactPhoneDisplay)}</a>
+  </nav>
 </footer>`;
 
   let mainContent = '';
   if (route === 'about') {
-    mainContent = `<main style="max-width:900px;margin:0 auto;padding:40px 24px">
+    mainContent = `<main>
   <h1>About MRF-QR</h1>
   <p>MRF-QR is a bilingual (Arabic RTL and English LTR) digital identity and document routing platform. Businesses, restaurants, creators, and teams use MRF-QR to combine a customizable link-in-bio hub, a one-tap vCard contact card, and permanent dynamic PDF QR codes under a single workflow.</p>
   <h2>Core Capabilities</h2>
@@ -396,7 +390,7 @@ function renderSsrBodyHtml(
   <p>Need onboarding help? Email <a href="mailto:${escapeHtmlAttr(ctx.contactEmail)}">${escapeHtmlAttr(ctx.contactEmail)}</a> or call <a href="tel:${escapeHtmlAttr(ctx.contactPhoneTel)}">${escapeHtmlAttr(ctx.contactPhoneDisplay)}</a>.</p>
 </main>`;
   } else if (route === 'contact') {
-    mainContent = `<main style="max-width:900px;margin:0 auto;padding:40px 24px">
+    mainContent = `<main>
   <h1>Contact MRF-QR Support &amp; Sales</h1>
   <p>Reach the MRF-QR team for subscription serial activation, enterprise onboarding, technical assistance, or billing questions.</p>
   <h2>Direct Contact Channels</h2>
@@ -410,7 +404,7 @@ function renderSsrBodyHtml(
   <p>Online support requests via email and WhatsApp are handled daily, with immediate serial code activation through your MRF-QR dashboard.</p>
 </main>`;
   } else if (route === 'terms') {
-    mainContent = `<main style="max-width:900px;margin:0 auto;padding:40px 24px">
+    mainContent = `<main>
   <h1>Terms of Service — MRF-QR</h1>
   <p>By creating an account or publishing dynamic QR codes and bio pages on MRF-QR, you agree to these service terms.</p>
   <h2>1. Accounts &amp; Published Content</h2>
@@ -422,7 +416,7 @@ function renderSsrBodyHtml(
   <p>Questions regarding these terms may be sent to <a href="mailto:${escapeHtmlAttr(ctx.contactEmail)}">${escapeHtmlAttr(ctx.contactEmail)}</a> or <a href="tel:${escapeHtmlAttr(ctx.contactPhoneTel)}">${escapeHtmlAttr(ctx.contactPhoneDisplay)}</a>.</p>
 </main>`;
   } else if (route === 'privacy') {
-    mainContent = `<main style="max-width:900px;margin:0 auto;padding:40px 24px">
+    mainContent = `<main>
   <h1>Privacy Policy — MRF-QR</h1>
   <p>MRF-QR collects only the information needed to operate your account, host your PDF documents, verify ownership, and deliver aggregate analytics.</p>
   <h2>1. Data We Process</h2>
@@ -459,7 +453,7 @@ function renderSsrBodyHtml(
       (f) => `<article><h3>${escapeHtmlAttr(f.q)}</h3><p>${escapeHtmlAttr(f.a)}</p></article>`
     ).join('\n');
 
-    mainContent = `<main style="max-width:1120px;margin:0 auto;padding:36px 24px">
+    mainContent = `<main>
   <section>
     <h1>MRF-QR — One Link. One QR. Always Up to Date.</h1>
     <p>Print your QR code once for business cards, menus, catalogs, or brochures — and update your bio links, digital vCard, or hosted PDF files anytime with zero reprinting and live scan analytics.</p>
@@ -490,7 +484,7 @@ function renderSsrBodyHtml(
 </main>`;
   }
 
-  return `${nav}\n${mainContent}\n${footer}`;
+  return `<div class="mrf-ssr">\n${nav}\n${mainContent}\n${footer}\n</div>`;
 }
 
 export function injectSsrPageHtml(
@@ -501,6 +495,9 @@ export function injectSsrPageHtml(
 ): string {
   const meta = buildInfoPageMeta(route, baseUrl, ctx);
   let html = injectHeadMetadata(templateHtml, meta);
+  if (ctx.salesSettings?.landingTheme === 'classic_light') {
+    html = html.replace(/<body\s+style="background:#09111d">/i, '<body style="background:#f4f3ef">');
+  }
   const ssrMarkup = renderSsrBodyHtml(route, baseUrl, ctx);
   html = html.replace(/<div\s+id=["']root["']\s*>\s*<\/div>/i, `<div id="root">\n${ssrMarkup}\n    </div>`);
   return html;

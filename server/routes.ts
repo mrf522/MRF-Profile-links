@@ -166,12 +166,26 @@ function setSessionCookie(res: Response, req: Request, name: string, token: stri
   const base = `${name}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_TTL_SEC}; HttpOnly`;
   const attrs = isHttpsRequest(req) ? `${base}; Secure; SameSite=None; Partitioned` : `${base}; SameSite=Lax`;
   setCookieHeader(res, attrs);
+  if (name === USER_SESSION_COOKIE) {
+    const hintBase = `mrfqr_has_session=1; Path=/; Max-Age=${SESSION_TTL_SEC}`;
+    const hintAttrs = isHttpsRequest(req)
+      ? `${hintBase}; Secure; SameSite=None; Partitioned`
+      : `${hintBase}; SameSite=Lax`;
+    setCookieHeader(res, hintAttrs);
+  }
 }
 
 function clearSessionCookie(res: Response, req: Request, name: string) {
   const base = `${name}=; Path=/; Max-Age=0; HttpOnly`;
   const attrs = isHttpsRequest(req) ? `${base}; Secure; SameSite=None; Partitioned` : `${base}; SameSite=Lax`;
   setCookieHeader(res, attrs);
+  if (name === USER_SESSION_COOKIE) {
+    const hintBase = 'mrfqr_has_session=; Path=/; Max-Age=0';
+    const hintAttrs = isHttpsRequest(req)
+      ? `${hintBase}; Secure; SameSite=None; Partitioned`
+      : `${hintBase}; SameSite=Lax`;
+    setCookieHeader(res, hintAttrs);
+  }
 }
 
 function isCsrfSafeForCookieMutation(req: Request): boolean {
@@ -720,16 +734,21 @@ export function registerRoutes(rawApp: Express) {
   app.get('/api/auth/session', async (req: AuthenticatedRequest, res) => {
     const extracted = extractAuthToken(req, USER_SESSION_COOKIE);
     if (!extracted) {
+      if (getCookieValue(req, 'mrfqr_has_session')) {
+        clearSessionCookie(res, req, USER_SESSION_COOKIE);
+      }
       return res.json({ authenticated: false });
     }
     const session = sessions.get(extracted.token);
     if (!session || session.role !== 'user' || !session.userId || session.expiresAt < Date.now()) {
       if (session) sessions.delete(extracted.token);
+      clearSessionCookie(res, req, USER_SESSION_COOKIE);
       return res.json({ authenticated: false });
     }
     try {
       const summary = await db.read((state) => serializeUserSummary(state, session.userId!));
       if (!summary.user) {
+        clearSessionCookie(res, req, USER_SESSION_COOKIE);
         return res.json({ authenticated: false });
       }
       return res.json({ authenticated: true, ...summary });
