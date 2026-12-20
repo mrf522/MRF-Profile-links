@@ -201,10 +201,21 @@ async function startServer() {
 
   app.set('trust proxy', 1);
 
-  // Baseline security headers (avoid X-Frame-Options so AI Studio preview iframe works seamlessly)
-  app.use((_req, res, next) => {
+  // Baseline security headers & CORS for PWA/Store packagers (PWABuilder, Digital Asset Links)
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (
+      req.path === '/manifest.webmanifest' ||
+      req.path === '/sw.js' ||
+      req.path === '/dev-sw.js' ||
+      req.path.startsWith('/.well-known/') ||
+      req.path.startsWith('/pwa-') ||
+      req.path.startsWith('/store-') ||
+      req.path === '/apple-touch-icon.png'
+    ) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
     next();
   });
 
@@ -213,6 +224,19 @@ async function startServer() {
 
   registerRoutes(app);
   registerAgentDiscoveryRoutes(app);
+
+  // Ensure /sw.js always serves JavaScript (never SPA HTML) even in dev preview mode
+  app.get('/sw.js', (req, res, next) => {
+    const builtSwPath = path.resolve(process.cwd(), 'dist', 'sw.js');
+    if (fs.existsSync(builtSwPath)) {
+      return res
+        .status(200)
+        .setHeader('Content-Type', 'application/javascript; charset=utf-8')
+        .setHeader('Service-Worker-Allowed', '/')
+        .sendFile(builtSwPath);
+    }
+    next();
+  });
 
   let viteInstance: { close: () => Promise<void> } | null = null;
   const isDev = process.env.NODE_ENV !== 'production';
