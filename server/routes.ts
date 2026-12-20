@@ -717,6 +717,27 @@ export function registerRoutes(rawApp: Express) {
     res.json({ ok: true });
   });
 
+  app.get('/api/auth/session', async (req: AuthenticatedRequest, res) => {
+    const extracted = extractAuthToken(req, USER_SESSION_COOKIE);
+    if (!extracted) {
+      return res.json({ authenticated: false });
+    }
+    const session = sessions.get(extracted.token);
+    if (!session || session.role !== 'user' || !session.userId || session.expiresAt < Date.now()) {
+      if (session) sessions.delete(extracted.token);
+      return res.json({ authenticated: false });
+    }
+    try {
+      const summary = await db.read((state) => serializeUserSummary(state, session.userId!));
+      if (!summary.user) {
+        return res.json({ authenticated: false });
+      }
+      return res.json({ authenticated: true, ...summary });
+    } catch {
+      return res.json({ authenticated: false });
+    }
+  });
+
   app.get('/api/auth/me', requireUser, async (req: AuthenticatedRequest, res) => {
     const summary = await db.withTransaction((state) => serializeUserSummary(state, req.authUserId!));
     if (!summary.user) {

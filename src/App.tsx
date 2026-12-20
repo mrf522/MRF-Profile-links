@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { Globe, LogOut } from 'lucide-react';
 import type {
   CreditPackage,
@@ -15,9 +15,20 @@ import { UserDashboard } from './components/UserDashboard';
 import { AdminConsole } from './components/AdminConsole';
 import { MrfQrBrandLogo } from './components/BrandEmblems';
 import { PublicBioPage } from './components/PublicBioPage';
+import { PublicInfoPage, type InfoPageKind } from './components/PublicInfoPage';
+import { registerMrfQrWebMcpTools } from './lib/webmcp';
 
 function isAdminPath(pathname: string): boolean {
   return /^\/admin(\/|$)/i.test(pathname);
+}
+
+function parseInfoPage(pathname: string): InfoPageKind | null {
+  const clean = pathname.replace(/\/+$/, '').toLowerCase();
+  if (clean === '/about') return 'about';
+  if (clean === '/contact') return 'contact';
+  if (clean === '/terms') return 'terms';
+  if (clean === '/privacy') return 'privacy';
+  return null;
 }
 
 function parsePublicBioHandle(pathname: string): string | null {
@@ -26,6 +37,15 @@ function parsePublicBioHandle(pathname: string): string | null {
   const matchU = pathname.match(/^\/u\/([a-zA-Z0-9_-]{2,40})\/?$/i);
   if (matchU) return matchU[1].toLowerCase();
   return null;
+}
+
+function formatContactPhone(raw: string | undefined): { display: string; tel: string } {
+  let digits = String(raw || '07729298910').replace(/[^0-9]/g, '');
+  if (!digits) digits = '9647729298910';
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('07') && digits.length === 11) digits = `964${digits.slice(1)}`;
+  else if (digits.startsWith('7') && digits.length === 10) digits = `964${digits}`;
+  return { display: `+${digits}`, tel: `+${digits}` };
 }
 
 export default function App() {
@@ -48,6 +68,9 @@ export default function App() {
   const [publicBioHandle, setPublicBioHandle] = useState<string | null>(() =>
     parsePublicBioHandle(window.location.pathname)
   );
+  const [infoPage, setInfoPage] = useState<InfoPageKind | null>(() =>
+    parseInfoPage(window.location.pathname)
+  );
 
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [packages, setPackages] = useState<CreditPackage[]>([]);
@@ -67,26 +90,55 @@ export default function App() {
     const handlePopState = () => {
       setActiveArea(isAdminPath(window.location.pathname) ? 'admin' : 'app');
       setPublicBioHandle(parsePublicBioHandle(window.location.pathname));
+      setInfoPage(parseInfoPage(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const goHome = useCallback(() => {
-    if (isAdminPath(window.location.pathname) || parsePublicBioHandle(window.location.pathname)) {
-      window.history.pushState({}, '', '/');
+  const navigateTo = useCallback((rawPath: string) => {
+    const target = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
+    if (window.location.pathname !== target) {
+      window.history.pushState({}, '', target);
     }
-    setActiveArea('app');
-    setPublicBioHandle(null);
-  }, []);
-
-  const openPublicBio = useCallback((handle: string) => {
-    const clean = handle.replace(/^@/, '').toLowerCase();
-    window.history.pushState({}, '', `/@${clean}`);
-    setActiveArea('app');
-    setPublicBioHandle(clean);
+    setActiveArea(isAdminPath(target) ? 'admin' : 'app');
+    setPublicBioHandle(parsePublicBioHandle(target));
+    setInfoPage(parseInfoPage(target));
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
+
+  useEffect(() => {
+    registerMrfQrWebMcpTools();
+    window.__mrfqrNavigate = navigateTo;
+    return () => {
+      if (window.__mrfqrNavigate === navigateTo) {
+        delete window.__mrfqrNavigate;
+      }
+    };
+  }, [navigateTo]);
+
+  useEffect(() => {
+    const canonicalHref = `${window.location.origin}${window.location.pathname}`;
+    let canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonicalEl) {
+      canonicalEl = document.createElement('link');
+      canonicalEl.rel = 'canonical';
+      document.head.appendChild(canonicalEl);
+    }
+    canonicalEl.href = canonicalHref;
+  }, [activeArea, publicBioHandle, infoPage]);
+
+  const goHome = useCallback(() => {
+    navigateTo('/');
+  }, [navigateTo]);
+
+  const openPublicBio = useCallback(
+    (handle: string) => {
+      const clean = handle.replace(/^@/, '').toLowerCase();
+      navigateTo(`/@${clean}`);
+    },
+    [navigateTo]
+  );
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -134,12 +186,14 @@ export default function App() {
           }
         }
         try {
-          const summary = await apiRequest<UserSummary>('/api/auth/me');
-          if (active && summary?.user) {
+          const sessionRes = await apiRequest<{ authenticated: boolean } & Partial<UserSummary>>(
+            '/api/auth/session'
+          );
+          if (active && sessionRes?.authenticated && sessionRes.user) {
             setUserToken('cookie');
-            setUserSummary(summary);
-            if (summary.profile?.preferredLocale) {
-              setLocale(summary.profile.preferredLocale);
+            setUserSummary(sessionRes as UserSummary);
+            if (sessionRes.profile?.preferredLocale) {
+              setLocale(sessionRes.profile.preferredLocale);
             }
           }
         } catch {
@@ -226,16 +280,22 @@ export default function App() {
     );
   }
 
-  const isLanding = !userToken && activeArea === 'app';
+  const isLanding = !userToken && activeArea === 'app' && !infoPage;
   const isUserDashboard = Boolean(
-    userToken && userSummary && activeArea === 'app' && !restoringSession
+    userToken && userSummary && activeArea === 'app' && !restoringSession && !infoPage
   );
   const isAdminDashboard = Boolean(
     activeArea === 'admin' && adminToken && !restoringSession
   );
   const landingTheme =
     salesSettings.landingTheme === 'classic_light' ? 'classic_light' : 'obsidian_gold';
-  const isDarkLanding = isLanding && landingTheme === 'obsidian_gold';
+  const isDarkLanding = (isLanding || Boolean(infoPage)) && landingTheme === 'obsidian_gold';
+  const contactPhone = formatContactPhone(salesSettings.whatsappNumber);
+  const handleInternalAnchorClick = (e: MouseEvent<HTMLAnchorElement>, path: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    navigateTo(path);
+  };
 
   if (isUserDashboard && userToken && userSummary) {
     return (
@@ -402,17 +462,27 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1">
-        {restoringSession ? (
-          <div className="min-h-[60vh] flex items-center justify-center px-4">
-            <div className="w-8 h-8 rounded-full border-2 border-[#D9AE57]/30 border-t-[#D9AE57] animate-spin" />
-          </div>
-        ) : activeArea === 'admin' ? (
-          <AdminConsole
+        {activeArea === 'admin' ? (
+          restoringSession ? (
+            <div className="min-h-[60vh] flex items-center justify-center px-4">
+              <div className="w-8 h-8 rounded-full border-2 border-[#D9AE57]/30 border-t-[#D9AE57] animate-spin" />
+            </div>
+          ) : (
+            <AdminConsole
+              locale={locale}
+              adminToken={adminToken}
+              onAdminAuthenticated={setAdminToken}
+              onAdminLogout={handleAdminLogout}
+              onCatalogUpdated={loadCatalog}
+            />
+          )
+        ) : infoPage ? (
+          <PublicInfoPage
+            page={infoPage}
             locale={locale}
-            adminToken={adminToken}
-            onAdminAuthenticated={setAdminToken}
-            onAdminLogout={handleAdminLogout}
-            onCatalogUpdated={loadCatalog}
+            isDark={isDarkLanding}
+            salesSettings={salesSettings}
+            onNavigate={navigateTo}
           />
         ) : (
           <LandingAuthView
@@ -453,13 +523,29 @@ export default function App() {
                   ? 'منصة موحدة لصفحات الروابط الحيوية، البطاقات الرقمية، ورموز QR الديناميكية لملفات PDF.'
                   : 'A unified platform for link-in-bio pages, digital business cards, and dynamic PDF QR codes.'}
               </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs pt-1">
+                <a
+                  href="mailto:mrf.corb@gmail.com"
+                  className="text-[#F0D58A] hover:text-white transition-colors"
+                  dir="ltr"
+                >
+                  mrf.corb@gmail.com
+                </a>
+                <a
+                  href={`tel:${contactPhone.tel}`}
+                  className="text-[#F0D58A] hover:text-white transition-colors font-mono"
+                  dir="ltr"
+                >
+                  {contactPhone.display}
+                </a>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-8 sm:gap-14 text-xs">
               <div className="space-y-2.5">
-                <h4 className="font-bold text-[#E8EDF5]">
+                <h2 className="text-xs font-bold text-[#E8EDF5]">
                   {locale === 'ar' ? 'المنتج' : 'Product'}
-                </h4>
+                </h2>
                 <button
                   type="button"
                   onClick={() => scrollToSection('capabilities-section')}
@@ -484,29 +570,50 @@ export default function App() {
               </div>
 
               <div className="space-y-2.5">
-                <h4 className="font-bold text-[#E8EDF5]">
-                  {locale === 'ar' ? 'اكتشف' : 'Explore'}
-                </h4>
-                <button
-                  type="button"
-                  onClick={() => openPublicBio('mrfcorb')}
-                  className="block hover:text-white transition-colors cursor-pointer"
+                <h2 className="text-xs font-bold text-[#E8EDF5]">
+                  {locale === 'ar' ? 'الشركة والقانونية' : 'Company & Legal'}
+                </h2>
+                <a
+                  href="/about"
+                  onClick={(e) => handleInternalAnchorClick(e, '/about')}
+                  className="block hover:text-white transition-colors"
                 >
-                  {locale === 'ar' ? 'مثال حي (@mrfcorb)' : 'Live demo (@mrfcorb)'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollToSection('auth-section')}
-                  className="block hover:text-white transition-colors cursor-pointer"
+                  {locale === 'ar' ? 'عن المنصة' : 'About'}
+                </a>
+                <a
+                  href="/contact"
+                  onClick={(e) => handleInternalAnchorClick(e, '/contact')}
+                  className="block hover:text-white transition-colors"
                 >
-                  {locale === 'ar' ? 'لوحة التحكم' : 'Dashboard'}
-                </button>
+                  {locale === 'ar' ? 'تواصل معنا' : 'Contact'}
+                </a>
+                <a
+                  href="/terms"
+                  onClick={(e) => handleInternalAnchorClick(e, '/terms')}
+                  className="block hover:text-white transition-colors"
+                >
+                  {locale === 'ar' ? 'الشروط والأحكام' : 'Terms of Service'}
+                </a>
+                <a
+                  href="/privacy"
+                  onClick={(e) => handleInternalAnchorClick(e, '/privacy')}
+                  className="block hover:text-white transition-colors"
+                >
+                  {locale === 'ar' ? 'سياسة الخصوصية' : 'Privacy Policy'}
+                </a>
               </div>
 
               <div className="space-y-2.5">
-                <h4 className="font-bold text-[#E8EDF5]">
-                  {locale === 'ar' ? 'الحساب' : 'Account'}
-                </h4>
+                <h2 className="text-xs font-bold text-[#E8EDF5]">
+                  {locale === 'ar' ? 'اكتشف والحساب' : 'Explore & Account'}
+                </h2>
+                <a
+                  href="/@mrfcorb"
+                  onClick={(e) => handleInternalAnchorClick(e, '/@mrfcorb')}
+                  className="block hover:text-white transition-colors"
+                >
+                  {locale === 'ar' ? 'مثال حي (@mrfcorb)' : 'Live demo (@mrfcorb)'}
+                </a>
                 <button
                   type="button"
                   onClick={() => scrollToSection('auth-section')}
@@ -540,11 +647,42 @@ export default function App() {
               <MrfQrBrandLogo size={24} variant="gold" />
               <span className="font-bold text-[#F5F2EB] tracking-tight">MRF-QR</span>
             </div>
-            <span>
-              {locale === 'ar'
-                ? 'البنية المؤسسية لإدارة مستندات PDF ورموز QR الديناميكية الدائمة'
-                : 'Enterprise Platform for Permanent Dynamic PDF-to-QR Document Routing'}
-            </span>
+            <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4">
+              <a
+                href="/about"
+                onClick={(e) => handleInternalAnchorClick(e, '/about')}
+                className="hover:text-[#F5F2EB] transition-colors"
+              >
+                {locale === 'ar' ? 'عن المنصة' : 'About'}
+              </a>
+              <a
+                href="/contact"
+                onClick={(e) => handleInternalAnchorClick(e, '/contact')}
+                className="hover:text-[#F5F2EB] transition-colors"
+              >
+                {locale === 'ar' ? 'تواصل معنا' : 'Contact'}
+              </a>
+              <a
+                href="/terms"
+                onClick={(e) => handleInternalAnchorClick(e, '/terms')}
+                className="hover:text-[#F5F2EB] transition-colors"
+              >
+                {locale === 'ar' ? 'الشروط' : 'Terms'}
+              </a>
+              <a
+                href="/privacy"
+                onClick={(e) => handleInternalAnchorClick(e, '/privacy')}
+                className="hover:text-[#F5F2EB] transition-colors"
+              >
+                {locale === 'ar' ? 'الخصوصية' : 'Privacy'}
+              </a>
+              <a href="mailto:mrf.corb@gmail.com" className="text-[#D9AE57] hover:underline" dir="ltr">
+                mrf.corb@gmail.com
+              </a>
+              <a href={`tel:${contactPhone.tel}`} className="text-[#D9AE57] hover:underline" dir="ltr">
+                {contactPhone.display}
+              </a>
+            </nav>
           </div>
         </footer>
       )}

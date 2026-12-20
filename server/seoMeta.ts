@@ -69,7 +69,8 @@ export function injectHeadMetadata(htmlTemplate: string, meta: SeoMetaPayload): 
     .replace(/<meta\s+name=["']description["'][^>]*\/?>/gi, '')
     .replace(/<meta\s+property=["']og:[^"']+["'][^>]*\/?>/gi, '')
     .replace(/<meta\s+name=["']twitter:[^"']+["'][^>]*\/?>/gi, '')
-    .replace(/<link\s+rel=["']canonical["'][^>]*\/?>/gi, '');
+    .replace(/<link\s+rel=["']canonical["'][^>]*\/?>/gi, '')
+    .replace(/<script\s+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi, '');
 
   const injectionBlock = `\n    ${tags.join('\n    ')}\n`;
   if (/<\/head>/i.test(cleaned)) {

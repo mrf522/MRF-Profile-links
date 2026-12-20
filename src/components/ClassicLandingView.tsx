@@ -477,7 +477,14 @@ export function ClassicLandingView({
                   )}
                 </div>
               ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form
+                onSubmit={handleSubmit}
+                className="space-y-4"
+                {...({
+                  toolname: 'mrfqr_account_auth',
+                  tooldescription: 'Sign in or create a free MRF-QR account for link-in-bio pages and dynamic PDF QR codes.',
+                } as Record<string, string>)}
+              >
                 {mode === 'register' && (
                   <>
                     <div>

@@ -1421,7 +1421,14 @@ function ObsidianLandingView({
                   )}
                 </div>
               ) : (
-              <form onSubmit={handleSubmit} className="space-y-3.5">
+              <form
+                onSubmit={handleSubmit}
+                className="space-y-3.5"
+                {...({
+                  toolname: 'mrfqr_account_auth',
+                  tooldescription: 'Sign in or create a free MRF-QR account for link-in-bio pages and dynamic PDF QR codes.',
+                } as Record<string, string>)}
+              >
                 {mode === 'register' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>

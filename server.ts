@@ -5,7 +5,19 @@ import http from 'node:http';
 import path from 'node:path';
 import { registerRoutes } from './server/routes.ts';
 import { db } from './server/db.ts';
-import { injectHeadMetadata, type SeoMetaPayload } from './server/seoMeta.ts';
+import { escapeHtmlAttr, injectHeadMetadata, type SeoMetaPayload } from './server/seoMeta.ts';
+import {
+  injectSsrPageHtml,
+  loadAgentSiteContext,
+  prefersMarkdown,
+  registerAgentDiscoveryRoutes,
+  render404Html,
+  renderBioMarkdown,
+  renderMarkdownForRoute,
+  resolveRequestBaseUrl,
+  setAgentDiscoveryHeaders,
+  type PublicInfoRoute,
+} from './server/agentReady.ts';
 
 function parseCliFlag(flag: string, shortFlag?: string): string | undefined {
   const args = process.argv.slice(2);
@@ -21,22 +33,78 @@ function parseCliFlag(flag: string, shortFlag?: string): string | undefined {
   return undefined;
 }
 
-function resolveRequestBaseUrl(req: express.Request): string {
-  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
-    .split(',')[0]
-    .trim();
-  const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000');
-  return `${proto}://${host}`;
+const PUBLIC_INFO_ROUTE_MAP: Record<string, PublicInfoRoute> = {
+  '/': 'home',
+  '/about': 'about',
+  '/contact': 'contact',
+  '/terms': 'terms',
+  '/privacy': 'privacy',
+};
+
+function normalizePathNoTrailingSlash(reqPath: string): string {
+  if (reqPath.length > 1 && reqPath.endsWith('/')) {
+    return reqPath.slice(0, -1);
+  }
+  return reqPath;
 }
 
-async function buildBioSeoMeta(handle: string, baseUrl: string): Promise<SeoMetaPayload | null> {
+function isViteOrStaticAssetPath(reqPath: string): boolean {
+  if (
+    reqPath.startsWith('/@vite') ||
+    reqPath.startsWith('/@fs/') ||
+    reqPath.startsWith('/@id/') ||
+    reqPath === '/@react-refresh' ||
+    reqPath.startsWith('/src/') ||
+    reqPath.startsWith('/node_modules/') ||
+    reqPath.startsWith('/assets/')
+  ) {
+    return true;
+  }
+  if (path.extname(reqPath)) {
+    return true;
+  }
+  const safeRel = reqPath.replace(/^\/+/, '');
+  if (safeRel) {
+    const publicPath = path.resolve(process.cwd(), 'public', safeRel);
+    const publicRoot = path.resolve(process.cwd(), 'public') + path.sep;
+    if (publicPath.startsWith(publicRoot) && fs.existsSync(publicPath) && fs.statSync(publicPath).isFile()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function resolveBioPageData(handle: string, baseUrl: string) {
   const cleanHandle = handle.trim().replace(/^@+/, '').toLowerCase();
   if (!cleanHandle) return null;
 
-  const profile = await db.read((state) =>
-    state.bioProfiles.find((p) => p.handle === cleanHandle && p.isPublished)
-  );
-  if (!profile) return null;
+  const profile = await db
+    .read((state) => state.bioProfiles.find((p) => p.handle === cleanHandle && p.isPublished) || null)
+    .catch(() => null);
+
+  if (!profile) {
+    if (cleanHandle === 'mrfcorb') {
+      const canonicalUrl = `${baseUrl}/@mrfcorb`;
+      const meta: SeoMetaPayload = {
+        title: '@mrfcorb — Digital Contact & Link Hub | MRF-QR',
+        description:
+          'View links, digital contact card (.vcf), and interactive PDF documents for @mrfcorb on MRF-QR.',
+        canonicalUrl,
+        imageUrl: `${baseUrl}/assets/aistudio/mrfcorb-phone_b4a82227_f19d160d.png`,
+        ogType: 'profile',
+        siteName: 'MRF-QR',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'Person',
+          name: 'Muhammad Ramzi (@mrfcorb)',
+          url: canonicalUrl,
+          sameAs: [`${baseUrl}/@mrfcorb`],
+        },
+      };
+      return { profile: null, meta, cleanHandle };
+    }
+    return null;
+  }
 
   const canonicalUrl = `${baseUrl}/@${encodeURIComponent(profile.handle)}`;
   const rawAvatar = profile.avatarUrl;
@@ -66,10 +134,12 @@ async function buildBioSeoMeta(handle: string, baseUrl: string): Promise<SeoMeta
     url: canonicalUrl,
     ...(imageUrl ? { image: imageUrl } : {}),
     ...(profile.vcardFields?.jobTitle ? { jobTitle: profile.vcardFields.jobTitle } : {}),
+    ...(profile.vcardFields?.email ? { email: profile.vcardFields.email } : {}),
+    ...(profile.vcardFields?.phone ? { telephone: profile.vcardFields.phone } : {}),
     ...(sameAs.length > 0 ? { sameAs } : {}),
   };
 
-  return {
+  const meta: SeoMetaPayload = {
     title,
     description,
     canonicalUrl,
@@ -78,6 +148,7 @@ async function buildBioSeoMeta(handle: string, baseUrl: string): Promise<SeoMeta
     siteName: 'MRF-QR',
     jsonLd,
   };
+  return { profile, meta, cleanHandle };
 }
 
 process.on('unhandledRejection', (reason) => {
@@ -105,13 +176,19 @@ async function startServer() {
   app.use(express.urlencoded({ extended: false }));
 
   registerRoutes(app);
+  registerAgentDiscoveryRoutes(app);
 
   let viteInstance: { close: () => Promise<void> } | null = null;
+  const isDev = process.env.NODE_ENV !== 'production';
+  const templatePath = isDev
+    ? path.resolve(process.cwd(), 'index.html')
+    : path.resolve(process.cwd(), 'dist', 'index.html');
 
-  if (process.env.NODE_ENV !== 'production') {
+  let vite: Awaited<ReturnType<(typeof import('vite'))['createServer']>> | null = null;
+  if (isDev) {
     const { createServer: createViteServer } = await import('vite');
     const hmrDisabled = process.env.DISABLE_HMR === 'true';
-    const vite = await createViteServer({
+    vite = await createViteServer({
       server: {
         middlewareMode: true,
         hmr: hmrDisabled ? false : { server: httpServer },
@@ -120,41 +197,143 @@ async function startServer() {
       appType: 'spa',
     });
     viteInstance = vite;
+  }
 
-    app.get('/@:handle', async (req, res, next) => {
-      try {
-        const meta = await buildBioSeoMeta(req.params.handle, resolveRequestBaseUrl(req));
-        if (!meta) return next();
-        const templatePath = path.resolve(process.cwd(), 'index.html');
-        let html = fs.readFileSync(templatePath, 'utf8');
-        html = await vite.transformIndexHtml(req.originalUrl, html);
-        html = injectHeadMetadata(html, meta);
-        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
-      } catch (err) {
-        next(err);
+  const loadHtmlTemplate = async (originalUrl: string): Promise<string> => {
+    const raw = fs.readFileSync(templatePath, 'utf8');
+    if (vite) {
+      return vite.transformIndexHtml(originalUrl, raw);
+    }
+    return raw;
+  };
+
+  // Public agent-ready routes: /, /about, /contact, /terms, /privacy
+  app.get(['/', '/about', '/contact', '/terms', '/privacy'], async (req, res, next) => {
+    try {
+      const normalized = normalizePathNoTrailingSlash(req.path);
+      const route = PUBLIC_INFO_ROUTE_MAP[normalized] || 'home';
+      const baseUrl = resolveRequestBaseUrl(req);
+      const ctx = await loadAgentSiteContext();
+
+      setAgentDiscoveryHeaders(res, baseUrl, normalized);
+
+      if (prefersMarkdown(req)) {
+        const md = renderMarkdownForRoute(route, baseUrl, ctx);
+        return res.status(200).setHeader('Content-Type', 'text/markdown; charset=utf-8').send(md);
       }
-    });
 
+      const template = await loadHtmlTemplate(req.originalUrl);
+      const html = injectSsrPageHtml(template, route, baseUrl, ctx);
+      return res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Public bio routes: /@:handle and /u/:handle
+  app.get(['/@:handle', '/u/:handle'], async (req, res, next) => {
+    try {
+      const baseUrl = resolveRequestBaseUrl(req);
+      const bioData = await resolveBioPageData(req.params.handle, baseUrl);
+      if (!bioData) {
+        if (prefersMarkdown(req)) {
+          return res
+            .status(404)
+            .setHeader('Content-Type', 'text/markdown; charset=utf-8')
+            .send(`# 404 — Profile Not Found\n\nNo published profile exists at \`${req.path}\`.\n`);
+        }
+        const template = await loadHtmlTemplate(req.originalUrl);
+        return res
+          .status(404)
+          .setHeader('Content-Type', 'text/html; charset=utf-8')
+          .send(render404Html(template, req.path, baseUrl));
+      }
+
+      setAgentDiscoveryHeaders(res, baseUrl, `/@${encodeURIComponent(bioData.cleanHandle)}`);
+
+      if (prefersMarkdown(req) && bioData.profile) {
+        const md = renderBioMarkdown(bioData.profile, baseUrl);
+        return res.status(200).setHeader('Content-Type', 'text/markdown; charset=utf-8').send(md);
+      }
+
+      const template = await loadHtmlTemplate(req.originalUrl);
+      let html = injectHeadMetadata(template, bioData.meta);
+      const ssrFallback = `<main style="max-width:720px;margin:40px auto;padding:24px">
+  <h1>${escapeHtmlAttr(bioData.meta.title)}</h1>
+  <p>${escapeHtmlAttr(bioData.meta.description)}</p>
+  <p><a href="/">MRF-QR Home</a> · <a href="/about">About</a> · <a href="/contact">Contact</a></p>
+</main>`;
+      html = html.replace(
+        /<div\s+id=["']root["']\s*>\s*<\/div>/i,
+        `<div id="root">\n${ssrFallback}\n    </div>`
+      );
+      return res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Admin portal SPA route
+  app.get(['/admin', '/admin/*'], async (req, res, next) => {
+    try {
+      const template = await loadHtmlTemplate(req.originalUrl);
+      return res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(template);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  if (vite) {
+    // Allow Vite to handle module/asset requests cleanly while returning HTTP 404 for unknown page routes
+    app.use((req, res, next) => {
+      if (
+        (req.method === 'GET' || req.method === 'HEAD') &&
+        !req.path.startsWith('/api/') &&
+        !req.path.startsWith('/.well-known/') &&
+        !isViteOrStaticAssetPath(req.path)
+      ) {
+        const baseUrl = resolveRequestBaseUrl(req);
+        if (prefersMarkdown(req)) {
+          return res
+            .status(404)
+            .setHeader('Content-Type', 'text/markdown; charset=utf-8')
+            .send(`# 404 — Page Not Found\n\nThe requested page \`${req.path}\` was not found.\n`);
+        }
+        return loadHtmlTemplate(req.originalUrl)
+          .then((template) => {
+            res
+              .status(404)
+              .setHeader('Content-Type', 'text/html; charset=utf-8')
+              .send(render404Html(template, req.path, baseUrl));
+          })
+          .catch(next);
+      }
+      return next();
+    });
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    const indexHtmlPath = path.join(distDir, 'index.html');
-
-    app.get('/@:handle', async (req, res, next) => {
-      try {
-        const meta = await buildBioSeoMeta(req.params.handle, resolveRequestBaseUrl(req));
-        if (!meta) return res.sendFile(indexHtmlPath);
-        const template = fs.readFileSync(indexHtmlPath, 'utf8');
-        const html = injectHeadMetadata(template, meta);
-        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
-      } catch (err) {
-        next(err);
-      }
-    });
-
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(indexHtmlPath);
+    app.use(async (req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return next();
+      }
+      const baseUrl = resolveRequestBaseUrl(req);
+      if (prefersMarkdown(req)) {
+        return res
+          .status(404)
+          .setHeader('Content-Type', 'text/markdown; charset=utf-8')
+          .send(`# 404 — Page Not Found\n\nThe requested page \`${req.path}\` was not found.\n`);
+      }
+      try {
+        const template = fs.readFileSync(templatePath, 'utf8');
+        return res
+          .status(404)
+          .setHeader('Content-Type', 'text/html; charset=utf-8')
+          .send(render404Html(template, req.path, baseUrl));
+      } catch (err) {
+        return next(err);
+      }
     });
   }
 
