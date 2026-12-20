@@ -3291,6 +3291,152 @@ export function registerRoutes(rawApp: Express) {
     }
   });
 
+  app.patch('/api/admin/users/:id/bio-status', requireAdmin, async (req, res) => {
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: 'INVALID_USER_ID', message: 'Invalid user ID.' });
+    }
+    if (typeof req.body?.isPublished !== 'boolean') {
+      return res.status(400).json({
+        error: 'INVALID_STATUS',
+        message: 'isPublished boolean is required.',
+      });
+    }
+    const nextPublished = req.body.isPublished;
+
+    try {
+      const updated = await db.withTransaction((state) => {
+        const bio = state.bioProfiles.find((bp) => bp.userId === userId);
+        if (!bio) return null;
+        bio.isPublished = nextPublished;
+        bio.updatedAt = new Date().toISOString();
+        writeAuditLog(
+          state,
+          'admin',
+          null,
+          nextPublished ? 'bio.published_by_admin' : 'bio.stopped_by_admin',
+          'bio_profiles',
+          bio.id,
+          { userId, handle: bio.handle, isPublished: nextPublished }
+        );
+        return {
+          userId,
+          bioProfileId: bio.id,
+          bioHandle: bio.handle,
+          isPublished: bio.isPublished,
+        };
+      });
+
+      if (!updated) {
+        return res.status(404).json({
+          error: 'BIO_NOT_FOUND',
+          message: 'No @handle bio profile found for this user.',
+        });
+      }
+
+      res.json({ ok: true, ...updated });
+    } catch (err) {
+      console.error('Toggle user bio status error:', err);
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to update @handle status.' });
+    }
+  });
+
+  app.delete('/api/admin/users/:id/bio', requireAdmin, async (req, res) => {
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: 'INVALID_USER_ID', message: 'Invalid user ID.' });
+    }
+
+    try {
+      const removed = await db.withTransaction((state) => {
+        const bioIdx = state.bioProfiles.findIndex((bp) => bp.userId === userId);
+        if (bioIdx === -1) return null;
+        const bio = state.bioProfiles[bioIdx];
+        const bioLinks = state.bioLinks.filter((bl) => bl.bioProfileId === bio.id);
+
+        const keysToDelete = new Set<string>();
+        const hostingerUrlsToDelete = new Set<string>();
+
+        const avatarKey = extractLocalBioAvatarStorageKey(bio.avatarUrl);
+        if (avatarKey) {
+          const sharedElsewhere = state.bioProfiles.some(
+            (other) => other.id !== bio.id && extractLocalBioAvatarStorageKey(other.avatarUrl) === avatarKey
+          );
+          if (!sharedElsewhere) keysToDelete.add(avatarKey);
+        } else if (bio.avatarUrl && /^https?:\/\//i.test(bio.avatarUrl)) {
+          const cleanAvatar = bio.avatarUrl.split('?')[0];
+          const sharedElsewhere = state.bioProfiles.some(
+            (other) => other.id !== bio.id && (other.avatarUrl || '').split('?')[0] === cleanAvatar
+          );
+          if (!sharedElsewhere) hostingerUrlsToDelete.add(bio.avatarUrl);
+        }
+
+        for (const bl of bioLinks) {
+          const videoKey = extractLocalBioVideoStorageKey(bl.url);
+          if (videoKey) {
+            const sharedElsewhere = state.bioLinks.some(
+              (other) => other.bioProfileId !== bio.id && extractLocalBioVideoStorageKey(other.url) === videoKey
+            );
+            if (!sharedElsewhere) keysToDelete.add(videoKey);
+          } else if (/^https?:\/\//i.test(bl.url)) {
+            const cleanUrl = bl.url.split('?')[0];
+            const sharedElsewhere = state.bioLinks.some(
+              (other) => other.bioProfileId !== bio.id && other.url.split('?')[0] === cleanUrl
+            );
+            if (!sharedElsewhere) hostingerUrlsToDelete.add(bl.url);
+          }
+        }
+
+        state.bioInquiries = state.bioInquiries.filter((inq) => inq.bioProfileId !== bio.id);
+        state.bioEvents = state.bioEvents.filter((ev) => ev.bioProfileId !== bio.id);
+        state.bioLinks = state.bioLinks.filter((bl) => bl.bioProfileId !== bio.id);
+        state.bioProfiles.splice(bioIdx, 1);
+
+        writeAuditLog(state, 'admin', null, 'bio.deleted_by_admin', 'bio_profiles', bio.id, {
+          userId,
+          handle: bio.handle,
+          deletedLinks: bioLinks.length,
+        });
+
+        return {
+          userId,
+          deletedHandle: bio.handle,
+          deletedLinks: bioLinks.length,
+          keysToDelete: Array.from(keysToDelete),
+          hostingerUrlsToDelete: Array.from(hostingerUrlsToDelete),
+        };
+      });
+
+      if (!removed) {
+        return res.status(404).json({
+          error: 'BIO_NOT_FOUND',
+          message: 'No @handle bio profile found for this user.',
+        });
+      }
+
+      if (removed.keysToDelete.length > 0) {
+        await Promise.allSettled(
+          removed.keysToDelete.map((storageKey) => localStorageAdapter.delete(storageKey))
+        );
+      }
+      if (removed.hostingerUrlsToDelete.length > 0) {
+        await Promise.allSettled(
+          removed.hostingerUrlsToDelete.map((url) => deleteHostingerAssetByUrl(url))
+        );
+      }
+
+      res.json({
+        ok: true,
+        userId: removed.userId,
+        deletedHandle: removed.deletedHandle,
+        deletedLinks: removed.deletedLinks,
+      });
+    } catch (err) {
+      console.error('Delete user bio error:', err);
+      res.status(500).json({ error: 'SERVER_ERROR', message: 'Failed to delete @handle.' });
+    }
+  });
+
   registerBioRoutes(app, {
     requireUser,
     getClientIp,

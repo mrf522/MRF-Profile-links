@@ -19,6 +19,8 @@ import {
   MessageCircle,
   MessageSquare,
   Palette,
+  Pause,
+  Play,
   Plus,
   QrCode,
   RefreshCw,
@@ -206,6 +208,9 @@ export function AdminConsole({
   const [activatingUser, setActivatingUser] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdminOverviewResponse['users'][number] | null>(null);
   const [deletingUser, setDeletingUser] = useState(false);
+  const [busyBioUserId, setBusyBioUserId] = useState<number | null>(null);
+  const [deleteBioTarget, setDeleteBioTarget] = useState<AdminOverviewResponse['users'][number] | null>(null);
+  const [deletingBio, setDeletingBio] = useState(false);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -455,6 +460,62 @@ export function AdminConsole({
       setErrorMessage(err instanceof ApiError ? err.message : 'Failed to delete user');
     } finally {
       setDeletingUser(false);
+    }
+  };
+
+  const handleToggleBioStatus = async (user: AdminOverviewResponse['users'][number]) => {
+    if (!adminToken || !user.bioHandle) return;
+    const nextPublished = !user.bioIsPublished;
+    setBusyBioUserId(user.id);
+    setErrorMessage(null);
+    setMessage(null);
+    try {
+      await apiRequest(`/api/admin/users/${user.id}/bio-status`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { isPublished: nextPublished },
+      });
+      setMessage(
+        nextPublished
+          ? locale === 'ar'
+            ? `تم تشغيل صفحة @${user.bioHandle} وإتاحتها للزوار.`
+            : `@${user.bioHandle} is now live again.`
+          : locale === 'ar'
+          ? `تم إيقاف صفحة @${user.bioHandle} عن الظهور العام مؤقتاً.`
+          : `@${user.bioHandle} has been stopped (unpublished).`
+      );
+      await loadOverview();
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : 'Failed to update @handle status');
+    } finally {
+      setBusyBioUserId(null);
+    }
+  };
+
+  const handleDeleteBio = async () => {
+    if (!adminToken || !deleteBioTarget) return;
+    setDeletingBio(true);
+    setErrorMessage(null);
+    setMessage(null);
+    try {
+      const res = await apiRequest<{ deletedHandle: string }>(
+        `/api/admin/users/${deleteBioTarget.id}/bio`,
+        {
+          method: 'DELETE',
+          token: adminToken,
+        }
+      );
+      setDeleteBioTarget(null);
+      setMessage(
+        locale === 'ar'
+          ? `تم حذف الصفحة @${res.deletedHandle} وروابطها نهائياً مع إبقاء حساب المستخدم.`
+          : `Bio profile @${res.deletedHandle} and its links were deleted while keeping the user account.`
+      );
+      await loadOverview();
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : 'Failed to delete @handle');
+    } finally {
+      setDeletingBio(false);
     }
   };
 
@@ -1651,21 +1712,80 @@ export function AdminConsole({
                                   {u.email}
                                 </div>
                                 {u.bioHandle && (
-                                  <div className="mt-0.5 flex items-center gap-1.5" dir="ltr">
+                                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
                                     <a
                                       href={`/@${u.bioHandle}`}
                                       target="_blank"
                                       rel="noopener noreferrer"
+                                      dir="ltr"
                                       className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#0090E7] hover:text-[#38a8ff] hover:underline"
                                     >
                                       <span>@{u.bioHandle}</span>
                                       <ExternalLink className="w-3 h-3 shrink-0" />
                                     </a>
-                                    {!u.bioIsPublished && (
-                                      <span className="text-[10px] text-slate-500">
-                                        {locale === 'ar' ? '(مسودة)' : '(draft)'}
+                                    <span
+                                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                                        u.bioIsPublished
+                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                          : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                      }`}
+                                    >
+                                      {u.bioIsPublished
+                                        ? locale === 'ar'
+                                          ? 'يعمل'
+                                          : 'Live'
+                                        : locale === 'ar'
+                                        ? 'متوقف'
+                                        : 'Stopped'}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={busyBioUserId === u.id}
+                                      onClick={() => handleToggleBioStatus(u)}
+                                      title={
+                                        u.bioIsPublished
+                                          ? locale === 'ar'
+                                            ? `إيقاف @${u.bioHandle}`
+                                            : `Stop @${u.bioHandle}`
+                                          : locale === 'ar'
+                                          ? `تشغيل @${u.bioHandle}`
+                                          : `Resume @${u.bioHandle}`
+                                      }
+                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded border cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                                        u.bioIsPublished
+                                          ? 'border-amber-300 text-amber-800 hover:bg-amber-50'
+                                          : 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'
+                                      }`}
+                                    >
+                                      {u.bioIsPublished ? (
+                                        <Pause className="w-2.5 h-2.5 shrink-0" />
+                                      ) : (
+                                        <Play className="w-2.5 h-2.5 shrink-0" />
+                                      )}
+                                      <span>
+                                        {u.bioIsPublished
+                                          ? locale === 'ar'
+                                            ? 'إيقاف'
+                                            : 'Stop'
+                                          : locale === 'ar'
+                                          ? 'تشغيل'
+                                          : 'Resume'}
                                       </span>
-                                    )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busyBioUserId === u.id}
+                                      onClick={() => setDeleteBioTarget(u)}
+                                      title={
+                                        locale === 'ar'
+                                          ? `حذف @${u.bioHandle}`
+                                          : `Delete @${u.bioHandle}`
+                                      }
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded border border-red-200 text-red-700 hover:bg-red-50 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                    >
+                                      <Trash2 className="w-2.5 h-2.5 shrink-0" />
+                                      <span>{locale === 'ar' ? 'حذف @' : 'Delete @'}</span>
+                                    </button>
                                   </div>
                                 )}
                                 {u.phoneNumber && (
@@ -2101,6 +2221,66 @@ export function AdminConsole({
                     : locale === 'ar'
                     ? 'تأكيد الحذف النهائي'
                     : 'Delete Permanently'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Confirm Delete @handle Bio Profile */}
+      {deleteBioTarget && deleteBioTarget.bioHandle && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="mrf-dash-workspace bg-white border border-red-200 rounded-xl max-w-md w-full p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-[#ff6b72]">
+                  {locale === 'ar' ? 'تأكيد حذف رابط @handle نهائياً' : 'Delete @handle Bio Profile'}
+                </h3>
+                <p className="mt-1 text-xs font-mono font-semibold text-[#0090E7]" dir="ltr">
+                  @{deleteBioTarget.bioHandle}
+                </p>
+                <p className="mt-0.5 text-[11px] font-mono text-slate-500" dir="ltr">
+                  {deleteBioTarget.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteBioTarget(null)}
+                className="p-1 text-slate-500 hover:text-[#0B1221] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="mt-3 text-xs text-slate-600 leading-relaxed">
+              {locale === 'ar'
+                ? `سيتم حذف صفحة @${deleteBioTarget.bioHandle} وجميع روابطها وصورتها وإحصائياتها واستفساراتها بشكل نهائي، وسيبقى حساب المستخدم ومستندات PDF الخاصة به دون حذف.`
+                : `This will permanently delete @${deleteBioTarget.bioHandle}, along with its bio links, avatar, analytics events, and inquiries. The user account and uploaded PDF documents will remain intact.`}
+            </p>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteBioTarget(null)}
+                disabled={deletingBio}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 border border-[#DFDCD2] rounded-lg cursor-pointer"
+              >
+                {locale === 'ar' ? 'إلغاء' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteBio}
+                disabled={deletingBio}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {deletingBio
+                    ? '...'
+                    : locale === 'ar'
+                    ? `حذف @${deleteBioTarget.bioHandle}`
+                    : `Delete @${deleteBioTarget.bioHandle}`}
                 </span>
               </button>
             </div>

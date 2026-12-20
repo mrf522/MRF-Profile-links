@@ -278,6 +278,7 @@ export default function App() {
       <PublicBioPage
         handle={publicBioHandle}
         locale={locale}
+        whatsappNumber={salesSettings.whatsappNumber}
         onToggleLocale={handleToggleLocale}
         onBackHome={goHome}
       />

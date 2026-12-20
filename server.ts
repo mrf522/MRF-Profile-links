@@ -78,9 +78,19 @@ async function resolveBioPageData(handle: string, baseUrl: string) {
   const cleanHandle = handle.trim().replace(/^@+/, '').toLowerCase();
   if (!cleanHandle) return null;
 
-  const profile = await db
-    .read((state) => state.bioProfiles.find((p) => p.handle === cleanHandle && p.isPublished) || null)
+  const lookup = await db
+    .read((state) => {
+      const profile = state.bioProfiles.find((p) => p.handle === cleanHandle) || null;
+      const owner = profile ? state.users.find((u) => u.id === profile.userId) || null : null;
+      return {
+        profile,
+        ownerStatus: owner?.status || 'active',
+        whatsappNumber: state.salesSettings.whatsappNumber || '07729298910',
+      };
+    })
     .catch(() => null);
+
+  const profile = lookup?.profile || null;
 
   if (!profile) {
     if (cleanHandle === 'mrfcorb') {
@@ -101,9 +111,29 @@ async function resolveBioPageData(handle: string, baseUrl: string) {
           sameAs: [`${baseUrl}/@mrfcorb`],
         },
       };
-      return { profile: null, meta, cleanHandle };
+      return { profile: null, isStopped: false, whatsappNumber: lookup?.whatsappNumber || '07729298910', meta, cleanHandle };
     }
     return null;
+  }
+
+  if (!profile.isPublished || lookup?.ownerStatus === 'suspended') {
+    const canonicalUrl = `${baseUrl}/@${encodeURIComponent(profile.handle)}`;
+    const meta: SeoMetaPayload = {
+      title: `Suspended / Free Trial Ended — @${profile.handle} | MRF-QR`,
+      description:
+        'This @handle page is currently suspended or its free trial has ended. Please contact the manager via WhatsApp.',
+      canonicalUrl,
+      imageUrl: null,
+      ogType: 'profile',
+      siteName: 'MRF-QR',
+    };
+    return {
+      profile: null,
+      isStopped: true,
+      whatsappNumber: lookup?.whatsappNumber || '07729298910',
+      meta,
+      cleanHandle,
+    };
   }
 
   const canonicalUrl = `${baseUrl}/@${encodeURIComponent(profile.handle)}`;
@@ -148,7 +178,13 @@ async function resolveBioPageData(handle: string, baseUrl: string) {
     siteName: 'MRF-QR',
     jsonLd,
   };
-  return { profile, meta, cleanHandle };
+  return {
+    profile,
+    isStopped: false,
+    whatsappNumber: lookup?.whatsappNumber || '07729298910',
+    meta,
+    cleanHandle,
+  };
 }
 
 process.on('unhandledRejection', (reason) => {
@@ -247,6 +283,36 @@ async function startServer() {
           .status(404)
           .setHeader('Content-Type', 'text/html; charset=utf-8')
           .send(render404Html(template, req.path, baseUrl));
+      }
+
+      if (bioData.isStopped) {
+        const waDigits = bioData.whatsappNumber.replace(/\D/g, '');
+        const waNormalized =
+          waDigits.startsWith('07') && waDigits.length === 11
+            ? `964${waDigits.slice(1)}`
+            : waDigits;
+        const waUrl = waNormalized ? `https://wa.me/${waNormalized}` : `${baseUrl}/contact`;
+        if (prefersMarkdown(req)) {
+          return res
+            .status(200)
+            .setHeader('Content-Type', 'text/markdown; charset=utf-8')
+            .send(
+              `# Account Suspended or Free Trial Ended (@${bioData.cleanHandle})\n\nThis page is currently suspended or its free trial has ended. Contact the manager on WhatsApp: ${waUrl}\n`
+            );
+        }
+        const template = await loadHtmlTemplate(req.originalUrl);
+        let html = injectHeadMetadata(template, bioData.meta);
+        html = html.replace('</head>', `  <meta name="robots" content="noindex, nofollow" />\n  </head>`);
+        const ssrStopped = `<div class="mrf-ssr"><main>
+  <h1>Account Suspended or Free Trial Ended (@${escapeHtmlAttr(bioData.cleanHandle)})</h1>
+  <p>This page is currently suspended or the free trial has ended. Contact the manager on WhatsApp.</p>
+  <p><a href="${escapeHtmlAttr(waUrl)}">Contact Manager on WhatsApp (${escapeHtmlAttr(bioData.whatsappNumber)})</a></p>
+</main></div>`;
+        html = html.replace(
+          /<div\s+id=["']root["']\s*>\s*<\/div>/i,
+          `<div id="root">\n${ssrStopped}\n    </div>`
+        );
+        return res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
       }
 
       setAgentDiscoveryHeaders(res, baseUrl, `/@${encodeURIComponent(bioData.cleanHandle)}`);

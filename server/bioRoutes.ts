@@ -1622,7 +1622,24 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
     const outcome = await db.withTransaction((state) => {
       const profile = state.bioProfiles.find((p) => p.handle === rawHandle);
       if (!profile) return { status: 'not_found' as const };
-      if (!profile.isPublished) return { status: 'unpublished' as const };
+      const owner = state.users.find((u) => u.id === profile.userId);
+      if (!profile.isPublished || owner?.status === 'suspended') {
+        const hasActiveSub = state.subscriptions.some(
+          (s) => s.userId === profile.userId && s.status === 'active'
+        );
+        return {
+          status: 'stopped' as const,
+          reason:
+            owner?.status === 'suspended'
+              ? ('suspended' as const)
+              : !hasActiveSub
+              ? ('trial_ended' as const)
+              : ('suspended' as const),
+          handle: profile.handle,
+          displayName: profile.displayName,
+          whatsappNumber: state.salesSettings.whatsappNumber || '07729298910',
+        };
+      }
 
       const nowIso = new Date().toISOString();
       const visibleLinks = state.bioLinks
@@ -1704,8 +1721,14 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
     if (outcome.status === 'not_found') {
       return res.status(404).json({ error: 'BIO_NOT_FOUND', message: 'Profile not found' });
     }
-    if (outcome.status === 'unpublished') {
-      return res.status(404).json({ error: 'BIO_UNPUBLISHED', message: 'Profile is currently private' });
+    if (outcome.status === 'stopped') {
+      return res.json({
+        stopped: true,
+        reason: outcome.reason,
+        handle: outcome.handle,
+        displayName: outcome.displayName,
+        whatsappNumber: outcome.whatsappNumber,
+      });
     }
     res.json(outcome.payload);
   });

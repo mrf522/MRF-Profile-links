@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowUpLeft,
   ArrowUpRight,
   Check,
@@ -7,6 +8,7 @@ import {
   Globe,
   Headphones,
   MapPin,
+  MessageCircle,
   MessageSquare,
   MoreVertical,
   Play,
@@ -15,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { BioPublicPayload, LocaleCode } from '../types';
 import { apiRequest } from '../lib/api';
+import { buildWhatsAppUrl } from '../lib/whatsapp';
 import {
   BIO_THEMES,
   detectLinkIconKey,
@@ -30,10 +33,19 @@ import { BioLiveBackground } from './BioLiveBackground';
 interface PublicBioPageProps {
   handle: string;
   locale: LocaleCode;
+  whatsappNumber?: string;
   onToggleLocale?: () => void;
   onBackHome?: () => void;
   previewData?: BioPublicPayload;
   compactPreview?: boolean;
+}
+
+interface BioStoppedPayload {
+  stopped: true;
+  reason?: 'suspended' | 'trial_ended';
+  handle?: string;
+  displayName?: string;
+  whatsappNumber?: string;
 }
 
 function isDirectVideoPlaybackUrl(
@@ -266,12 +278,14 @@ function BioInquiryFormCard({
 export function PublicBioPage({
   handle,
   locale,
+  whatsappNumber,
   onToggleLocale,
   onBackHome,
   previewData,
   compactPreview = false,
 }: PublicBioPageProps) {
   const [payload, setPayload] = useState<BioPublicPayload | null>(previewData ?? null);
+  const [stoppedInfo, setStoppedInfo] = useState<BioStoppedPayload | null>(null);
   const [loading, setLoading] = useState(!previewData);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -285,6 +299,7 @@ export function PublicBioPage({
   useEffect(() => {
     if (previewData) {
       setPayload(previewData);
+      setStoppedInfo(null);
       setLoading(false);
       setErrorCode(null);
       return;
@@ -293,15 +308,24 @@ export function PublicBioPage({
     let cancelled = false;
     setLoading(true);
     setErrorCode(null);
+    setStoppedInfo(null);
 
     const search = window.location.search;
     const params = new URLSearchParams(search);
     const srcQuery = params.get('src') === 'qr' ? '?src=qr' : '';
 
-    apiRequest<BioPublicPayload>(`/api/public/bio/${encodeURIComponent(handle)}${srcQuery}`)
+    apiRequest<BioPublicPayload | BioStoppedPayload>(
+      `/api/public/bio/${encodeURIComponent(handle)}${srcQuery}`
+    )
       .then((res) => {
         if (!cancelled) {
-          setPayload(res);
+          if ('stopped' in res && res.stopped) {
+            setPayload(null);
+            setStoppedInfo(res);
+          } else {
+            setStoppedInfo(null);
+            setPayload(res as BioPublicPayload);
+          }
           setLoading(false);
         }
       })
@@ -381,8 +405,103 @@ export function PublicBioPage({
     );
   }
 
+  if (stoppedInfo || errorCode === 'BIO_UNPUBLISHED') {
+    const activeHandle = stoppedInfo?.handle || handle;
+    const isTrialEnded = stoppedInfo?.reason === 'trial_ended';
+    const managerWhatsapp = stoppedInfo?.whatsappNumber || whatsappNumber || '07729298910';
+    const prefilledMsg =
+      locale === 'ar'
+        ? `مرحباً مدير النظام، صفحتي @${activeHandle} معلّقة أو انتهت الفترة التجريبية. أرغب في التواصل لإعادة التفعيل.`
+        : `Hello manager, my @${activeHandle} page is suspended or the free trial has ended. I would like to reactivate my account.`;
+    const waHref = buildWhatsAppUrl(managerWhatsapp, prefilledMsg);
+
+    return (
+      <div
+        dir={locale === 'ar' ? 'rtl' : 'ltr'}
+        className="min-h-screen bg-[#070b13] text-[#F5F2EB] flex flex-col items-center justify-center px-4 py-10 relative overflow-hidden"
+      >
+        <div
+          className="pointer-events-none absolute inset-0 opacity-40"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 15%, rgba(217, 174, 87, 0.18), transparent 55%)',
+          }}
+        />
+        <div className="relative w-full max-w-md bg-[#0d1524] border border-[#24324a] rounded-2xl p-7 sm:p-8 text-center shadow-2xl">
+          <div className="flex items-center justify-between mb-6">
+            <span className="font-mono text-xs font-semibold tracking-wider text-[#D9AE57]" dir="ltr">
+              @{activeHandle}
+            </span>
+            {onToggleLocale && (
+              <button
+                type="button"
+                onClick={onToggleLocale}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-300 border border-[#24324a] rounded-lg hover:bg-white/5 cursor-pointer"
+              >
+                <Globe className="w-3.5 h-3.5 text-[#D9AE57]" />
+                <span>{locale === 'ar' ? 'EN' : 'العربية'}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="mx-auto mb-5 w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-400/30 flex items-center justify-center text-amber-400">
+            <AlertTriangle className="w-7 h-7" />
+          </div>
+
+          <h1 className="text-xl sm:text-2xl font-bold text-white leading-snug mb-3">
+            {locale === 'ar'
+              ? 'حسابك معلّق أو انتهت الفترة التجريبية'
+              : 'Account Suspended or Free Trial Ended'}
+          </h1>
+
+          <p className="text-sm text-slate-300 leading-relaxed mb-2">
+            {locale === 'ar'
+              ? isTrialEnded
+                ? 'انتهت الفترة التجريبية أو الاشتراك الخاص بهذه الصفحة. يرجى التواصل مع المدير عبر واتساب لتجديد وتفعيل صفحتك.'
+                : 'تم إيقاف هذه الصفحة أو تعليق الحساب مؤقتاً. يرجى التواصل مع المدير عبر واتساب لإعادة التفعيل.'
+              : isTrialEnded
+                ? 'Your free trial or subscription for this page has ended. Please contact the manager on WhatsApp to renew and reactivate your page.'
+                : 'This @handle page is currently suspended. Please contact the manager on WhatsApp to reactivate your account.'}
+          </p>
+
+          <p className="text-xs text-slate-400 mb-6" dir="ltr">
+            {locale === 'ar' ? 'واتساب الإدارة:' : 'Manager WhatsApp:'}{' '}
+            <span className="font-mono font-semibold text-[#D9AE57]">{managerWhatsapp}</span>
+          </p>
+
+          <div className="space-y-3">
+            {waHref && (
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-[#07110b] transition-colors shadow-lg"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  {locale === 'ar'
+                    ? 'تواصل مع المدير عبر واتساب'
+                    : 'Contact Manager on WhatsApp'}
+                </span>
+              </a>
+            )}
+
+            {onBackHome && (
+              <button
+                type="button"
+                onClick={onBackHome}
+                className="w-full inline-flex items-center justify-center px-5 py-2.5 text-xs font-semibold text-slate-300 border border-[#24324a] rounded-xl hover:bg-white/5 transition-colors cursor-pointer"
+              >
+                {locale === 'ar' ? 'العودة إلى الرئيسية' : 'Go to Homepage'}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (errorCode || !payload) {
-    const isUnpublished = errorCode === 'BIO_UNPUBLISHED';
     return (
       <div className="min-h-screen bg-[#F8F7F4] text-[#0F172A] flex items-center justify-center px-4">
         <div className="max-w-md w-full bg-white border border-[#E2DFD7] rounded-xl p-8 text-center">
@@ -390,22 +509,12 @@ export function PublicBioPage({
             @{handle}
           </p>
           <h1 className="text-xl font-bold text-[#0F172A] mb-2">
-            {isUnpublished
-              ? locale === 'ar'
-                ? 'هذا الملف غير منشور حالياً'
-                : 'This profile is currently private'
-              : locale === 'ar'
-                ? 'الصفحة غير موجودة'
-                : 'Profile not found'}
+            {locale === 'ar' ? 'الصفحة غير موجودة' : 'Profile not found'}
           </h1>
           <p className="text-sm text-slate-600 mb-6">
-            {isUnpublished
-              ? locale === 'ar'
-                ? 'قام صاحب الحساب بإيقاف النشر المؤقت لهذه الصفحة.'
-                : 'The creator has temporarily switched this Link-in-Bio page to draft.'
-              : locale === 'ar'
-                ? 'تحقق من صحة الرابط أو امسح رمز QR مرة أخرى.'
-                : 'Verify the handle URL or rescan the QR code.'}
+            {locale === 'ar'
+              ? 'تحقق من صحة الرابط أو امسح رمز QR مرة أخرى.'
+              : 'Verify the handle URL or rescan the QR code.'}
           </p>
           {onBackHome && (
             <button
