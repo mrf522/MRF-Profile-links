@@ -16,6 +16,7 @@ import { AdminConsole } from './components/AdminConsole';
 import { MrfQrBrandLogo } from './components/BrandEmblems';
 import { PublicBioPage } from './components/PublicBioPage';
 import { PublicInfoPage, type InfoPageKind } from './components/PublicInfoPage';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { registerMrfQrWebMcpTools } from './lib/webmcp';
 
 function isAdminPath(pathname: string): boolean {
@@ -304,32 +305,38 @@ export default function App() {
 
   if (isUserDashboard && userToken && userSummary) {
     return (
-      <UserDashboard
-        locale={locale}
-        token={userToken}
-        summary={userSummary}
-        plans={plans}
-        packages={packages}
-        salesSettings={salesSettings}
-        onRefreshSummary={handleRefreshSummary}
-        onToggleLocale={handleToggleLocale}
-        onLogout={handleUserLogout}
-        onGoHome={goHome}
-      />
+      <>
+        <UserDashboard
+          locale={locale}
+          token={userToken}
+          summary={userSummary}
+          plans={plans}
+          packages={packages}
+          salesSettings={salesSettings}
+          onRefreshSummary={handleRefreshSummary}
+          onToggleLocale={handleToggleLocale}
+          onLogout={handleUserLogout}
+          onGoHome={goHome}
+        />
+        <OfflineIndicator locale={locale} />
+      </>
     );
   }
 
   if (isAdminDashboard) {
     return (
-      <AdminConsole
-        locale={locale}
-        adminToken={adminToken}
-        onAdminAuthenticated={setAdminToken}
-        onAdminLogout={handleAdminLogout}
-        onCatalogUpdated={loadCatalog}
-        onToggleLocale={handleToggleLocale}
-        onGoHome={goHome}
-      />
+      <>
+        <AdminConsole
+          locale={locale}
+          adminToken={adminToken}
+          onAdminAuthenticated={setAdminToken}
+          onAdminLogout={handleAdminLogout}
+          onCatalogUpdated={loadCatalog}
+          onToggleLocale={handleToggleLocale}
+          onGoHome={goHome}
+        />
+        <OfflineIndicator locale={locale} />
+      </>
     );
   }
 
@@ -424,8 +431,9 @@ export default function App() {
             )}
           </nav>
 
-          {/* Zone 3: Language Switch & Primary Action */}
+          {/* Zone 3: Language Switch, PWA Install & Primary Action */}
           <div className="flex items-center gap-2.5 shrink-0">
+            <PWAInstallButton locale={locale} />
             <button
               type="button"
               onClick={handleToggleLocale}
@@ -695,6 +703,7 @@ export default function App() {
           </div>
         </footer>
       )}
+      <OfflineIndicator locale={locale} />
     </div>
   );
 }

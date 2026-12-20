@@ -817,6 +817,31 @@ ${entries}
     res.status(200).setHeader('Content-Type', 'application/json; charset=utf-8').json(card);
   });
 
+  // 4b. Android Digital Asset Links for Google Play Trusted Web Activity (TWA)
+  app.get('/.well-known/assetlinks.json', (_req: Request, res: Response) => {
+    const packageName = (process.env.ANDROID_PACKAGE_NAME || 'shop.mrfqr.twa').trim();
+    const rawFingerprints = (process.env.ANDROID_SHA256_FINGERPRINTS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => /^([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$/.test(s));
+
+    const payload =
+      rawFingerprints.length > 0
+        ? [
+            {
+              relation: ['delegate_permission/common.handle_all_urls'],
+              target: {
+                namespace: 'android_app',
+                package_name: packageName,
+                sha256_cert_fingerprints: rawFingerprints,
+              },
+            },
+          ]
+        : [];
+
+    res.status(200).setHeader('Content-Type', 'application/json; charset=utf-8').json(payload);
+  });
+
   // 5. Lightweight public MCP HTTP JSON-RPC endpoint backing the Server Card
   app.get('/api/mcp', (req: Request, res: Response) => {
     const baseUrl = resolveRequestBaseUrl(req);

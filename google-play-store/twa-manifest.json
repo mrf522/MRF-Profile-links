@@ -1,0 +1,40 @@
+{
+  "packageId": "shop.mrfqr.twa",
+  "host": "mrf-qr.shop",
+  "name": "MRF-QR",
+  "launcherName": "MRF-QR",
+  "display": "standalone",
+  "themeColor": "#09111D",
+  "themeColorDark": "#09111D",
+  "navigationColor": "#09111D",
+  "navigationColorDark": "#09111D",
+  "navigationDividerColor": "#09111D",
+  "navigationDividerColorDark": "#09111D",
+  "backgroundColor": "#09111D",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://mrf-qr.shop/pwa-512x512.png",
+  "maskableIconUrl": "https://mrf-qr.shop/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "mrfqr"
+  },
+  "appVersionCode": 1,
+  "appVersionName": "1.0.0",
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://mrf-qr.shop/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://mrf-qr.shop/",
+  "minSdkVersion": 21,
+  "orientation": "default",
+  "fingerprints": []
+}
