@@ -3,7 +3,7 @@ import { Download, Smartphone, WifiOff, X } from 'lucide-react';
 import type { LocaleCode } from '../types';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
-export function PWAInstallButton({ locale }: { locale: LocaleCode }) {
+export function PWAInstallButton({ locale, isLight = false }: { locale: LocaleCode; isLight?: boolean }) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
@@ -16,7 +16,11 @@ export function PWAInstallButton({ locale }: { locale: LocaleCode }) {
       <button
         type="button"
         onClick={install}
-        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#D7B46A] bg-[#D7B46A]/10 border border-[#D7B46A]/40 hover:bg-[#D7B46A]/20 rounded-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+        className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+          isLight
+            ? 'text-[#8A5D12] bg-[#FAF6EC] border border-[#D7B46A]/70 hover:bg-[#F3E9CE]'
+            : 'text-[#D7B46A] bg-[#D7B46A]/10 border border-[#D7B46A]/40 hover:bg-[#D7B46A]/20'
+        }`}
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
         <span>{locale === 'ar' ? 'تثبيت التطبيق' : 'Install App'}</span>
@@ -30,9 +34,13 @@ export function PWAInstallButton({ locale }: { locale: LocaleCode }) {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#C5CFDE] bg-white/[0.03] border border-white/[0.1] hover:border-white/25 hover:text-white rounded-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            isLight
+              ? 'text-[#0B1221] bg-white border border-[#DFDCD2] hover:border-[#966B1D]/50'
+              : 'text-[#C5CFDE] bg-white/[0.03] border border-white/[0.1] hover:border-white/25 hover:text-white'
+          }`}
         >
-          <Smartphone className="w-3.5 h-3.5 text-[#D7B46A] shrink-0" />
+          <Smartphone className={`w-3.5 h-3.5 shrink-0 ${isLight ? 'text-[#966B1D]' : 'text-[#D7B46A]'}`} />
           <span>{locale === 'ar' ? 'تثبيت على الآيفون' : 'Install App'}</span>
         </button>
 

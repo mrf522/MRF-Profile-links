@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
-import { Globe, LogOut } from 'lucide-react';
+import { Globe, LogOut, Moon, Sun } from 'lucide-react';
 import type {
   CreditPackage,
   LocaleCode,
@@ -55,6 +55,28 @@ export default function App() {
     const match = document.cookie.match(/(?:^|; )mrfqr_locale=(ar|en)/);
     return match ? (match[1] as LocaleCode) : 'ar';
   });
+
+  // Homepage color theme: Dark is default, user can switch between Dark and Light
+  const [homeColorMode, setHomeColorMode] = useState<'dark' | 'light'>(() => {
+    try {
+      const stored = window.localStorage.getItem('mrfqr_home_theme');
+      if (stored === 'light' || stored === 'dark') return stored;
+    } catch {
+      // Ignore storage access restrictions
+    }
+    const cookieMatch = document.cookie.match(/(?:^|; )mrfqr_home_theme=(dark|light)/);
+    return cookieMatch?.[1] === 'light' ? 'light' : 'dark';
+  });
+
+  const handleSelectHomeTheme = (nextMode: 'dark' | 'light') => {
+    setHomeColorMode(nextMode);
+    try {
+      window.localStorage.setItem('mrfqr_home_theme', nextMode);
+    } catch {
+      // Ignore storage access restrictions
+    }
+    document.cookie = `mrfqr_home_theme=${nextMode}; path=/; max-age=31536000; SameSite=Lax`;
+  };
 
   // Session credentials are held in HttpOnly server cookies; React holds active auth state in memory
   const [userToken, setUserToken] = useState<string | null>(null);
@@ -295,7 +317,9 @@ export default function App() {
   );
   const landingTheme =
     salesSettings.landingTheme === 'classic_light' ? 'classic_light' : 'obsidian_gold';
-  const isDarkLanding = (isLanding || Boolean(infoPage)) && landingTheme === 'obsidian_gold';
+  const isPublicHomeOrInfo = isLanding || Boolean(infoPage);
+  const isDarkLanding = isPublicHomeOrInfo && homeColorMode === 'dark';
+  const isLightLanding = isPublicHomeOrInfo && homeColorMode === 'light';
   const contactPhone = formatContactPhone(salesSettings.whatsappNumber);
   const handleInternalAnchorClick = (e: MouseEvent<HTMLAnchorElement>, path: string) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -342,28 +366,42 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen flex flex-col ${
-        isDarkLanding ? 'bg-[#09111D] text-[#F5F7FB]' : 'bg-[#F4F3EF] text-slate-900'
+      className={`min-h-screen flex flex-col transition-colors duration-200 ${
+        isDarkLanding
+          ? 'bg-[#09111D] text-[#F5F7FB]'
+          : isLightLanding
+            ? 'bg-[#FAF9F6] text-[#0B1221]'
+            : 'bg-[#F4F3EF] text-slate-900'
       }`}
     >
       {/* Top Navigation Bar (Strict 3-Zone Contract) */}
       <header
-        className={`h-[72px] shrink-0 sticky top-0 z-50 px-4 sm:px-6 text-[#F5F2EB] transition-colors ${
+        className={`h-[72px] shrink-0 sticky top-0 z-50 px-4 sm:px-6 transition-colors ${
           isDarkLanding
-            ? 'bg-[#09111D]/85 backdrop-blur-md border-b border-white/[0.08]'
-            : 'bg-[#0B1221] border-b border-[#1E2C47]'
+            ? 'bg-[#09111D]/85 backdrop-blur-md border-b border-white/[0.08] text-[#F5F2EB]'
+            : isLightLanding
+              ? 'bg-[#FAF9F6]/90 backdrop-blur-md border-b border-[#E4E0D6] text-[#0B1221]'
+              : 'bg-[#0B1221] border-b border-[#1E2C47] text-[#F5F2EB]'
         }`}
       >
-        <div className="max-w-7xl mx-auto h-full flex items-center justify-between gap-6">
+        <div className="max-w-7xl mx-auto h-full flex items-center justify-between gap-4 sm:gap-6">
           {/* Zone 1: Brand Emblem & Wordmark (single line) */}
           <button
             type="button"
             onClick={goHome}
-            className="inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D7B46A] rounded-md"
+            className={`inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D7B46A] rounded-md ${
+              isLightLanding ? 'text-[#0B1221]' : 'text-white'
+            }`}
             style={{ fontFamily: "'Outfit', 'Tajawal', sans-serif" }}
           >
-            {isDarkLanding ? (
-              <span className="w-9 h-9 rounded-[10px] overflow-hidden bg-[#101A2B] border border-white/10 shadow-md inline-flex items-center justify-center shrink-0">
+            {isPublicHomeOrInfo ? (
+              <span
+                className={`w-9 h-9 rounded-[10px] overflow-hidden inline-flex items-center justify-center shrink-0 ${
+                  isLightLanding
+                    ? 'bg-[#0B1221] border border-[#0B1221]/15 shadow-sm'
+                    : 'bg-[#101A2B] border border-white/10 shadow-md'
+                }`}
+              >
                 <img
                   src="/assets/aistudio/logo_1a07717b.png"
                   alt="MRF-QR"
@@ -375,12 +413,16 @@ export default function App() {
               <MrfQrBrandLogo size={30} variant="gold" />
             )}
             <span>
-              MRF<span className="text-[#D7B46A]">-QR</span>
+              MRF<span className={isLightLanding ? 'text-[#966B1D]' : 'text-[#D7B46A]'}>-QR</span>
             </span>
           </button>
 
           {/* Zone 2: Clean Single-Line Navigation Links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#A8B3C7]">
+          <nav
+            className={`hidden md:flex items-center gap-7 text-sm font-medium ${
+              isLightLanding ? 'text-slate-600' : 'text-[#A8B3C7]'
+            }`}
+          >
             {activeArea === 'admin' ? (
               <button
                 type="button"
@@ -394,28 +436,36 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => scrollToSection('capabilities-section')}
-                  className="whitespace-nowrap shrink-0 hover:text-white transition-colors cursor-pointer py-1"
+                  className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer py-1 ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {t.navFeatures}
                 </button>
                 <button
                   type="button"
                   onClick={() => scrollToSection('how-it-works-section')}
-                  className="whitespace-nowrap shrink-0 hover:text-white transition-colors cursor-pointer py-1"
+                  className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer py-1 ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {locale === 'ar' ? 'كيف يعمل' : 'How it works'}
                 </button>
                 <button
                   type="button"
                   onClick={() => scrollToSection('pricing-section')}
-                  className="whitespace-nowrap shrink-0 hover:text-white transition-colors cursor-pointer py-1"
+                  className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer py-1 ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {t.navPricing}
                 </button>
                 <button
                   type="button"
                   onClick={() => openPublicBio('mrfcorb')}
-                  className="whitespace-nowrap shrink-0 hover:text-[#F0D58A] transition-colors cursor-pointer py-1"
+                  className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer py-1 ${
+                    isLightLanding ? 'hover:text-[#8A5D12]' : 'hover:text-[#F0D58A]'
+                  }`}
                 >
                   {locale === 'ar' ? 'عرض حي' : 'Live demo'}
                 </button>
@@ -424,22 +474,72 @@ export default function App() {
               <button
                 type="button"
                 onClick={goHome}
-                className="whitespace-nowrap shrink-0 text-[#D9AE57] font-semibold transition-colors cursor-pointer py-1"
+                className={`whitespace-nowrap shrink-0 font-semibold transition-colors cursor-pointer py-1 ${
+                  isLightLanding ? 'text-[#8A5D12] hover:text-[#0B1221]' : 'text-[#D9AE57]'
+                }`}
               >
                 {t.navDashboard}
               </button>
             )}
           </nav>
 
-          {/* Zone 3: Language Switch, PWA Install & Primary Action */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <PWAInstallButton locale={locale} />
+          {/* Zone 3: Theme Switcher, Language Switch, PWA Install & Primary Action */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <PWAInstallButton locale={locale} isLight={isLightLanding} />
+
+            {isPublicHomeOrInfo && (
+              <div
+                role="group"
+                aria-label={locale === 'ar' ? 'اختر مظهر الصفحة الرئيسية' : 'Choose homepage theme'}
+                className={`inline-flex items-center p-0.5 rounded-[10px] border shrink-0 ${
+                  isLightLanding
+                    ? 'bg-[#EFECE4] border-[#DFDCD2]'
+                    : 'bg-white/[0.04] border-white/[0.1]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectHomeTheme('dark')}
+                  aria-pressed={homeColorMode === 'dark'}
+                  title={locale === 'ar' ? 'الوضع الداكن (افتراضي)' : 'Dark theme (default)'}
+                  className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-[8px] text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    homeColorMode === 'dark'
+                      ? 'bg-[#192640] text-[#F0D58A] shadow-xs'
+                      : 'text-slate-600 hover:text-[#0B1221]'
+                  }`}
+                >
+                  <Moon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">{locale === 'ar' ? 'داكن' : 'Dark'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectHomeTheme('light')}
+                  aria-pressed={homeColorMode === 'light'}
+                  title={locale === 'ar' ? 'الوضع الفاتح' : 'Light theme'}
+                  className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-[8px] text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    homeColorMode === 'light'
+                      ? 'bg-white text-[#8A5D12] shadow-xs'
+                      : 'text-[#A8B3C7] hover:text-white'
+                  }`}
+                >
+                  <Sun className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">{locale === 'ar' ? 'فاتح' : 'Light'}</span>
+                </button>
+              </div>
+            )}
+
             <button
               type="button"
               onClick={handleToggleLocale}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#C5CFDE] bg-white/[0.03] border border-white/[0.1] hover:border-white/25 hover:text-white rounded-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border rounded-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                isLightLanding
+                  ? 'text-[#0B1221] bg-white border-[#DFDCD2] hover:border-[#966B1D]/50'
+                  : 'text-[#C5CFDE] bg-white/[0.03] border-white/[0.1] hover:border-white/25 hover:text-white'
+              }`}
             >
-              <Globe className="w-3.5 h-3.5 text-[#D7B46A]" />
+              <Globe
+                className={`w-3.5 h-3.5 ${isLightLanding ? 'text-[#966B1D]' : 'text-[#D7B46A]'}`}
+              />
               <span>{t.switchLang}</span>
             </button>
 
@@ -452,19 +552,11 @@ export default function App() {
                 <LogOut className="w-3.5 h-3.5" />
                 <span>{t.signOut}</span>
               </button>
-            ) : isDarkLanding ? (
+            ) : isPublicHomeOrInfo ? (
               <button
                 type="button"
                 onClick={() => scrollToSection('auth-section')}
-                className="hidden sm:inline-flex items-center px-4 py-2 text-xs font-bold text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 rounded-[10px] shadow-[0_8px_24px_rgba(59,111,245,0.3)] whitespace-nowrap shrink-0 transition-all cursor-pointer"
-              >
-                {locale === 'ar' ? 'تسجيل الدخول' : 'Sign in'}
-              </button>
-            ) : isLanding ? (
-              <button
-                type="button"
-                onClick={() => scrollToSection('auth-section')}
-                className="hidden sm:inline-flex items-center px-4 py-2 text-xs font-bold text-[#0B1221] bg-[#D9AE57] hover:bg-[#E4BE70] rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                className="hidden sm:inline-flex items-center px-4 py-2 text-xs font-bold text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 rounded-[10px] shadow-[0_8px_24px_rgba(59,111,245,0.28)] whitespace-nowrap shrink-0 transition-all cursor-pointer"
               >
                 {locale === 'ar' ? 'تسجيل الدخول' : 'Sign in'}
               </button>
@@ -507,6 +599,7 @@ export default function App() {
             plans={plans}
             packages={packages}
             landingTheme={landingTheme}
+            colorMode={homeColorMode}
             otpConfig={otpConfig}
             onAuthenticated={handleUserAuthenticated}
             onOpenDemo={() => openPublicBio('mrfcorb')}
@@ -515,12 +608,24 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      {isDarkLanding ? (
-        <footer className="border-t border-white/[0.08] bg-[#09111D] text-[#9AA8BE] px-4 sm:px-6 py-10">
+      {isPublicHomeOrInfo ? (
+        <footer
+          className={`border-t px-4 sm:px-6 py-10 transition-colors ${
+            isLightLanding
+              ? 'border-[#E4E0D6] bg-white text-slate-600'
+              : 'border-white/[0.08] bg-[#09111D] text-[#9AA8BE]'
+          }`}
+        >
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between gap-10">
             <div className="max-w-sm space-y-3">
               <div className="inline-flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-[9px] overflow-hidden bg-[#101A2B] border border-white/10 inline-flex items-center justify-center shrink-0">
+                <span
+                  className={`w-8 h-8 rounded-[9px] overflow-hidden inline-flex items-center justify-center shrink-0 ${
+                    isLightLanding
+                      ? 'bg-[#0B1221] border border-[#0B1221]/15'
+                      : 'bg-[#101A2B] border border-white/10'
+                  }`}
+                >
                   <img
                     src="/assets/aistudio/logo_1a07717b.png"
                     alt="MRF-QR"
@@ -529,13 +634,19 @@ export default function App() {
                   />
                 </span>
                 <span
-                  className="text-lg font-extrabold text-white tracking-tight"
+                  className={`text-lg font-extrabold tracking-tight ${
+                    isLightLanding ? 'text-[#0B1221]' : 'text-white'
+                  }`}
                   style={{ fontFamily: "'Outfit', 'Tajawal', sans-serif" }}
                 >
-                  MRF<span className="text-[#D7B46A]">-QR</span>
+                  MRF<span className={isLightLanding ? 'text-[#966B1D]' : 'text-[#D7B46A]'}>-QR</span>
                 </span>
               </div>
-              <p className="text-xs leading-relaxed text-[#A8B3C7]">
+              <p
+                className={`text-xs leading-relaxed ${
+                  isLightLanding ? 'text-slate-600' : 'text-[#A8B3C7]'
+                }`}
+              >
                 {locale === 'ar'
                   ? 'منصة موحدة لصفحات الروابط الحيوية، البطاقات الرقمية، ورموز QR الديناميكية لملفات PDF.'
                   : 'A unified platform for link-in-bio pages, digital business cards, and dynamic PDF QR codes.'}
@@ -543,14 +654,22 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs pt-1">
                 <a
                   href="mailto:mrf.corb@gmail.com"
-                  className="text-[#F0D58A] hover:text-white transition-colors"
+                  className={`transition-colors ${
+                    isLightLanding
+                      ? 'text-[#8A5D12] hover:text-[#0B1221]'
+                      : 'text-[#F0D58A] hover:text-white'
+                  }`}
                   dir="ltr"
                 >
                   mrf.corb@gmail.com
                 </a>
                 <a
                   href={`tel:${contactPhone.tel}`}
-                  className="text-[#F0D58A] hover:text-white transition-colors font-mono"
+                  className={`transition-colors font-mono ${
+                    isLightLanding
+                      ? 'text-[#8A5D12] hover:text-[#0B1221]'
+                      : 'text-[#F0D58A] hover:text-white'
+                  }`}
                   dir="ltr"
                 >
                   {contactPhone.display}
@@ -560,95 +679,133 @@ export default function App() {
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-8 sm:gap-14 text-xs">
               <div className="space-y-2.5">
-                <h2 className="text-xs font-bold text-[#E8EDF5]">
+                <h2
+                  className={`text-xs font-bold ${
+                    isLightLanding ? 'text-[#0B1221]' : 'text-[#E8EDF5]'
+                  }`}
+                >
                   {locale === 'ar' ? 'المنتج' : 'Product'}
                 </h2>
                 <button
                   type="button"
                   onClick={() => scrollToSection('capabilities-section')}
-                  className="block hover:text-white transition-colors cursor-pointer"
+                  className={`block transition-colors cursor-pointer ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {t.navFeatures}
                 </button>
                 <button
                   type="button"
                   onClick={() => scrollToSection('how-it-works-section')}
-                  className="block hover:text-white transition-colors cursor-pointer"
+                  className={`block transition-colors cursor-pointer ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {locale === 'ar' ? 'كيف يعمل' : 'How it works'}
                 </button>
                 <button
                   type="button"
                   onClick={() => scrollToSection('pricing-section')}
-                  className="block hover:text-white transition-colors cursor-pointer"
+                  className={`block transition-colors cursor-pointer ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {t.navPricing}
                 </button>
               </div>
 
               <div className="space-y-2.5">
-                <h2 className="text-xs font-bold text-[#E8EDF5]">
+                <h2
+                  className={`text-xs font-bold ${
+                    isLightLanding ? 'text-[#0B1221]' : 'text-[#E8EDF5]'
+                  }`}
+                >
                   {locale === 'ar' ? 'الشركة والقانونية' : 'Company & Legal'}
                 </h2>
                 <a
                   href="/about"
                   onClick={(e) => handleInternalAnchorClick(e, '/about')}
-                  className="block hover:text-white transition-colors"
+                  className={`block transition-colors ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {locale === 'ar' ? 'عن المنصة' : 'About'}
                 </a>
                 <a
                   href="/contact"
                   onClick={(e) => handleInternalAnchorClick(e, '/contact')}
-                  className="block hover:text-white transition-colors"
+                  className={`block transition-colors ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {locale === 'ar' ? 'تواصل معنا' : 'Contact'}
                 </a>
                 <a
                   href="/terms"
                   onClick={(e) => handleInternalAnchorClick(e, '/terms')}
-                  className="block hover:text-white transition-colors"
+                  className={`block transition-colors ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {locale === 'ar' ? 'الشروط والأحكام' : 'Terms of Service'}
                 </a>
                 <a
                   href="/privacy"
                   onClick={(e) => handleInternalAnchorClick(e, '/privacy')}
-                  className="block hover:text-white transition-colors"
+                  className={`block transition-colors ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {locale === 'ar' ? 'سياسة الخصوصية' : 'Privacy Policy'}
                 </a>
               </div>
 
               <div className="space-y-2.5">
-                <h2 className="text-xs font-bold text-[#E8EDF5]">
+                <h2
+                  className={`text-xs font-bold ${
+                    isLightLanding ? 'text-[#0B1221]' : 'text-[#E8EDF5]'
+                  }`}
+                >
                   {locale === 'ar' ? 'اكتشف والحساب' : 'Explore & Account'}
                 </h2>
                 <a
                   href="/@mrfcorb"
                   onClick={(e) => handleInternalAnchorClick(e, '/@mrfcorb')}
-                  className="block hover:text-white transition-colors"
+                  className={`block transition-colors ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {locale === 'ar' ? 'مثال حي (@mrfcorb)' : 'Live demo (@mrfcorb)'}
                 </a>
                 <button
                   type="button"
                   onClick={() => scrollToSection('auth-section')}
-                  className="block hover:text-white transition-colors cursor-pointer"
+                  className={`block transition-colors cursor-pointer ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {locale === 'ar' ? 'تسجيل الدخول' : 'Log in'}
                 </button>
                 <button
                   type="button"
                   onClick={() => scrollToSection('auth-section')}
-                  className="block hover:text-white transition-colors cursor-pointer"
+                  className={`block transition-colors cursor-pointer ${
+                    isLightLanding ? 'hover:text-[#0B1221]' : 'hover:text-white'
+                  }`}
                 >
                   {locale === 'ar' ? 'إنشاء حساب' : 'Create account'}
                 </button>
               </div>
             </div>
           </div>
-          <div className="max-w-7xl mx-auto mt-8 pt-6 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#7D8BA1]">
+          <div
+            className={`max-w-7xl mx-auto mt-8 pt-6 border-t flex flex-wrap items-center justify-between gap-3 text-[11px] ${
+              isLightLanding
+                ? 'border-[#ECEAE3] text-slate-500'
+                : 'border-white/[0.06] text-[#7D8BA1]'
+            }`}
+          >
             <span>© {new Date().getFullYear()} MRF-QR</span>
             <span>
               {locale === 'ar'

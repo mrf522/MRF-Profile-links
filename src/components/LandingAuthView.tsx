@@ -46,11 +46,13 @@ interface LandingAuthViewProps {
   onAuthenticated: (token: string, summary: UserSummary) => void;
   onOpenDemo?: () => void;
   landingTheme?: LandingTheme;
+  colorMode?: 'dark' | 'light';
   otpConfig?: OtpPublicConfig | null;
 }
 
 export function LandingAuthView(props: LandingAuthViewProps) {
-  if (props.landingTheme === 'classic_light') {
+  const effectiveMode = props.colorMode ?? (props.landingTheme === 'classic_light' ? 'light' : 'dark');
+  if (props.landingTheme === 'classic_light' && !props.colorMode) {
     return (
       <ClassicLandingView
         locale={props.locale}
@@ -69,6 +71,7 @@ export function LandingAuthView(props: LandingAuthViewProps) {
       plans={props.plans}
       packages={props.packages}
       otpConfig={props.otpConfig}
+      isLight={effectiveMode === 'light'}
       onAuthenticated={props.onAuthenticated}
       onOpenDemo={props.onOpenDemo}
     />
@@ -80,9 +83,10 @@ function ObsidianLandingView({
   plans = [],
   packages = [],
   otpConfig: initialOtpConfig,
+  isLight = false,
   onAuthenticated,
   onOpenDemo,
-}: Omit<LandingAuthViewProps, 'landingTheme'>) {
+}: Omit<LandingAuthViewProps, 'landingTheme' | 'colorMode'> & { isLight?: boolean }) {
   const safePlans = Array.isArray(plans) ? plans : [];
   const safePackages = Array.isArray(packages) ? packages : [];
   const isAr = locale === 'ar';
@@ -297,22 +301,28 @@ function ObsidianLandingView({
   };
 
   return (
-    <div className="mrf-landing relative overflow-x-clip">
+    <div className={`mrf-landing ${isLight ? 'mrf-landing-light' : ''} relative overflow-x-clip`}>
       {/* Ambient glowing orbs & subtle architectural grid */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
         <div
-          className="mrf-orb-drift absolute -top-28 -end-20 w-[620px] h-[620px] rounded-full opacity-75"
+          className={`mrf-orb-drift absolute -top-28 -end-20 w-[620px] h-[620px] rounded-full ${
+            isLight ? 'opacity-65' : 'opacity-75'
+          }`}
           style={{
-            background:
-              'radial-gradient(circle at 30% 30%, rgba(215, 180, 106, 0.2), rgba(215, 180, 106, 0) 68%)',
+            background: isLight
+              ? 'radial-gradient(circle at 30% 30%, rgba(198, 151, 73, 0.16), rgba(198, 151, 73, 0) 68%)'
+              : 'radial-gradient(circle at 30% 30%, rgba(215, 180, 106, 0.2), rgba(215, 180, 106, 0) 68%)',
           }}
         />
         <div
-          className="mrf-orb-drift absolute top-[28%] -start-28 w-[520px] h-[520px] rounded-full opacity-70"
+          className={`mrf-orb-drift absolute top-[28%] -start-28 w-[520px] h-[520px] rounded-full ${
+            isLight ? 'opacity-60' : 'opacity-70'
+          }`}
           style={{
             animationDelay: '-6s',
-            background:
-              'radial-gradient(circle at 40% 40%, rgba(80, 130, 255, 0.16), rgba(80, 130, 255, 0) 70%)',
+            background: isLight
+              ? 'radial-gradient(circle at 40% 40%, rgba(59, 111, 245, 0.1), rgba(59, 111, 245, 0) 70%)'
+              : 'radial-gradient(circle at 40% 40%, rgba(80, 130, 255, 0.16), rgba(80, 130, 255, 0) 70%)',
           }}
         />
         <div className="mrf-grid-pattern absolute inset-0" />
@@ -337,8 +347,9 @@ function ObsidianLandingView({
                       onError={() => setBadgeImgError(true)}
                       className="relative z-10 w-full h-auto object-contain block"
                       style={{
-                        filter:
-                          'drop-shadow(0 10px 20px rgba(0,0,0,0.45)) drop-shadow(0 0 14px rgba(0,210,255,0.28)) saturate(1.08)',
+                        filter: isLight
+                          ? 'drop-shadow(0 10px 18px rgba(11,18,33,0.22)) drop-shadow(0 0 10px rgba(198,151,73,0.24)) saturate(1.06)'
+                          : 'drop-shadow(0 10px 20px rgba(0,0,0,0.45)) drop-shadow(0 0 14px rgba(0,210,255,0.28)) saturate(1.08)',
                       }}
                     />
                     <img
@@ -352,10 +363,18 @@ function ObsidianLandingView({
                 )}
 
                 <div className="space-y-1.5 min-w-0">
-                  <div className="text-xs font-bold tracking-wide text-[#F0DCA0]">
+                  <div
+                    className={`text-xs font-bold tracking-wide ${
+                      isLight ? 'text-[#8A5D12]' : 'text-[#F0DCA0]'
+                    }`}
+                  >
                     {isAr ? 'هوية رقمية أذكى · MRF-QR' : 'A smarter digital identity · MRF-QR'}
                   </div>
-                  <p className="text-xs sm:text-[13px] text-[#9EB0CA] leading-relaxed">
+                  <p
+                    className={`text-xs sm:text-[13px] leading-relaxed ${
+                      isLight ? 'text-slate-600' : 'text-[#9EB0CA]'
+                    }`}
+                  >
                     {isAr
                       ? 'صفحة روابط حيوية، بطاقة عمل vCard، ورموز QR ديناميكية لملفات PDF في منصة واحدة.'
                       : 'Link-in-bio hub, digital vCard, and dynamic PDF QR codes unified in one platform.'}
@@ -364,7 +383,9 @@ function ObsidianLandingView({
               </div>
 
               <h1
-                className={`text-4xl sm:text-5xl xl:text-[56px] font-extrabold leading-[1.18] text-[#F5F7FB] [text-wrap:balance] ${
+                className={`text-4xl sm:text-5xl xl:text-[56px] font-extrabold leading-[1.18] [text-wrap:balance] ${
+                  isLight ? 'text-[#0B1221]' : 'text-[#F5F7FB]'
+                } ${
                   isAr ? 'mrf-hero-headline-ar tracking-normal' : 'tracking-tight leading-[1.12]'
                 }`}
               >
@@ -381,7 +402,11 @@ function ObsidianLandingView({
                 )}
               </h1>
 
-              <p className="text-[15px] sm:text-base text-[#C5CFDE] leading-[1.8] max-w-xl">
+              <p
+                className={`text-[15px] sm:text-base leading-[1.8] max-w-xl ${
+                  isLight ? 'text-slate-600' : 'text-[#C5CFDE]'
+                }`}
+              >
                 {isAr
                   ? 'اطبع رمز QR مرة واحدة لبطاقات العمل أو القوائم أو الكتالوجات — وحدّث محتواه وملفات PDF في أي وقت مع تحليلات مسح ونقرات حقيقية دون إعادة طباعة.'
                   : 'Print your QR once for business cards, menus, or brochures — and update links or PDF files anytime with real scan and click analytics and zero reprinting.'}
@@ -401,9 +426,17 @@ function ObsidianLandingView({
                 <button
                   type="button"
                   onClick={handleOpenDemo}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold text-[#F5F7FB] border border-white/20 hover:border-[#D7B46A]/50 hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className={`inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isLight
+                      ? 'text-[#0B1221] bg-white border-[#D6D2C6] hover:border-[#966B1D] hover:bg-[#FAF6EC] shadow-xs'
+                      : 'text-[#F5F7FB] border-white/20 hover:border-[#D7B46A]/50 hover:bg-white/[0.05]'
+                  }`}
                 >
-                  <Play className="w-4 h-4 text-[#D7B46A] fill-[#D7B46A]" />
+                  <Play
+                    className={`w-4 h-4 ${
+                      isLight ? 'text-[#966B1D] fill-[#966B1D]' : 'text-[#D7B46A] fill-[#D7B46A]'
+                    }`}
+                  />
                   <span>{isAr ? 'شاهد عرضاً حياً' : 'View a live demo'}</span>
                 </button>
               </div>
@@ -436,30 +469,55 @@ function ObsidianLandingView({
                     key={item.mono}
                     type="button"
                     onClick={() => scrollToSection(item.target)}
-                    className="text-start rounded-xl p-3.5 border border-white/[0.09] bg-[#121D33]/80 hover:border-[#D7B46A]/45 transition-colors cursor-pointer"
+                    className={`text-start rounded-xl p-3.5 border transition-colors cursor-pointer ${
+                      isLight
+                        ? 'border-[#E2DFD5] bg-white/95 hover:border-[#C69749] shadow-[0_6px_18px_-8px_rgba(11,18,33,0.08)]'
+                        : 'border-white/[0.09] bg-[#121D33]/80 hover:border-[#D7B46A]/45'
+                    }`}
                   >
                     <div
-                      className="text-xs font-mono font-semibold text-[#F0D58A] mb-1 truncate"
+                      className={`text-xs font-mono font-semibold mb-1 truncate ${
+                        isLight ? 'text-[#8A5D12]' : 'text-[#F0D58A]'
+                      }`}
                       dir="ltr"
                     >
                       {item.mono}
                     </div>
-                    <div className="text-xs sm:text-[13px] font-bold text-white truncate">
+                    <div
+                      className={`text-xs sm:text-[13px] font-bold truncate ${
+                        isLight ? 'text-[#0B1221]' : 'text-white'
+                      }`}
+                    >
                       {item.title}
                     </div>
-                    <div className="text-[11px] text-[#9EB0CA] truncate mt-0.5">{item.sub}</div>
+                    <div
+                      className={`text-[11px] truncate mt-0.5 ${
+                        isLight ? 'text-slate-500' : 'text-[#9EB0CA]'
+                      }`}
+                    >
+                      {item.sub}
+                    </div>
                   </button>
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs font-medium text-[#B8C5D9]">
+              <div
+                className={`flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs font-medium ${
+                  isLight ? 'text-slate-700' : 'text-[#B8C5D9]'
+                }`}
+              >
                 {[
                   isAr ? 'لا يحتاج تطبيق للمسح' : 'No app needed to scan',
                   isAr ? 'المسح مجاني دائماً' : 'Free scanning, always',
                   isAr ? 'ملصقات QR جاهزة للطباعة' : 'Print-ready QR frames',
                 ].map((benefit) => (
                   <span key={benefit} className="inline-flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-[#6EE7A8] shrink-0" strokeWidth={2.5} />
+                    <Check
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isLight ? 'text-emerald-600' : 'text-[#6EE7A8]'
+                      }`}
+                      strokeWidth={2.5}
+                    />
                     <span>{benefit}</span>
                   </span>
                 ))}
@@ -484,8 +542,9 @@ function ObsidianLandingView({
                 style={{
                   background:
                     'linear-gradient(180deg, #6B7280 0%, #3A3F48 6%, #1B1F27 45%, #2A2F39 100%)',
-                  boxShadow:
-                    '0 28px 70px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.16), inset 0 0 0 1px rgba(255,255,255,0.1)',
+                  boxShadow: isLight
+                    ? '0 28px 60px -12px rgba(11,18,33,0.28), 0 0 0 1px rgba(11,18,33,0.12), inset 0 0 0 1px rgba(255,255,255,0.15)'
+                    : '0 28px 70px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.16), inset 0 0 0 1px rgba(255,255,255,0.1)',
                 }}
               >
                 <div
@@ -532,13 +591,25 @@ function ObsidianLandingView({
           BAND 2: "ONE QR, EVERY SURFACE" CREATIVE SHOWCASE GALLERY
       ================================================================ */}
       <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0D1628]/80 p-5 sm:p-6">
+        <div
+          className={`rounded-2xl border p-5 sm:p-6 ${
+            isLight
+              ? 'border-[#E2DFD5] bg-white/95 shadow-[0_14px_38px_-18px_rgba(11,18,33,0.1)]'
+              : 'border-white/[0.08] bg-[#0D1628]/80'
+          }`}
+        >
           <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
             <div>
-              <div className="text-xs font-bold text-[#D7B46A]">
+              <div
+                className={`text-xs font-bold ${isLight ? 'text-[#8A5D12]' : 'text-[#D7B46A]'}`}
+              >
                 {isAr ? 'رمز واحد، لكل الاستخدامات' : 'One QR, every surface'}
               </div>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5">
+              <h2
+                className={`text-xl sm:text-2xl font-extrabold mt-0.5 ${
+                  isLight ? 'text-[#0B1221]' : 'text-white'
+                }`}
+              >
                 {isAr
                   ? 'مصمم للطباعة اليومية والمشاركة الرقمية.'
                   : 'Designed for real-world print and digital sharing.'}
@@ -547,7 +618,9 @@ function ObsidianLandingView({
             <button
               type="button"
               onClick={() => scrollToAuth('register')}
-              className="text-xs font-bold text-[#F0D58A] hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className={`text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                isLight ? 'text-[#8A5D12] hover:text-[#0B1221]' : 'text-[#F0D58A] hover:text-white'
+              }`}
             >
               <span>{isAr ? 'افتح استوديو الملصقات' : 'Open QR poster studio'}</span>
               <DirArrow className="w-3.5 h-3.5" />
@@ -562,7 +635,11 @@ function ObsidianLandingView({
               viewport={{ once: true, amount: 0.2 }}
               whileHover={prefersReducedMotion ? undefined : { y: -4, scale: 1.015 }}
               transition={{ duration: 0.36, delay: 0, ease: [0.22, 1, 0.36, 1] }}
-              className="group rounded-xl p-4 bg-[#F8F7F4] text-[#0F172A] flex flex-col justify-between gap-3 border border-[#DFDCD2]/40 hover:border-[#966B1D]/70 hover:shadow-[0_14px_30px_rgba(0,0,0,0.28)] transition-[border-color,box-shadow] duration-300"
+              className={`group rounded-xl p-4 text-[#0F172A] flex flex-col justify-between gap-3 border transition-[border-color,box-shadow] duration-300 ${
+                isLight
+                  ? 'bg-[#F7F4EC] border-[#DFDCD2] hover:border-[#966B1D]/70 hover:shadow-[0_14px_28px_-12px_rgba(11,18,33,0.14)]'
+                  : 'bg-[#F8F7F4] border-[#DFDCD2]/40 hover:border-[#966B1D]/70 hover:shadow-[0_14px_30px_rgba(0,0,0,0.28)]'
+              }`}
             >
               <div className="flex items-center justify-between text-[11px] font-bold text-[#966B1D]">
                 <span className="inline-flex items-center gap-1.5">
@@ -595,7 +672,7 @@ function ObsidianLandingView({
               viewport={{ once: true, amount: 0.2 }}
               whileHover={prefersReducedMotion ? undefined : { y: -4, scale: 1.015 }}
               transition={{ duration: 0.36, delay: 0.07, ease: [0.22, 1, 0.36, 1] }}
-              className="group rounded-xl p-4 text-white flex flex-col justify-between gap-3 border border-[#D7B46A]/45 hover:border-[#F0D58A]/85 hover:shadow-[0_14px_30px_rgba(215,180,106,0.16)] transition-[border-color,box-shadow] duration-300"
+              className="group rounded-xl p-4 text-white flex flex-col justify-between gap-3 border border-[#D7B46A]/45 hover:border-[#F0D58A]/85 hover:shadow-[0_14px_30px_rgba(215,180,106,0.18)] transition-[border-color,box-shadow] duration-300"
               style={{
                 background: 'linear-gradient(135deg, #0B1221 0%, #192642 100%)',
               }}
@@ -629,9 +706,17 @@ function ObsidianLandingView({
               viewport={{ once: true, amount: 0.2 }}
               whileHover={prefersReducedMotion ? undefined : { y: -4, scale: 1.015 }}
               transition={{ duration: 0.36, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              className="group rounded-xl p-4 bg-[#142038] text-white flex flex-col justify-between gap-3 border border-white/[0.1] hover:border-[#93B4FF]/60 hover:shadow-[0_14px_30px_rgba(0,0,0,0.3)] transition-[border-color,box-shadow] duration-300"
+              className={`group rounded-xl p-4 flex flex-col justify-between gap-3 border transition-[border-color,box-shadow] duration-300 ${
+                isLight
+                  ? 'bg-[#F0F4FF] text-[#0B1221] border-[#C9D8FF] hover:border-[#3B6FF5]/70 hover:shadow-[0_14px_28px_-12px_rgba(37,84,217,0.16)]'
+                  : 'bg-[#142038] text-white border-white/[0.1] hover:border-[#93B4FF]/60 hover:shadow-[0_14px_30px_rgba(0,0,0,0.3)]'
+              }`}
             >
-              <div className="flex items-center justify-between text-[11px] font-bold text-[#93B4FF]">
+              <div
+                className={`flex items-center justify-between text-[11px] font-bold ${
+                  isLight ? 'text-[#2554D9]' : 'text-[#93B4FF]'
+                }`}
+              >
                 <span className="inline-flex items-center gap-1.5">
                   <Mail className="w-3.5 h-3.5" />
                   {isAr ? 'توقيع البريد' : 'Email Signature'}
@@ -639,14 +724,26 @@ function ObsidianLandingView({
                 <span className="font-mono">HTML</span>
               </div>
               <div className="flex items-center gap-3">
-                <div className="p-1 rounded-lg bg-white shrink-0 transition-transform duration-300 ease-out group-hover:scale-105 group-hover:shadow-md">
+                <div
+                  className={`p-1 rounded-lg bg-white shrink-0 transition-transform duration-300 ease-out group-hover:scale-105 group-hover:shadow-md ${
+                    isLight ? 'border border-[#C9D8FF]' : ''
+                  }`}
+                >
                   {renderQrThumb(false, 'w-14 h-14')}
                 </div>
                 <div className="min-w-0 space-y-0.5">
-                  <div className="text-xs font-bold text-white truncate">
+                  <div
+                    className={`text-xs font-bold truncate ${
+                      isLight ? 'text-[#0B1221]' : 'text-white'
+                    }`}
+                  >
                     {isAr ? 'نسخ بضغطة واحدة' : 'Copy-ready block'}
                   </div>
-                  <div className="text-[11px] text-[#9EB0CA] leading-snug">
+                  <div
+                    className={`text-[11px] leading-snug ${
+                      isLight ? 'text-slate-600' : 'text-[#9EB0CA]'
+                    }`}
+                  >
                     {isAr
                       ? 'متوافق مع Gmail و Outlook'
                       : 'Works in Gmail & Outlook'}
@@ -662,9 +759,17 @@ function ObsidianLandingView({
               viewport={{ once: true, amount: 0.2 }}
               whileHover={prefersReducedMotion ? undefined : { y: -4, scale: 1.015 }}
               transition={{ duration: 0.36, delay: 0.21, ease: [0.22, 1, 0.36, 1] }}
-              className="group rounded-xl p-4 bg-[#1A263D] text-white flex flex-col justify-between gap-3 border border-[#6EE7A8]/25 hover:border-[#6EE7A8]/70 hover:shadow-[0_14px_30px_rgba(0,0,0,0.3)] transition-[border-color,box-shadow] duration-300"
+              className={`group rounded-xl p-4 flex flex-col justify-between gap-3 border transition-[border-color,box-shadow] duration-300 ${
+                isLight
+                  ? 'bg-[#EEFBF4] text-[#0B1221] border-[#B6EBD0] hover:border-emerald-500/70 hover:shadow-[0_14px_28px_-12px_rgba(5,150,105,0.16)]'
+                  : 'bg-[#1A263D] text-white border-[#6EE7A8]/25 hover:border-[#6EE7A8]/70 hover:shadow-[0_14px_30px_rgba(0,0,0,0.3)]'
+              }`}
             >
-              <div className="flex items-center justify-between text-[11px] font-bold text-[#6EE7A8]">
+              <div
+                className={`flex items-center justify-between text-[11px] font-bold ${
+                  isLight ? 'text-emerald-700' : 'text-[#6EE7A8]'
+                }`}
+              >
                 <span className="inline-flex items-center gap-1.5">
                   <Package className="w-3.5 h-3.5" />
                   {isAr ? 'تغليف وكتالوجات' : 'Packaging & PDF'}
@@ -672,14 +777,22 @@ function ObsidianLandingView({
                 <span className="font-mono">SVG</span>
               </div>
               <div className="flex items-center gap-3">
-                <div className="p-1 rounded-lg border border-dashed border-[#6EE7A8]/60 bg-white shrink-0 transition-transform duration-300 ease-out group-hover:scale-105 group-hover:shadow-md">
+                <div
+                  className={`p-1 rounded-lg border border-dashed bg-white shrink-0 transition-transform duration-300 ease-out group-hover:scale-105 group-hover:shadow-md ${
+                    isLight ? 'border-emerald-400' : 'border-[#6EE7A8]/60'
+                  }`}
+                >
                   {renderQrThumb(false, 'w-14 h-14')}
                 </div>
                 <div className="min-w-0">
                   <div className="text-sm font-extrabold truncate">
                     {isAr ? 'دليل الاستخدام' : 'Product Guide'}
                   </div>
-                  <div className="text-[11px] text-[#B8C5D9] leading-snug mt-0.5">
+                  <div
+                    className={`text-[11px] leading-snug mt-0.5 ${
+                      isLight ? 'text-slate-600' : 'text-[#B8C5D9]'
+                    }`}
+                  >
                     {isAr
                       ? 'تصدير متجه بدقة طباعة'
                       : 'Crisp vector SVG export'}
@@ -703,19 +816,37 @@ function ObsidianLandingView({
           {/* Wide Card: Link-in-Bio Hub with Mini Link Stack */}
           <motion.div
             {...revealProps(0)}
-            className="lg:col-span-7 rounded-2xl p-6 border border-white/[0.08] grid grid-cols-1 sm:grid-cols-12 gap-6 items-center"
-            style={{
-              background: 'linear-gradient(180deg, rgba(24,36,59,0.9), rgba(16,25,42,0.94))',
-            }}
+            className={`lg:col-span-7 rounded-2xl p-6 border grid grid-cols-1 sm:grid-cols-12 gap-6 items-center ${
+              isLight
+                ? 'bg-white border-[#E2DFD5] shadow-[0_14px_34px_-18px_rgba(11,18,33,0.1)]'
+                : 'border-white/[0.08]'
+            }`}
+            style={
+              isLight
+                ? undefined
+                : {
+                    background: 'linear-gradient(180deg, rgba(24,36,59,0.9), rgba(16,25,42,0.94))',
+                  }
+            }
           >
             <div className="sm:col-span-7 space-y-3">
-              <div className="w-11 h-11 rounded-xl bg-[#D7B46A]/[0.12] border border-[#D7B46A]/25 text-[#F0D58A] flex items-center justify-center">
+              <div
+                className={`w-11 h-11 rounded-xl border flex items-center justify-center ${
+                  isLight
+                    ? 'bg-[#FBF6EB] border-[#E6D5A9] text-[#8A5D12]'
+                    : 'bg-[#D7B46A]/[0.12] border-[#D7B46A]/25 text-[#F0D58A]'
+                }`}
+              >
                 <Link2 className="w-5 h-5" />
               </div>
-              <h3 className="text-xl font-bold text-white">
+              <h3 className={`text-xl font-bold ${isLight ? 'text-[#0B1221]' : 'text-white'}`}>
                 {isAr ? 'صفحة رابط حيوي متكاملة' : 'Link-in-Bio Hub'}
               </h3>
-              <p className="text-sm text-[#B7C4D8] leading-relaxed">
+              <p
+                className={`text-sm leading-relaxed ${
+                  isLight ? 'text-slate-600' : 'text-[#B7C4D8]'
+                }`}
+              >
                 {isAr
                   ? 'صفحة عامة أنيقة على /@yourname لكل روابطك وحساباتك، ملفات PDF، ونموذج تواصل مباشر مع جدولة وتخصيص كامل للألوان والخطوط.'
                   : 'A polished public hub at /@yourname for your social links, PDFs, media embeds, and inquiry inbox — with full theme control and link scheduling.'}
@@ -723,7 +854,9 @@ function ObsidianLandingView({
               <button
                 type="button"
                 onClick={handleOpenDemo}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F0D58A] hover:text-white transition-colors cursor-pointer"
+                className={`inline-flex items-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  isLight ? 'text-[#8A5D12] hover:text-[#0B1221]' : 'text-[#F0D58A] hover:text-white'
+                }`}
               >
                 <span>{isAr ? 'استعرض صفحة حية (@mrfcorb)' : 'Inspect live page (@mrfcorb)'}</span>
                 <DirArrow className="w-3.5 h-3.5" />
@@ -733,16 +866,36 @@ function ObsidianLandingView({
             {/* Realistic Mini Link Preview Stack */}
             <div className="sm:col-span-5 space-y-2">
               {[
-                { Icon: Instagram, label: 'Instagram', accent: 'text-pink-400' },
-                { Icon: Phone, label: isAr ? 'اتصال مباشر' : 'Call Now', accent: 'text-violet-400' },
-                { Icon: MapPin, label: isAr ? 'موقعنا على الخريطة' : 'Google Maps', accent: 'text-sky-400' },
-                { Icon: FileText, label: isAr ? 'كتالوج PDF التفاعلي' : 'Interactive PDF', accent: 'text-[#F0D58A]' },
+                {
+                  Icon: Instagram,
+                  label: 'Instagram',
+                  accent: isLight ? 'text-pink-600' : 'text-pink-400',
+                },
+                {
+                  Icon: Phone,
+                  label: isAr ? 'اتصال مباشر' : 'Call Now',
+                  accent: isLight ? 'text-violet-600' : 'text-violet-400',
+                },
+                {
+                  Icon: MapPin,
+                  label: isAr ? 'موقعنا على الخريطة' : 'Google Maps',
+                  accent: isLight ? 'text-sky-600' : 'text-sky-400',
+                },
+                {
+                  Icon: FileText,
+                  label: isAr ? 'كتالوج PDF التفاعلي' : 'Interactive PDF',
+                  accent: isLight ? 'text-[#8A5D12]' : 'text-[#F0D58A]',
+                },
               ].map((link) => {
                 const Icon = link.Icon;
                 return (
                   <div
                     key={link.label}
-                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[#0D1628] border border-white/[0.08] text-xs font-semibold text-[#E8EDF5]"
+                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-xs font-semibold ${
+                      isLight
+                        ? 'bg-[#F8F7F4] border-[#E5E2D9] text-[#0B1221]'
+                        : 'bg-[#0D1628] border-white/[0.08] text-[#E8EDF5]'
+                    }`}
                   >
                     <Icon className={`w-4 h-4 shrink-0 ${link.accent}`} />
                     <span className="truncate">{link.label}</span>
@@ -755,32 +908,67 @@ function ObsidianLandingView({
           {/* Compact Card: Digital Business Card */}
           <motion.div
             {...revealProps(0.08)}
-            className="lg:col-span-5 rounded-2xl p-6 border border-white/[0.08] flex flex-col justify-between gap-4"
-            style={{
-              background: 'linear-gradient(180deg, rgba(24,36,59,0.9), rgba(16,25,42,0.94))',
-            }}
+            className={`lg:col-span-5 rounded-2xl p-6 border flex flex-col justify-between gap-4 ${
+              isLight
+                ? 'bg-white border-[#E2DFD5] shadow-[0_14px_34px_-18px_rgba(11,18,33,0.1)]'
+                : 'border-white/[0.08]'
+            }`}
+            style={
+              isLight
+                ? undefined
+                : {
+                    background: 'linear-gradient(180deg, rgba(24,36,59,0.9), rgba(16,25,42,0.94))',
+                  }
+            }
           >
             <div className="space-y-3">
-              <div className="w-11 h-11 rounded-xl bg-[#5B8CFF]/15 border border-[#5B8CFF]/30 text-[#93B4FF] flex items-center justify-center">
+              <div
+                className={`w-11 h-11 rounded-xl border flex items-center justify-center ${
+                  isLight
+                    ? 'bg-[#EFF4FF] border-[#C7D7FE] text-[#2554D9]'
+                    : 'bg-[#5B8CFF]/15 border-[#5B8CFF]/30 text-[#93B4FF]'
+                }`}
+              >
                 <Contact className="w-5 h-5" />
               </div>
-              <h3 className="text-xl font-bold text-white">
+              <h3 className={`text-xl font-bold ${isLight ? 'text-[#0B1221]' : 'text-white'}`}>
                 {isAr ? 'بطاقة عمل رقمية وتوقيع بريد' : 'Digital Business Card'}
               </h3>
-              <p className="text-sm text-[#B7C4D8] leading-relaxed">
+              <p
+                className={`text-sm leading-relaxed ${
+                  isLight ? 'text-slate-600' : 'text-[#B7C4D8]'
+                }`}
+              >
                 {isAr
                   ? 'يحفظ عملاؤك رقمك وبريدك وموقعك مباشرة في جهات الاتصال (vCard) بلمسة واحدة، مع توقيع HTML جاهز للنسخ في بريدك.'
                   : 'Visitors save your phone, email, and company straight to their contacts (.vcf) in one tap — plus a ready-to-paste HTML email signature.'}
               </p>
             </div>
-            <div className="rounded-xl p-3.5 bg-[#0D1628] border border-white/[0.08] flex items-center justify-between gap-3">
+            <div
+              className={`rounded-xl p-3.5 border flex items-center justify-between gap-3 ${
+                isLight
+                  ? 'bg-[#F8F7F4] border-[#E5E2D9]'
+                  : 'bg-[#0D1628] border-white/[0.08]'
+              }`}
+            >
               <div className="flex items-center gap-2.5 min-w-0">
-                <Globe className="w-4 h-4 text-[#D7B46A] shrink-0" />
+                <Globe
+                  className={`w-4 h-4 shrink-0 ${isLight ? 'text-[#8A5D12]' : 'text-[#D7B46A]'}`}
+                />
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-white truncate">
+                  <div
+                    className={`text-xs font-bold truncate ${
+                      isLight ? 'text-[#0B1221]' : 'text-white'
+                    }`}
+                  >
                     {isAr ? 'حفظ جهة الاتصال' : 'Save Contact Card'}
                   </div>
-                  <div className="text-[11px] font-mono text-[#9EB0CA]" dir="ltr">
+                  <div
+                    className={`text-[11px] font-mono ${
+                      isLight ? 'text-slate-500' : 'text-[#9EB0CA]'
+                    }`}
+                    dir="ltr"
+                  >
                     contact.vcf · One Tap
                   </div>
                 </div>
@@ -796,18 +984,27 @@ function ObsidianLandingView({
         <motion.div
           id="pdf-swap-section"
           {...revealProps(0.1)}
-          className="rounded-2xl p-6 border border-[#D7B46A]/30"
+          className={`rounded-2xl p-6 border ${
+            isLight
+              ? 'border-[#DEC995] shadow-[0_14px_34px_-16px_rgba(150,107,29,0.14)]'
+              : 'border-[#D7B46A]/30'
+          }`}
           style={{
-            background:
-              'linear-gradient(120deg, rgba(215, 180, 106, 0.08) 0%, rgba(16, 25, 42, 0.96) 55%)',
+            background: isLight
+              ? 'linear-gradient(120deg, #FFFDF7 0%, #F7F4EC 58%)'
+              : 'linear-gradient(120deg, rgba(215, 180, 106, 0.08) 0%, rgba(16, 25, 42, 0.96) 55%)',
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
             <div>
-              <div className="text-xs font-bold text-[#F0D58A]">
+              <div
+                className={`text-xs font-bold ${isLight ? 'text-[#8A5D12]' : 'text-[#F0D58A]'}`}
+              >
                 {isAr ? 'سحر رمز QR الديناميكي' : 'Dynamic PDF-to-QR routing'}
               </div>
-              <h3 className="text-xl font-bold text-white mt-0.5">
+              <h3
+                className={`text-xl font-bold mt-0.5 ${isLight ? 'text-[#0B1221]' : 'text-white'}`}
+              >
                 {isAr
                   ? 'اطبع الرمز مرة واحدة — وبدّل ملف PDF في أي وقت.'
                   : 'Print once — swap the PDF behind it anytime.'}
@@ -815,12 +1012,20 @@ function ObsidianLandingView({
             </div>
 
             {/* Interactive Version Toggle */}
-            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-black/30 border border-white/[0.1]">
+            <div
+              className={`inline-flex items-center gap-1 p-1 rounded-lg border ${
+                isLight ? 'bg-[#EFECE3] border-[#DFDCD2]' : 'bg-black/30 border-white/[0.1]'
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => setPdfVersion('v1')}
                 className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                  pdfVersion === 'v1' ? 'bg-white text-[#09111D]' : 'text-[#A8B3C7] hover:text-white'
+                  pdfVersion === 'v1'
+                    ? 'bg-white text-[#09111D] shadow-xs'
+                    : isLight
+                      ? 'text-slate-600 hover:text-[#0B1221]'
+                      : 'text-[#A8B3C7] hover:text-white'
                 }`}
               >
                 {isAr ? 'النسخة 1 (القديمة)' : 'Version 1 (Old)'}
@@ -829,7 +1034,11 @@ function ObsidianLandingView({
                 type="button"
                 onClick={() => setPdfVersion('v2')}
                 className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                  pdfVersion === 'v2' ? 'bg-[#D7B46A] text-[#09111D]' : 'text-[#A8B3C7] hover:text-white'
+                  pdfVersion === 'v2'
+                    ? 'bg-[#D7B46A] text-[#09111D] shadow-xs'
+                    : isLight
+                      ? 'text-slate-600 hover:text-[#0B1221]'
+                      : 'text-[#A8B3C7] hover:text-white'
                 }`}
               >
                 {isAr ? 'النسخة 2 (المحدّثة)' : 'Version 2 (Live)'}
@@ -839,25 +1048,49 @@ function ObsidianLandingView({
 
           <div className="grid grid-cols-1 md:grid-cols-11 gap-4 items-center">
             {/* Step A: Same Printed QR */}
-            <div className="md:col-span-4 rounded-xl p-4 bg-[#0D1628] border border-white/[0.1] flex items-center gap-4">
-              <div className="p-1.5 rounded-lg bg-white shrink-0">
+            <div
+              className={`md:col-span-4 rounded-xl p-4 border flex items-center gap-4 ${
+                isLight ? 'bg-white border-[#E2DFD5]' : 'bg-[#0D1628] border-white/[0.1]'
+              }`}
+            >
+              <div
+                className={`p-1.5 rounded-lg bg-white shrink-0 ${
+                  isLight ? 'border border-[#E5E2D9]' : ''
+                }`}
+              >
                 {renderQrThumb(false, 'w-16 h-16')}
               </div>
               <div className="min-w-0">
-                <div className="text-[11px] font-bold text-[#6EE7A8]">
+                <div
+                  className={`text-[11px] font-bold ${
+                    isLight ? 'text-emerald-700' : 'text-[#6EE7A8]'
+                  }`}
+                >
                   {isAr ? 'لا يتغير أبداً' : 'NEVER CHANGES'}
                 </div>
-                <div className="text-sm font-bold text-white mt-0.5">
+                <div
+                  className={`text-sm font-bold mt-0.5 ${
+                    isLight ? 'text-[#0B1221]' : 'text-white'
+                  }`}
+                >
                   {isAr ? 'رمز QR المطبوع' : 'Same Printed QR'}
                 </div>
-                <div className="text-[11px] text-[#9EB0CA] mt-0.5">
+                <div
+                  className={`text-[11px] mt-0.5 ${
+                    isLight ? 'text-slate-600' : 'text-[#9EB0CA]'
+                  }`}
+                >
                   {isAr ? 'على الطاولات والبطاقات والبروشورات' : 'On tables, cards & packaging'}
                 </div>
               </div>
             </div>
 
             {/* Connector */}
-            <div className="md:col-span-1 flex items-center justify-center text-[#F0D58A]">
+            <div
+              className={`md:col-span-1 flex items-center justify-center ${
+                isLight ? 'text-[#8A5D12]' : 'text-[#F0D58A]'
+              }`}
+            >
               <RefreshCw className="w-5 h-5" />
             </div>
 
@@ -865,25 +1098,40 @@ function ObsidianLandingView({
             <div
               className={`md:col-span-6 rounded-xl p-4 border transition-all flex items-center justify-between gap-4 ${
                 pdfVersion === 'v2'
-                  ? 'bg-[#13233D] border-[#D7B46A]/55'
-                  : 'bg-[#0D1628] border-white/[0.1]'
+                  ? isLight
+                    ? 'bg-[#FFF9EB] border-[#D7B46A]'
+                    : 'bg-[#13233D] border-[#D7B46A]/55'
+                  : isLight
+                    ? 'bg-white border-[#E2DFD5]'
+                    : 'bg-[#0D1628] border-white/[0.1]'
               }`}
             >
               <div className="flex items-center gap-3.5 min-w-0">
                 <div
                   className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${
                     pdfVersion === 'v2'
-                      ? 'bg-[#D7B46A]/20 text-[#F0D58A]'
-                      : 'bg-white/[0.06] text-[#9EB0CA]'
+                      ? isLight
+                        ? 'bg-[#D7B46A]/25 text-[#8A5D12]'
+                        : 'bg-[#D7B46A]/20 text-[#F0D58A]'
+                      : isLight
+                        ? 'bg-[#F4F1EA] text-slate-600'
+                        : 'bg-white/[0.06] text-[#9EB0CA]'
                   }`}
                 >
                   <FileText className="w-6 h-6" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm font-bold text-white truncate" dir="ltr">
+                  <div
+                    className={`text-sm font-bold truncate ${
+                      isLight ? 'text-[#0B1221]' : 'text-white'
+                    }`}
+                    dir="ltr"
+                  >
                     {pdfVersion === 'v2' ? 'menu-winter-2026.pdf' : 'menu-spring-2025.pdf'}
                   </div>
-                  <div className="text-xs text-[#A8B3C7] mt-0.5">
+                  <div
+                    className={`text-xs mt-0.5 ${isLight ? 'text-slate-600' : 'text-[#A8B3C7]'}`}
+                  >
                     {pdfVersion === 'v2'
                       ? isAr
                         ? 'محدّث الآن · الأسعار الجديدة تظهر فوراً لكل من يمسح'
@@ -896,7 +1144,13 @@ function ObsidianLandingView({
               </div>
               <span
                 className={`text-xs font-mono font-bold whitespace-nowrap shrink-0 ${
-                  pdfVersion === 'v2' ? 'text-[#6EE7A8]' : 'text-[#9EB0CA]'
+                  pdfVersion === 'v2'
+                    ? isLight
+                      ? 'text-emerald-700'
+                      : 'text-[#6EE7A8]'
+                    : isLight
+                      ? 'text-slate-500'
+                      : 'text-[#9EB0CA]'
                 }`}
               >
                 {pdfVersion === 'v2' ? (isAr ? 'مباشر' : 'LIVE') : isAr ? 'مؤرشف' : 'V1'}
@@ -946,16 +1200,37 @@ function ObsidianLandingView({
           ].map((step) => (
             <div
               key={step.num}
-              className="rounded-xl p-5 border border-white/[0.08] bg-[#101A2C]/85 flex flex-col gap-2"
+              className={`rounded-xl p-5 border flex flex-col gap-2 ${
+                isLight
+                  ? 'border-[#E2DFD5] bg-white shadow-[0_8px_22px_-14px_rgba(11,18,33,0.08)]'
+                  : 'border-white/[0.08] bg-[#101A2C]/85'
+              }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-mono tabular-nums text-xs font-bold text-[#F0D58A]">
+                <span
+                  className={`font-mono tabular-nums text-xs font-bold ${
+                    isLight ? 'text-[#8A5D12]' : 'text-[#F0D58A]'
+                  }`}
+                >
                   {step.num}
                 </span>
-                <span className="h-px flex-1 mx-3 bg-white/[0.08]" aria-hidden="true" />
+                <span
+                  className={`h-px flex-1 mx-3 ${
+                    isLight ? 'bg-[#E5E2D9]' : 'bg-white/[0.08]'
+                  }`}
+                  aria-hidden="true"
+                />
               </div>
-              <h3 className="text-base font-bold text-white">{step.title}</h3>
-              <p className="text-xs sm:text-[13px] text-[#A8B3C7] leading-relaxed">{step.desc}</p>
+              <h3 className={`text-base font-bold ${isLight ? 'text-[#0B1221]' : 'text-white'}`}>
+                {step.title}
+              </h3>
+              <p
+                className={`text-xs sm:text-[13px] leading-relaxed ${
+                  isLight ? 'text-slate-600' : 'text-[#A8B3C7]'
+                }`}
+              >
+                {step.desc}
+              </p>
             </div>
           ))}
         </div>
@@ -970,14 +1245,22 @@ function ObsidianLandingView({
       >
         <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
           <div>
-            <div className="text-xs font-bold text-[#D7B46A] mb-1">
+            <div
+              className={`text-xs font-bold mb-1 ${
+                isLight ? 'text-[#8A5D12]' : 'text-[#D7B46A]'
+              }`}
+            >
               {isAr ? 'أسعار بسيطة' : 'Simple pricing'}
             </div>
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+            <h2
+              className={`text-2xl sm:text-4xl font-extrabold tracking-tight ${
+                isLight ? 'text-[#0B1221]' : 'text-white'
+              }`}
+            >
               {isAr ? 'خطط تنمو معك.' : 'Plans that grow with you.'}
             </h2>
           </div>
-          <span className="text-xs text-[#A8B3C7]">
+          <span className={`text-xs ${isLight ? 'text-slate-600' : 'text-[#A8B3C7]'}`}>
             {isAr
               ? '1 رصيد = 1 ميجابايت PDF · المسح مجاني دائماً'
               : '1 credit = 1 MB PDF · Scanning is free forever'}
@@ -993,22 +1276,40 @@ function ObsidianLandingView({
                   key={plan.id}
                   className={`rounded-2xl p-6 flex flex-col justify-between border transition-transform duration-200 hover:-translate-y-1 ${
                     isFeatured
-                      ? 'border-[#D7B46A]/60 shadow-[0_18px_46px_rgba(215,180,106,0.12)]'
-                      : 'border-white/[0.08]'
+                      ? isLight
+                        ? 'border-2 border-[#C69749] shadow-[0_20px_44px_-16px_rgba(150,107,29,0.22)]'
+                        : 'border-[#D7B46A]/60 shadow-[0_18px_46px_rgba(215,180,106,0.12)]'
+                      : isLight
+                        ? 'border-[#E2DFD5] bg-white shadow-[0_10px_28px_-14px_rgba(11,18,33,0.08)]'
+                        : 'border-white/[0.08]'
                   }`}
-                  style={{
-                    background: isFeatured
-                      ? 'linear-gradient(180deg, rgba(42, 50, 58, 0.94), rgba(18, 27, 44, 0.98))'
-                      : 'linear-gradient(180deg, rgba(22, 34, 56, 0.92), rgba(14, 22, 37, 0.96))',
-                  }}
+                  style={
+                    isLight
+                      ? isFeatured
+                        ? { background: 'linear-gradient(180deg, #FFFDF7 0%, #FFFFFF 100%)' }
+                        : undefined
+                      : {
+                          background: isFeatured
+                            ? 'linear-gradient(180deg, rgba(42, 50, 58, 0.94), rgba(18, 27, 44, 0.98))'
+                            : 'linear-gradient(180deg, rgba(22, 34, 56, 0.92), rgba(14, 22, 37, 0.96))',
+                        }
+                  }
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-sm font-bold text-[#E2E8F0]">
+                      <span
+                        className={`text-sm font-bold ${
+                          isLight ? 'text-[#0B1221]' : 'text-[#E2E8F0]'
+                        }`}
+                      >
                         {isAr ? plan.nameAr : plan.nameEn}
                       </span>
                       {isFeatured && (
-                        <span className="text-[11px] font-bold text-[#F0D58A]">
+                        <span
+                          className={`text-[11px] font-bold ${
+                            isLight ? 'text-[#8A5D12]' : 'text-[#F0D58A]'
+                          }`}
+                        >
                           {isAr ? 'الأكثر شيوعاً' : 'Most popular'}
                         </span>
                       )}
@@ -1016,7 +1317,9 @@ function ObsidianLandingView({
 
                     <div className="flex items-baseline gap-1.5 tabular-nums mb-1.5">
                       <span
-                        className={`font-extrabold text-white ${
+                        className={`font-extrabold ${
+                          isLight ? 'text-[#0B1221]' : 'text-white'
+                        } ${
                           String(plan.currency || 'USD').toUpperCase() === 'IQD'
                             ? 'text-2xl sm:text-3xl'
                             : 'text-4xl'
@@ -1026,7 +1329,7 @@ function ObsidianLandingView({
                           compact: true,
                         })}
                       </span>
-                      <span className="text-xs text-[#A8B3C7]">
+                      <span className={`text-xs ${isLight ? 'text-slate-500' : 'text-[#A8B3C7]'}`}>
                         {plan.billingInterval === 'annual'
                           ? isAr
                             ? '/ سنة'
@@ -1041,13 +1344,25 @@ function ObsidianLandingView({
                       </span>
                     </div>
 
-                    <p className="text-xs sm:text-[13px] text-[#A8B3C7] leading-relaxed mb-5 min-h-[38px]">
+                    <p
+                      className={`text-xs sm:text-[13px] leading-relaxed mb-5 min-h-[38px] ${
+                        isLight ? 'text-slate-600' : 'text-[#A8B3C7]'
+                      }`}
+                    >
                       {isAr ? plan.descriptionAr : plan.descriptionEn}
                     </p>
 
-                    <ul className="space-y-2.5 text-xs sm:text-[13px] text-[#D7E0EE] mb-6">
+                    <ul
+                      className={`space-y-2.5 text-xs sm:text-[13px] mb-6 ${
+                        isLight ? 'text-slate-700' : 'text-[#D7E0EE]'
+                      }`}
+                    >
                       <li className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-[#F0D58A] mt-0.5 shrink-0" />
+                        <Check
+                          className={`w-4 h-4 mt-0.5 shrink-0 ${
+                            isLight ? 'text-[#966B1D]' : 'text-[#F0D58A]'
+                          }`}
+                        />
                         <span className="tabular-nums">
                           {isAr
                             ? `${plan.creditsPerCycle} رصيد شهري`
@@ -1055,7 +1370,11 @@ function ObsidianLandingView({
                         </span>
                       </li>
                       <li className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-[#F0D58A] mt-0.5 shrink-0" />
+                        <Check
+                          className={`w-4 h-4 mt-0.5 shrink-0 ${
+                            isLight ? 'text-[#966B1D]' : 'text-[#F0D58A]'
+                          }`}
+                        />
                         <span>
                           {isAr
                             ? 'صفحة روابط حيوية + بطاقة vCard'
@@ -1063,7 +1382,11 @@ function ObsidianLandingView({
                         </span>
                       </li>
                       <li className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-[#F0D58A] mt-0.5 shrink-0" />
+                        <Check
+                          className={`w-4 h-4 mt-0.5 shrink-0 ${
+                            isLight ? 'text-[#966B1D]' : 'text-[#F0D58A]'
+                          }`}
+                        />
                         <span className="tabular-nums">
                           {isAr
                             ? `ملفات PDF ديناميكية (حتى ${plan.maxPdfSizeMb} MB)`
@@ -1071,7 +1394,11 @@ function ObsidianLandingView({
                         </span>
                       </li>
                       <li className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-[#F0D58A] mt-0.5 shrink-0" />
+                        <Check
+                          className={`w-4 h-4 mt-0.5 shrink-0 ${
+                            isLight ? 'text-[#966B1D]' : 'text-[#F0D58A]'
+                          }`}
+                        />
                         <span>{isAr ? 'تحليلات المسح والنقرات' : 'Scan & click analytics'}</span>
                       </li>
                     </ul>
@@ -1083,7 +1410,9 @@ function ObsidianLandingView({
                     className={`w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                       isFeatured
                         ? 'text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 shadow-[0_10px_24px_rgba(59,111,245,0.3)]'
-                        : 'text-white border border-white/20 hover:border-white/40 hover:bg-white/[0.06]'
+                        : isLight
+                          ? 'text-[#0B1221] border border-[#D4D0C5] hover:border-[#0B1221] hover:bg-[#F8F7F4]'
+                          : 'text-white border border-white/20 hover:border-white/40 hover:bg-white/[0.06]'
                     }`}
                   >
                     {isFeatured
@@ -1102,13 +1431,23 @@ function ObsidianLandingView({
 
         {/* Compact Add-on Credit Packs Strip */}
         {safePackages.length > 0 && (
-          <div className="mt-5 rounded-2xl p-4 sm:p-5 border border-white/[0.08] bg-white/[0.02] flex flex-col lg:flex-row lg:items-center gap-4">
+          <div
+            className={`mt-5 rounded-2xl p-4 sm:p-5 border flex flex-col lg:flex-row lg:items-center gap-4 ${
+              isLight ? 'border-[#E2DFD5] bg-white' : 'border-white/[0.08] bg-white/[0.02]'
+            }`}
+          >
             <div className="lg:w-60 shrink-0">
-              <div className="text-sm font-bold text-white flex items-center gap-2">
-                <Info className="w-4 h-4 text-[#F0D58A] shrink-0" />
+              <div
+                className={`text-sm font-bold flex items-center gap-2 ${
+                  isLight ? 'text-[#0B1221]' : 'text-white'
+                }`}
+              >
+                <Info
+                  className={`w-4 h-4 shrink-0 ${isLight ? 'text-[#8A5D12]' : 'text-[#F0D58A]'}`}
+                />
                 <span>{isAr ? 'شحن رصيد إضافي' : 'Add-on credit packs'}</span>
               </div>
-              <p className="text-[11px] text-[#9EB0CA] mt-1">
+              <p className={`text-[11px] mt-1 ${isLight ? 'text-slate-600' : 'text-[#9EB0CA]'}`}>
                 {isAr
                   ? 'تُشحن فوراً عبر الرقم التسلسلي.'
                   : 'Top up instantly via serial number.'}
@@ -1118,10 +1457,22 @@ function ObsidianLandingView({
               {safePackages.map((pkg) => (
                 <div
                   key={pkg.id}
-                  className="rounded-xl px-3.5 py-3 border border-white/[0.08] bg-[#101A2B]/90 flex items-baseline justify-between gap-2 font-mono tabular-nums"
+                  className={`rounded-xl px-3.5 py-3 border flex items-baseline justify-between gap-2 font-mono tabular-nums ${
+                    isLight
+                      ? 'border-[#DFDCD2] bg-[#F8F7F4]'
+                      : 'border-white/[0.08] bg-[#101A2B]/90'
+                  }`}
                 >
-                  <span className="text-sm font-bold text-white">+{pkg.creditsAmount}</span>
-                  <span className="text-xs font-bold text-[#F0D58A] whitespace-nowrap">
+                  <span
+                    className={`text-sm font-bold ${isLight ? 'text-[#0B1221]' : 'text-white'}`}
+                  >
+                    +{pkg.creditsAmount}
+                  </span>
+                  <span
+                    className={`text-xs font-bold whitespace-nowrap ${
+                      isLight ? 'text-[#8A5D12]' : 'text-[#F0D58A]'
+                    }`}
+                  >
                     {formatPrice(pkg.priceCents, pkg.currency, isAr ? 'ar' : 'en', {
                       compact: true,
                     })}
@@ -1144,10 +1495,18 @@ function ObsidianLandingView({
           {/* LEFT: Compact Interactive FAQ Accordion */}
           <div className="lg:col-span-6 space-y-4">
             <div>
-              <div className="text-xs font-bold text-[#D7B46A] mb-1">
+              <div
+                className={`text-xs font-bold mb-1 ${
+                  isLight ? 'text-[#8A5D12]' : 'text-[#D7B46A]'
+                }`}
+              >
                 {isAr ? 'الأسئلة الشائعة' : 'FAQ'}
               </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              <h2
+                className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${
+                  isLight ? 'text-[#0B1221]' : 'text-white'
+                }`}
+              >
                 {isAr ? 'كل ما تحتاج معرفته قبل البدء.' : 'Answers before you start.'}
               </h2>
             </div>
@@ -1160,8 +1519,12 @@ function ObsidianLandingView({
                     key={item.q}
                     className={`rounded-xl border transition-colors ${
                       isOpen
-                        ? 'bg-[#131F36] border-[#D7B46A]/40'
-                        : 'bg-[#0E1728]/85 border-white/[0.08] hover:border-white/20'
+                        ? isLight
+                          ? 'bg-white border-[#C69749] shadow-sm'
+                          : 'bg-[#131F36] border-[#D7B46A]/40'
+                        : isLight
+                          ? 'bg-white/85 border-[#E2DFD5] hover:border-[#C69749]/60'
+                          : 'bg-[#0E1728]/85 border-white/[0.08] hover:border-white/20'
                     }`}
                   >
                     <button
@@ -1170,15 +1533,25 @@ function ObsidianLandingView({
                       aria-expanded={isOpen}
                       className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-start cursor-pointer"
                     >
-                      <span className="text-sm font-bold text-white">{item.q}</span>
-                      <ChevronDown
-                        className={`w-4 h-4 text-[#F0D58A] shrink-0 transition-transform ${
-                          isOpen ? 'rotate-180' : ''
+                      <span
+                        className={`text-sm font-bold ${
+                          isLight ? 'text-[#0B1221]' : 'text-white'
                         }`}
+                      >
+                        {item.q}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 shrink-0 transition-transform ${
+                          isLight ? 'text-[#8A5D12]' : 'text-[#F0D58A]'
+                        } ${isOpen ? 'rotate-180' : ''}`}
                       />
                     </button>
                     {isOpen && (
-                      <div className="px-4 pb-4 text-xs sm:text-[13px] text-[#B7C4D8] leading-relaxed">
+                      <div
+                        className={`px-4 pb-4 text-xs sm:text-[13px] leading-relaxed ${
+                          isLight ? 'text-slate-600' : 'text-[#B7C4D8]'
+                        }`}
+                      >
                         {item.a}
                       </div>
                     )}
@@ -1191,14 +1564,26 @@ function ObsidianLandingView({
           {/* RIGHT: Sleek Auth Card */}
           <div className="lg:col-span-6">
             <div
-              className="rounded-2xl p-6 sm:p-7 border border-[#D7B46A]/35 shadow-[0_22px_54px_rgba(0,0,0,0.45)]"
-              style={{
-                background:
-                  'linear-gradient(160deg, rgba(24, 34, 54, 0.96) 0%, rgba(12, 20, 35, 0.98) 100%)',
-              }}
+              className={`rounded-2xl p-6 sm:p-7 border ${
+                isLight
+                  ? 'bg-white border-[#DFDCD2] shadow-[0_22px_50px_-18px_rgba(11,18,33,0.14)]'
+                  : 'border-[#D7B46A]/35 shadow-[0_22px_54px_rgba(0,0,0,0.45)]'
+              }`}
+              style={
+                isLight
+                  ? undefined
+                  : {
+                      background:
+                        'linear-gradient(160deg, rgba(24, 34, 54, 0.96) 0%, rgba(12, 20, 35, 0.98) 100%)',
+                    }
+              }
             >
               <div className="mb-5">
-                <h3 className="text-xl font-extrabold text-white">
+                <h3
+                  className={`text-xl font-extrabold ${
+                    isLight ? 'text-[#0B1221]' : 'text-white'
+                  }`}
+                >
                   {mode === 'register'
                     ? isAr
                       ? 'أنشئ صفحتك المجانية'
@@ -1207,7 +1592,7 @@ function ObsidianLandingView({
                       ? 'تسجيل الدخول إلى حسابك'
                       : 'Sign in to your dashboard'}
                 </h3>
-                <p className="text-xs text-[#9EB0CA] mt-1">
+                <p className={`text-xs mt-1 ${isLight ? 'text-slate-500' : 'text-[#9EB0CA]'}`}>
                   {isAr
                     ? 'لا يلزم بطاقة ائتمان · دعم كامل للعربية والإنجليزية'
                     : 'No credit card required · Full Arabic & English support'}
@@ -1216,7 +1601,11 @@ function ObsidianLandingView({
 
               {/* Segmented Tab Switch */}
               <div
-                className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/30 border border-white/[0.08] mb-5"
+                className={`grid grid-cols-2 gap-1 p-1 rounded-xl border mb-5 ${
+                  isLight
+                    ? 'bg-[#F4F1EA] border-[#E2DFD5]'
+                    : 'bg-black/30 border-white/[0.08]'
+                }`}
                 role="tablist"
               >
                 <button
@@ -1229,8 +1618,12 @@ function ObsidianLandingView({
                   }}
                   className={`py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                     mode === 'register'
-                      ? 'bg-[#D7B46A] text-[#09111D]'
-                      : 'text-[#A8B3C7] hover:text-white'
+                      ? isLight
+                        ? 'bg-[#0B1221] text-[#D7B46A]'
+                        : 'bg-[#D7B46A] text-[#09111D]'
+                      : isLight
+                        ? 'text-slate-600 hover:text-[#0B1221]'
+                        : 'text-[#A8B3C7] hover:text-white'
                   }`}
                 >
                   {isAr ? 'إنشاء حساب' : 'Create account'}
@@ -1245,8 +1638,12 @@ function ObsidianLandingView({
                   }}
                   className={`py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                     mode === 'login'
-                      ? 'bg-[#D7B46A] text-[#09111D]'
-                      : 'text-[#A8B3C7] hover:text-white'
+                      ? isLight
+                        ? 'bg-[#0B1221] text-[#D7B46A]'
+                        : 'bg-[#D7B46A] text-[#09111D]'
+                      : isLight
+                        ? 'text-slate-600 hover:text-[#0B1221]'
+                        : 'text-[#A8B3C7] hover:text-white'
                   }`}
                 >
                   {isAr ? 'تسجيل الدخول' : 'Sign in'}
@@ -1255,7 +1652,7 @@ function ObsidianLandingView({
 
               {mode === 'login' && otp.otpConfig.configured && (
                 <div className="flex items-center justify-between gap-2 mb-3 text-xs">
-                  <span className="text-[#9EB0CA]">
+                  <span className={isLight ? 'text-slate-500' : 'text-[#9EB0CA]'}>
                     {otp.loginMethod === 'otp'
                       ? isAr
                         ? 'دخول أو استعادة الحساب عبر واتساب / SMS'
@@ -1270,7 +1667,9 @@ function ObsidianLandingView({
                       setError(null);
                       otp.setLoginMethod(otp.loginMethod === 'otp' ? 'password' : 'otp');
                     }}
-                    className="font-bold text-[#D7B46A] hover:underline cursor-pointer whitespace-nowrap"
+                    className={`font-bold hover:underline cursor-pointer whitespace-nowrap ${
+                      isLight ? 'text-[#8A5D12]' : 'text-[#D7B46A]'
+                    }`}
                   >
                     {otp.loginMethod === 'otp'
                       ? isAr
@@ -1285,7 +1684,13 @@ function ObsidianLandingView({
 
               {mode === 'login' && otp.loginMethod === 'otp' && otp.otpConfig.configured ? (
                 <div className="space-y-3.5">
-                  <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-black/25 border border-white/[0.08]">
+                  <div
+                    className={`grid grid-cols-2 gap-1 p-1 rounded-lg border ${
+                      isLight
+                        ? 'bg-[#F4F1EA] border-[#E2DFD5]'
+                        : 'bg-black/25 border-white/[0.08]'
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => {
@@ -1295,8 +1700,12 @@ function ObsidianLandingView({
                       }}
                       className={`py-1.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
                         otp.otpLoginPurpose === 'login'
-                          ? 'bg-white/[0.12] text-white'
-                          : 'text-[#9EB0CA] hover:text-white'
+                          ? isLight
+                            ? 'bg-white text-[#0B1221] shadow-xs'
+                            : 'bg-white/[0.12] text-white'
+                          : isLight
+                            ? 'text-slate-600 hover:text-[#0B1221]'
+                            : 'text-[#9EB0CA] hover:text-white'
                       }`}
                     >
                       {isAr ? 'دخول برمز التحقق' : 'Sign in with code'}
@@ -1310,8 +1719,12 @@ function ObsidianLandingView({
                       }}
                       className={`py-1.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
                         otp.otpLoginPurpose === 'reset_password'
-                          ? 'bg-white/[0.12] text-white'
-                          : 'text-[#9EB0CA] hover:text-white'
+                          ? isLight
+                            ? 'bg-white text-[#0B1221] shadow-xs'
+                            : 'bg-white/[0.12] text-white'
+                          : isLight
+                            ? 'text-slate-600 hover:text-[#0B1221]'
+                            : 'text-[#9EB0CA] hover:text-white'
                       }`}
                     >
                       {isAr ? 'تعيين كلمة مرور جديدة' : 'Reset password'}
@@ -1321,7 +1734,9 @@ function ObsidianLandingView({
                   <div>
                     <label
                       htmlFor="auth-otp-login-phone"
-                      className="block text-xs font-semibold text-[#C5CFDE] mb-1"
+                      className={`block text-xs font-semibold mb-1 ${
+                        isLight ? 'text-slate-700' : 'text-[#C5CFDE]'
+                      }`}
                     >
                       {isAr ? 'رقم الهاتف الموثّق' : 'Verified phone number'}
                     </label>
@@ -1333,7 +1748,11 @@ function ObsidianLandingView({
                         value={otp.otpPhone}
                         onChange={(e) => otp.setOtpPhone(e.target.value)}
                         placeholder="07729298910 / 9647729298910"
-                        className="flex-1 min-w-0 px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
+                        className={`flex-1 min-w-0 px-3.5 py-2.5 text-sm rounded-lg border focus:outline-none ${
+                          isLight
+                            ? 'bg-[#F8F7F4] border-[#D4D0C5] text-[#0B1221] placeholder:text-slate-400 focus:bg-white focus:border-[#0B1221]'
+                            : 'bg-[#16223A] border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:border-[#D7B46A]'
+                        }`}
                       />
                       <button
                         type="button"
@@ -1361,8 +1780,18 @@ function ObsidianLandingView({
                   </div>
 
                   {otp.loginChallengeId && (
-                    <div className="space-y-3 rounded-xl p-3.5 bg-white/[0.04] border border-[#D7B46A]/35">
-                      <div className="text-[11px] text-[#E5C67E]">
+                    <div
+                      className={`space-y-3 rounded-xl p-3.5 border ${
+                        isLight
+                          ? 'bg-[#FBF6EB] border-[#D9AE57]'
+                          : 'bg-white/[0.04] border-[#D7B46A]/35'
+                      }`}
+                    >
+                      <div
+                        className={`text-[11px] font-medium ${
+                          isLight ? 'text-[#7A5410]' : 'text-[#E5C67E]'
+                        }`}
+                      >
                         {isAr
                           ? `أدخل الرمز المرسل عبر واتساب/SMS إلى ${otp.loginMaskedPhone}`
                           : `Enter the WhatsApp/SMS code sent to ${otp.loginMaskedPhone}`}
@@ -1375,7 +1804,11 @@ function ObsidianLandingView({
                         value={otp.loginOtpCode}
                         onChange={(e) => otp.setLoginOtpCode(e.target.value)}
                         placeholder="6-digit code"
-                        className="w-full px-3.5 py-2.5 text-sm font-mono tracking-widest rounded-lg bg-[#0D1628] border border-white/[0.15] text-white focus:outline-none focus:border-[#D7B46A]"
+                        className={`w-full px-3.5 py-2.5 text-sm font-mono tracking-widest rounded-lg border focus:outline-none ${
+                          isLight
+                            ? 'bg-white border-[#D4D0C5] text-[#0B1221] focus:border-[#0B1221]'
+                            : 'bg-[#0D1628] border-white/[0.15] text-white focus:border-[#D7B46A]'
+                        }`}
                       />
                       {otp.otpLoginPurpose === 'reset_password' && (
                         <input
@@ -1387,7 +1820,11 @@ function ObsidianLandingView({
                           placeholder={
                             isAr ? 'كلمة المرور الجديدة (8+ أحرف)' : 'New password (8+ chars)'
                           }
-                          className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#0D1628] border border-white/[0.15] text-white focus:outline-none focus:border-[#D7B46A]"
+                          className={`w-full px-3.5 py-2.5 text-sm rounded-lg border focus:outline-none ${
+                            isLight
+                              ? 'bg-white border-[#D4D0C5] text-[#0B1221] focus:border-[#0B1221]'
+                              : 'bg-[#0D1628] border-white/[0.15] text-white focus:border-[#D7B46A]'
+                          }`}
                         />
                       )}
                       <button
@@ -1414,7 +1851,11 @@ function ObsidianLandingView({
                   {error && (
                     <div
                       role="alert"
-                      className="p-3 rounded-lg bg-red-500/15 border border-red-400/35 text-xs font-medium text-red-200"
+                      className={`p-3 rounded-lg border text-xs font-medium ${
+                        isLight
+                          ? 'bg-red-50 border-red-200 text-red-700'
+                          : 'bg-red-500/15 border-red-400/35 text-red-200'
+                      }`}
                     >
                       {error}
                     </div>
@@ -1434,7 +1875,9 @@ function ObsidianLandingView({
                     <div>
                       <label
                         htmlFor="auth-full-name"
-                        className="block text-xs font-semibold text-[#C5CFDE] mb-1"
+                        className={`block text-xs font-semibold mb-1 ${
+                          isLight ? 'text-slate-700' : 'text-[#C5CFDE]'
+                        }`}
                       >
                         {isAr ? 'الاسم الكامل' : 'Full name'}
                       </label>
@@ -1445,17 +1888,23 @@ function ObsidianLandingView({
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder={isAr ? 'محمد رمزي' : 'Alex Morgan'}
-                        className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
+                        className={`w-full px-3.5 py-2.5 text-sm rounded-lg border focus:outline-none ${
+                          isLight
+                            ? 'bg-[#F8F7F4] border-[#D4D0C5] text-[#0B1221] placeholder:text-slate-400 focus:bg-white focus:border-[#0B1221]'
+                            : 'bg-[#16223A] border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:border-[#D7B46A]'
+                        }`}
                       />
                     </div>
                     <div>
                       <label
                         htmlFor="auth-phone"
-                        className="block text-xs font-semibold text-[#C5CFDE] mb-1"
+                        className={`block text-xs font-semibold mb-1 ${
+                          isLight ? 'text-slate-700' : 'text-[#C5CFDE]'
+                        }`}
                       >
                         {isAr ? 'رقم الهاتف' : 'Phone number'}
                         {otp.otpConfig.configured && otp.otpConfig.requiredOnRegister && (
-                          <span className="text-[#D7B46A] ms-1">*</span>
+                          <span className={`${isLight ? 'text-[#8A5D12]' : 'text-[#D7B46A]'} ms-1`}>*</span>
                         )}
                       </label>
                       <div className="flex gap-1.5">
@@ -1470,11 +1919,21 @@ function ObsidianLandingView({
                             otp.syncPhoneDraft(e.target.value);
                           }}
                           placeholder="0772 929 8910"
-                          className="flex-1 min-w-0 px-3 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
+                          className={`flex-1 min-w-0 px-3 py-2.5 text-sm rounded-lg border focus:outline-none ${
+                            isLight
+                              ? 'bg-[#F8F7F4] border-[#D4D0C5] text-[#0B1221] placeholder:text-slate-400 focus:bg-white focus:border-[#0B1221]'
+                              : 'bg-[#16223A] border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:border-[#D7B46A]'
+                          }`}
                         />
                         {otp.otpConfig.configured &&
                           (otp.verifiedPhoneToken ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-bold whitespace-nowrap shrink-0">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border text-[11px] font-bold whitespace-nowrap shrink-0 ${
+                                isLight
+                                  ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                                  : 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                              }`}
+                            >
                               <ShieldCheck className="w-3.5 h-3.5" />
                               <span>{isAr ? 'موثّق' : 'Verified'}</span>
                             </span>
@@ -1511,8 +1970,18 @@ function ObsidianLandingView({
                 )}
 
                 {mode === 'register' && otp.otpConfig.configured && otp.regChallengeId && !otp.verifiedPhoneToken && (
-                  <div className="rounded-xl p-3 bg-white/[0.04] border border-[#D7B46A]/40 space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#F0DCA0]">
+                  <div
+                    className={`rounded-xl p-3 border space-y-2 ${
+                      isLight
+                        ? 'bg-[#FBF6EB] border-[#D9AE57]'
+                        : 'bg-white/[0.04] border-[#D7B46A]/40'
+                    }`}
+                  >
+                    <div
+                      className={`flex items-center justify-between gap-2 text-[11px] font-medium ${
+                        isLight ? 'text-[#7A5410]' : 'text-[#F0DCA0]'
+                      }`}
+                    >
                       <span>
                         {isAr
                           ? `أدخل رمز واتساب/SMS المرسل إلى ${otp.regMaskedPhone}`
@@ -1528,7 +1997,11 @@ function ObsidianLandingView({
                         value={otp.regCode}
                         onChange={(e) => otp.setRegCode(e.target.value)}
                         placeholder={isAr ? 'رمز التحقق (6 أرقام)' : '6-digit code'}
-                        className="flex-1 min-w-0 px-3 py-2 text-sm font-mono tracking-widest rounded-lg bg-[#0D1628] border border-white/[0.15] text-white focus:outline-none focus:border-[#D7B46A]"
+                        className={`flex-1 min-w-0 px-3 py-2 text-sm font-mono tracking-widest rounded-lg border focus:outline-none ${
+                          isLight
+                            ? 'bg-white border-[#D4D0C5] text-[#0B1221] focus:border-[#0B1221]'
+                            : 'bg-[#0D1628] border-white/[0.15] text-white focus:border-[#D7B46A]'
+                        }`}
                       />
                       <button
                         type="button"
@@ -1550,8 +2023,12 @@ function ObsidianLandingView({
                   <div
                     className={`p-2.5 rounded-lg border text-[11px] font-medium ${
                       otp.regOtpError
-                        ? 'bg-red-500/15 border-red-400/35 text-red-200'
-                        : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                        ? isLight
+                          ? 'bg-red-50 border-red-200 text-red-700'
+                          : 'bg-red-500/15 border-red-400/35 text-red-200'
+                        : isLight
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                          : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
                     }`}
                   >
                     {otp.regOtpError || otp.regOtpNotice}
@@ -1562,7 +2039,9 @@ function ObsidianLandingView({
                   <div>
                     <label
                       htmlFor="auth-company"
-                      className="block text-xs font-semibold text-[#C5CFDE] mb-1"
+                      className={`block text-xs font-semibold mb-1 ${
+                        isLight ? 'text-slate-700' : 'text-[#C5CFDE]'
+                      }`}
                     >
                       {isAr ? 'اسم الشركة أو النشاط (اختياري)' : 'Company / brand (optional)'}
                     </label>
@@ -1572,7 +2051,11 @@ function ObsidianLandingView({
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
                       placeholder={isAr ? 'مثال: شركة النور' : 'e.g. Horizon Studio'}
-                      className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
+                      className={`w-full px-3.5 py-2.5 text-sm rounded-lg border focus:outline-none ${
+                        isLight
+                          ? 'bg-[#F8F7F4] border-[#D4D0C5] text-[#0B1221] placeholder:text-slate-400 focus:bg-white focus:border-[#0B1221]'
+                          : 'bg-[#16223A] border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:border-[#D7B46A]'
+                      }`}
                     />
                   </div>
                 )}
@@ -1581,7 +2064,9 @@ function ObsidianLandingView({
                   <div>
                     <label
                       htmlFor="auth-email"
-                      className="block text-xs font-semibold text-[#C5CFDE] mb-1"
+                      className={`block text-xs font-semibold mb-1 ${
+                        isLight ? 'text-slate-700' : 'text-[#C5CFDE]'
+                      }`}
                     >
                       {isAr ? 'البريد الإلكتروني' : 'Email address'}
                     </label>
@@ -1593,13 +2078,19 @@ function ObsidianLandingView({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@domain.com"
-                      className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
+                      className={`w-full px-3.5 py-2.5 text-sm rounded-lg border focus:outline-none ${
+                        isLight
+                          ? 'bg-[#F8F7F4] border-[#D4D0C5] text-[#0B1221] placeholder:text-slate-400 focus:bg-white focus:border-[#0B1221]'
+                          : 'bg-[#16223A] border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:border-[#D7B46A]'
+                      }`}
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="auth-password"
-                      className="block text-xs font-semibold text-[#C5CFDE] mb-1"
+                      className={`block text-xs font-semibold mb-1 ${
+                        isLight ? 'text-slate-700' : 'text-[#C5CFDE]'
+                      }`}
                     >
                       {isAr ? 'كلمة المرور' : 'Password'}
                     </label>
@@ -1612,7 +2103,11 @@ function ObsidianLandingView({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full px-3.5 py-2.5 text-sm rounded-lg bg-[#16223A] border border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:outline-none focus:border-[#D7B46A]"
+                      className={`w-full px-3.5 py-2.5 text-sm rounded-lg border focus:outline-none ${
+                        isLight
+                          ? 'bg-[#F8F7F4] border-[#D4D0C5] text-[#0B1221] placeholder:text-slate-400 focus:bg-white focus:border-[#0B1221]'
+                          : 'bg-[#16223A] border-white/[0.12] text-white placeholder:text-[#6B7A94] focus:border-[#D7B46A]'
+                      }`}
                     />
                   </div>
                 </div>
@@ -1620,7 +2115,11 @@ function ObsidianLandingView({
                 {error && (
                   <div
                     role="alert"
-                    className="p-3 rounded-lg bg-red-500/15 border border-red-400/35 text-xs font-medium text-red-200"
+                    className={`p-3 rounded-lg border text-xs font-medium ${
+                      isLight
+                        ? 'bg-red-50 border-red-200 text-red-700'
+                        : 'bg-red-500/15 border-red-400/35 text-red-200'
+                    }`}
                   >
                     {error}
                   </div>
@@ -1646,16 +2145,30 @@ function ObsidianLandingView({
 
                 {mode === 'login' && passkeySupported && (
                   <>
-                    <div className="flex items-center gap-3 py-0.5 text-[11px] text-[#7D8BA1]">
-                      <span className="h-px flex-1 bg-white/[0.1]" aria-hidden="true" />
+                    <div
+                      className={`flex items-center gap-3 py-0.5 text-[11px] ${
+                        isLight ? 'text-slate-500' : 'text-[#7D8BA1]'
+                      }`}
+                    >
+                      <span
+                        className={`h-px flex-1 ${isLight ? 'bg-[#E5E2D9]' : 'bg-white/[0.1]'}`}
+                        aria-hidden="true"
+                      />
                       <span>{isAr ? 'أو دخول سريع وآمن' : 'or quick biometric sign-in'}</span>
-                      <span className="h-px flex-1 bg-white/[0.1]" aria-hidden="true" />
+                      <span
+                        className={`h-px flex-1 ${isLight ? 'bg-[#E5E2D9]' : 'bg-white/[0.1]'}`}
+                        aria-hidden="true"
+                      />
                     </div>
                     <button
                       type="button"
                       disabled={loading || passkeyLoading}
                       onClick={handlePasskeyLogin}
-                      className="w-full py-3 px-5 rounded-xl text-sm font-bold text-[#F5E4B2] bg-white/[0.04] border border-[#D7B46A]/45 hover:bg-[#D7B46A]/15 hover:border-[#D7B46A] inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-all cursor-pointer"
+                      className={`w-full py-3 px-5 rounded-xl text-sm font-bold border inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-all cursor-pointer ${
+                        isLight
+                          ? 'text-[#0B1221] bg-[#FBF6EB] border-[#D9AE57] hover:bg-[#F4E6C5]'
+                          : 'text-[#F5E4B2] bg-white/[0.04] border-[#D7B46A]/45 hover:bg-[#D7B46A]/15 hover:border-[#D7B46A]'
+                      }`}
                     >
                       <Fingerprint className="w-4 h-4 shrink-0" />
                       <span>

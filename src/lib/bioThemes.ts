@@ -1,6 +1,7 @@
 import type {
   BioBackgroundEffect,
   BioBlockType,
+  BioButtonDesign,
   BioButtonStyle,
   BioCardShadow,
   BioLinkIconKey,
@@ -300,6 +301,21 @@ export const BIO_CARD_SHADOW_OPTIONS: BioCardShadowOptionMeta[] = [
   { id: 'elevated', labelAr: 'بارز عميق', labelEn: 'Elevated' },
   { id: 'hard', labelAr: 'حاد عصري', labelEn: 'Crisp Offset' },
   { id: 'glow', labelAr: 'توهج لوني', labelEn: 'Accent Glow' },
+];
+
+export interface BioButtonDesignOptionMeta {
+  id: BioButtonDesign;
+  labelAr: string;
+  labelEn: string;
+  descAr: string;
+  descEn: string;
+}
+
+export const BIO_BUTTON_DESIGN_OPTIONS: BioButtonDesignOptionMeta[] = [
+  { id: 'glass', labelAr: 'زجاجي فاخر', labelEn: 'Frosted Glass', descAr: 'شفاف بلمعة ناعمة', descEn: 'Subtle glass & bevel' },
+  { id: 'solid', labelAr: 'معبّأ صلب', labelEn: 'Solid Fill', descAr: 'سطح واضح ومتماسك', descEn: 'Crisp matte surface' },
+  { id: 'outline', labelAr: 'إطار أنيق', labelEn: 'Outline', descAr: 'حدود رفيعة وبسيطة', descEn: 'Minimal clean frame' },
+  { id: 'vibrant', labelAr: 'أيقونات ملونة', labelEn: 'Brand Icons', descAr: 'شعارات بألوانها الرسمية', descEn: 'Full-color brand tiles' },
 ];
 
 export interface BioBackgroundEffectMeta {

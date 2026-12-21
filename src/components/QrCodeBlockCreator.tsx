@@ -24,7 +24,7 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import type { LocaleCode } from '../types';
+import type { BioButtonDesign, LocaleCode } from '../types';
 import type { BioThemeConfig } from '../lib/bioThemes';
 import { LocationMapPicker } from './LocationMapPicker';
 
@@ -427,6 +427,7 @@ interface QrCodePayloadCardProps {
   payload: string;
   locale: LocaleCode;
   isHighlighted?: boolean;
+  buttonDesign?: BioButtonDesign;
   radiusClass: string;
   cardShadowCss: string;
   theme: BioThemeConfig;
@@ -439,6 +440,7 @@ export function QrCodePayloadCard({
   payload,
   locale,
   isHighlighted,
+  buttonDesign = 'glass',
   radiusClass,
   cardShadowCss,
   theme,
@@ -525,51 +527,121 @@ export function QrCodePayloadCard({
       : 'rgba(255,255,255,0.32)'
     : theme.cardBorder;
 
+  const isOutlineBtn = buttonDesign === 'outline';
+  const isSolidBtn = buttonDesign === 'solid';
+  const liveCardBg = isHighlighted
+    ? theme.accentBg
+    : isOutlineBtn
+      ? 'transparent'
+      : isSolidBtn
+        ? theme.surfaceBg
+        : theme.isDark
+          ? 'rgba(255, 255, 255, 0.048)'
+          : 'rgba(255, 255, 255, 0.9)';
+  const liveCardGradient = isHighlighted
+    ? 'linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(0,0,0,0.06) 100%)'
+    : isOutlineBtn || isSolidBtn
+      ? 'none'
+      : theme.isDark
+        ? 'linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.01) 100%)'
+        : 'linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(248,250,252,0.75) 100%)';
+  const liveBorder = isHighlighted
+    ? theme.accentBg
+    : isOutlineBtn
+      ? theme.isDark
+        ? 'rgba(255, 255, 255, 0.24)'
+        : 'rgba(15, 23, 42, 0.2)'
+      : isSolidBtn
+        ? theme.cardBorder
+        : theme.isDark
+          ? 'rgba(255, 255, 255, 0.1)'
+          : 'rgba(15, 23, 42, 0.08)';
+  const liveShadow = isHighlighted
+    ? theme.isDark
+      ? '0 18px 38px -10px rgba(0,0,0,0.82), 0 8px 18px -8px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.3), inset 0 -1px 0 rgba(0,0,0,0.2)'
+      : '0 16px 34px -10px rgba(15,23,42,0.34), 0 6px 14px -6px rgba(15,23,42,0.2), inset 0 1px 0 rgba(255,255,255,0.28)'
+    : isOutlineBtn
+      ? theme.isDark
+        ? '0 12px 28px -10px rgba(0,0,0,0.62), 0 4px 10px -4px rgba(0,0,0,0.4)'
+        : '0 10px 24px -10px rgba(15,23,42,0.16), 0 3px 8px -4px rgba(15,23,42,0.08)'
+      : isSolidBtn
+        ? cardShadowCss !== 'none'
+          ? cardShadowCss
+          : theme.isDark
+            ? '0 12px 28px -10px rgba(0,0,0,0.68)'
+            : '0 10px 24px -10px rgba(15,23,42,0.16)'
+        : theme.isDark
+          ? '0 14px 32px -10px rgba(0,0,0,0.78), 0 6px 14px -6px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.14)'
+          : '0 12px 28px -10px rgba(15,23,42,0.2), 0 4px 10px -4px rgba(15,23,42,0.1), inset 0 1px 0 rgba(255,255,255,0.92)';
+
   return (
     <div
-      className={`border overflow-hidden transition-all duration-200 ${radiusClass}`}
+      className={`bio-motion-card border overflow-hidden ${isOutlineBtn || isSolidBtn ? '' : 'backdrop-blur-md'} ${radiusClass}`}
       style={{
-        backgroundColor: cardBg,
-        borderColor: borderCol,
+        backgroundColor: liveCardBg,
+        backgroundImage: liveCardGradient,
+        borderColor: liveBorder,
         color: cardText,
-        boxShadow: cardShadowCss,
+        boxShadow: liveShadow,
       }}
     >
-      {/* Sleek collapsed row matching the rest of the live Bio page */}
+      {/* Refined collapsed row matching the live Bio button stack */}
       <button
         type="button"
         onClick={() => {
           setExpanded((v) => !v);
           onTrackClick?.();
         }}
-        className="w-full flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer text-start transition-opacity hover:opacity-95"
+        className="group w-full min-h-[64px] flex items-center gap-3 px-3.5 py-3 cursor-pointer text-center transition-opacity hover:opacity-98"
       >
         <span
-          className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
-          style={{ backgroundColor: iconBg, color: iconColor }}
+          className="w-11 h-11 rounded-[12px] border flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-[1.06]"
+          style={{
+            backgroundColor: isHighlighted ? 'rgba(0,0,0,0.12)' : iconBg,
+            color: iconColor,
+            borderColor: isHighlighted ? 'rgba(255,255,255,0.2)' : innerBorder,
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12)',
+          }}
         >
           <KindIcon className="w-5 h-5" strokeWidth={2} />
         </span>
 
-        <div className="flex-1 min-w-0">
-          <div className="text-[15px] font-semibold leading-snug truncate">{title}</div>
+        <div className="flex-1 min-w-0 text-center px-1">
           <div
-            className="text-xs truncate mt-0.5 opacity-80"
-            style={{ color: subText }}
+            className="text-[15px] font-semibold tracking-[-0.01em] leading-snug truncate"
+            style={{
+              textShadow:
+                theme.isDark && !isHighlighted ? '0 1px 4px rgba(0,0,0,0.45)' : undefined,
+            }}
           >
-            {subtitle || `${info.kindLabel}${info.summary ? ` • ${info.summary}` : ''}`}
+            {title}
           </div>
+          {subtitle && (
+            <div
+              className="text-[12px] truncate mt-0.5 opacity-65 font-normal"
+              style={{ color: subText }}
+            >
+              {subtitle}
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="w-11 h-11 flex items-center justify-center shrink-0">
           {!barcodeMode && qrDataUrl && !expanded ? (
-            <span className="w-11 h-11 rounded-lg bg-white p-0.5 flex items-center justify-center border border-black/10 shadow-xs">
-              <img src={qrDataUrl} alt="" className="w-full h-full object-contain rounded-[4px]" />
+            <span className="w-10 h-10 rounded-[10px] bg-white p-0.5 flex items-center justify-center border border-black/10 shadow-xs">
+              <img src={qrDataUrl} alt="" className="w-full h-full object-contain rounded-[6px]" />
             </span>
           ) : (
             <span
               className="w-8 h-8 rounded-full flex items-center justify-center"
-              style={{ backgroundColor: innerSurface, color: cardText }}
+              style={{
+                backgroundColor: isHighlighted
+                  ? 'rgba(0,0,0,0.12)'
+                  : theme.isDark
+                    ? 'rgba(255,255,255,0.06)'
+                    : 'rgba(15,23,42,0.05)',
+                color: cardText,
+              }}
             >
               {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </span>
@@ -660,10 +732,11 @@ export function QrCodePayloadCard({
                 target={info.openHref.startsWith('http') ? '_blank' : undefined}
                 rel="noopener noreferrer"
                 onClick={() => onTrackClick?.()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-opacity hover:opacity-90"
+                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-xs font-semibold transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.98]"
                 style={{
                   backgroundColor: isHighlighted ? theme.surfaceBg : theme.accentBg,
                   color: isHighlighted ? theme.textPrimary : theme.accentText,
+                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22)',
                 }}
               >
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -674,7 +747,7 @@ export function QrCodePayloadCard({
             <button
               type="button"
               onClick={() => void handleDownload()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-opacity hover:opacity-85"
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-xs font-semibold border cursor-pointer transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.98]"
               style={{
                 backgroundColor: innerSurface,
                 borderColor: innerBorder,
@@ -688,7 +761,7 @@ export function QrCodePayloadCard({
             <button
               type="button"
               onClick={() => void handleCopy(info.copyValue, 'main')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-opacity hover:opacity-85"
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-xs font-semibold border cursor-pointer transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.98]"
               style={{
                 backgroundColor: innerSurface,
                 borderColor: innerBorder,

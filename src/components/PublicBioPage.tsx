@@ -1,9 +1,12 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import {
   AlertTriangle,
   ArrowUpLeft,
   ArrowUpRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
   Download,
   Globe,
   Headphones,
@@ -13,14 +16,12 @@ import {
   MoreVertical,
   Play,
   Send,
-  Share2,
 } from 'lucide-react';
-import type { BioPublicPayload, LocaleCode } from '../types';
+import type { BioButtonDesign, BioPublicPayload, LocaleCode } from '../types';
 import { apiRequest } from '../lib/api';
 import { buildWhatsAppUrl } from '../lib/whatsapp';
 import {
   BIO_THEMES,
-  detectLinkIconKey,
   getButtonRadiusClass,
   getCardShadowValue,
   isSafeDisplayUrl,
@@ -135,10 +136,10 @@ function BioInquiryFormCard({
 
   return (
     <div
-      className={`border p-4 transition-shadow ${radiusClass}`}
+      className={`border p-4 backdrop-blur-md transition-shadow ${radiusClass}`}
       style={{
-        backgroundColor: theme.surfaceBg,
-        borderColor: theme.cardBorder,
+        backgroundColor: theme.isDark ? 'rgba(255, 255, 255, 0.055)' : 'rgba(255, 255, 255, 0.88)',
+        borderColor: theme.isDark ? 'rgba(255, 255, 255, 0.11)' : theme.cardBorder,
         color: theme.textPrimary,
         boxShadow: cardShadowCss,
       }}
@@ -289,13 +290,35 @@ export function PublicBioPage({
   const [stoppedInfo, setStoppedInfo] = useState<BioStoppedPayload | null>(null);
   const [loading, setLoading] = useState(!previewData);
   const [errorCode, setErrorCode] = useState<string | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedLinkId, setCopiedLinkId] = useState<number | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
 
   useEffect(() => {
     setAvatarFailed(false);
   }, [previewData?.profile.avatarUrl, payload?.profile.avatarUrl]);
+
+  useEffect(() => {
+    if (compactPreview) return;
+    const onScroll = () => {
+      const el = document.documentElement;
+      const max = el.scrollHeight - el.clientHeight;
+      if (max <= 8) {
+        setScrollProgress(0);
+        return;
+      }
+      setScrollProgress(Math.min(1, Math.max(0, window.scrollY / max)));
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [compactPreview]);
+
+  const handleCardPointerMove = (e: PointerEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+  };
 
   useEffect(() => {
     if (previewData) {
@@ -361,17 +384,6 @@ export function PublicBioPage({
     }
   };
 
-  const handleCopyProfileLink = async () => {
-    const shareUrl = payload?.publicUrl || window.location.href;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopiedUrl(true);
-      window.setTimeout(() => setCopiedUrl(false), 1800);
-    } catch {
-      // Ignore clipboard failures
-    }
-  };
-
   const handleCopyIndividualLink = async (
     e: MouseEvent<HTMLButtonElement>,
     linkId: number,
@@ -395,12 +407,22 @@ export function PublicBioPage({
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#070708] flex items-center justify-center px-4">
-        <div className="w-full max-w-md space-y-4">
-          <div className="h-20 w-20 mx-auto rounded-full bg-[#1C1A19] animate-pulse" />
-          <div className="h-6 w-48 mx-auto rounded bg-[#1C1A19] animate-pulse" />
-          <div className="h-14 w-full rounded-2xl bg-[#1C1A19] animate-pulse" />
-          <div className="h-14 w-full rounded-2xl bg-[#1C1A19] animate-pulse" />
+      <div className="min-h-screen bg-[#070B13] flex items-center justify-center px-4 py-12">
+        <div className="w-full max-w-[460px] space-y-5">
+          <div className="flex flex-col items-center space-y-3">
+            <div className="h-24 w-24 rounded-full bg-white/10 animate-pulse" />
+            <div className="h-6 w-48 rounded-lg bg-white/10 animate-pulse" />
+            <div className="h-4 w-32 rounded-md bg-white/5 animate-pulse" />
+          </div>
+          <div className="flex gap-2.5">
+            <div className="h-12 flex-1 rounded-2xl bg-white/10 animate-pulse" />
+            <div className="h-12 w-12 rounded-2xl bg-white/10 animate-pulse" />
+          </div>
+          <div className="space-y-3 pt-2">
+            <div className="h-16 w-full rounded-2xl bg-white/8 animate-pulse" />
+            <div className="h-16 w-full rounded-2xl bg-white/8 animate-pulse" />
+            <div className="h-16 w-full rounded-2xl bg-white/8 animate-pulse" />
+          </div>
         </div>
       </div>
     );
@@ -551,6 +573,15 @@ export function PublicBioPage({
     : 'relative overflow-hidden min-h-screen w-full px-4 py-8 sm:py-10 transition-colors flex flex-col justify-between';
 
   const LinkArrow = locale === 'ar' ? ArrowUpLeft : ArrowUpRight;
+  const LinkChevron = locale === 'ar' ? ChevronLeft : ChevronRight;
+  const buttonDesign: BioButtonDesign = profile.buttonDesign || 'glass';
+  const badgeVariant: 'live' | 'vibrant' = buttonDesign === 'vibrant' ? 'vibrant' : 'live';
+  const medallionRadiusClass =
+    profile.buttonStyle === 'sharp'
+      ? 'rounded-none'
+      : profile.buttonStyle === 'pill'
+        ? 'rounded-full'
+        : 'rounded-[12px]';
 
   const backgroundImage =
     theme.pageGradient ||
@@ -575,6 +606,26 @@ export function PublicBioPage({
         maxWidth: '100%',
       };
 
+  const glassSurface = theme.isDark
+    ? 'rgba(255, 255, 255, 0.06)'
+    : 'rgba(255, 255, 255, 0.86)';
+  const glassBorder = theme.isDark
+    ? 'rgba(255, 255, 255, 0.13)'
+    : 'rgba(15, 23, 42, 0.09)';
+  const innerHighlight = theme.isDark
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.14)'
+    : 'inset 0 1px 0 rgba(255, 255, 255, 0.9)';
+  const cardSurface = profile.cardShadow === 'none' ? theme.surfaceBg : glassSurface;
+  const stageBg = theme.isDark
+    ? 'rgba(10, 14, 24, 0.42)'
+    : 'rgba(255, 255, 255, 0.56)';
+  const stageBorder = theme.isDark
+    ? 'rgba(255, 255, 255, 0.08)'
+    : 'rgba(15, 23, 42, 0.07)';
+  const pointerGlow = theme.isDark
+    ? `${theme.accentBg}28`
+    : `${theme.accentBg}1A`;
+
   return (
     <div
       className={outerClass}
@@ -584,134 +635,165 @@ export function PublicBioPage({
         backgroundImage,
       }}
     >
-      <BioLiveBackground effect={profile.backgroundEffect} theme={theme} compact={compactPreview} />
-      <div className="relative z-10 w-full max-w-[520px] mx-auto">
-        {/* Top Utility Strip (Hidden inside compact builder preview) */}
-        {!compactPreview && (
-          <div className="flex items-center justify-between gap-3 mb-6">
-            <button
-              type="button"
-              onClick={handleCopyProfileLink}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border transition-all hover:opacity-90 cursor-pointer rounded-xl"
-              style={{
-                backgroundColor: theme.surfaceBg,
-                borderColor: theme.cardBorder,
-                color: theme.textPrimary,
-                boxShadow: cardShadowCss,
-              }}
-            >
-              {copiedUrl ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>{locale === 'ar' ? 'تم النسخ' : 'Copied'}</span>
-                </>
-              ) : (
-                <>
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span>{locale === 'ar' ? 'مشاركة الرابط' : 'Share Link'}</span>
-                </>
-              )}
-            </button>
+      {/* Ultra-thin scroll progress hairline */}
+      {!compactPreview && (
+        <div
+          aria-hidden="true"
+          className="fixed top-0 inset-x-0 h-[2px] z-30 pointer-events-none origin-left transition-transform duration-150"
+          style={{
+            backgroundColor: theme.accentBg,
+            transform: `scaleX(${scrollProgress})`,
+            opacity: scrollProgress > 0.01 ? 0.9 : 0,
+            boxShadow: `0 0 10px ${theme.accentBg}`,
+          }}
+        />
+      )}
 
-            {onToggleLocale && (
-              <button
-                type="button"
-                onClick={onToggleLocale}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border transition-all hover:opacity-90 cursor-pointer rounded-xl"
-                style={{
-                  backgroundColor: theme.surfaceBg,
-                  borderColor: theme.cardBorder,
-                  color: theme.textPrimary,
-                  boxShadow: cardShadowCss,
-                }}
-              >
-                <Globe className="w-3.5 h-3.5" />
-                <span>{locale === 'ar' ? 'English' : 'العربية'}</span>
-              </button>
-            )}
-          </div>
-        )}
+      <BioLiveBackground
+        effect={profile.backgroundEffect}
+        theme={theme}
+        compact={compactPreview}
+        ambientFallback
+      />
 
-        {/* Profile Identity Header */}
-        <header className="text-center mb-7">
-          <div className={isBannerAvatar ? 'w-full' : 'relative inline-block'}>
-            {profile.avatarUrl && !avatarFailed && isSafeDisplayUrl(profile.avatarUrl) ? (
-              <img
-                src={profile.avatarUrl}
-                alt={profile.displayName}
-                referrerPolicy="no-referrer"
-                onError={() => setAvatarFailed(true)}
-                className={`${isBannerAvatar ? 'w-full border' : 'mx-auto border-2'} ${avatarRadiusClass} object-cover transition-all`}
-                style={{
-                  ...avatarBoxStyle,
-                  borderColor: theme.isDark ? 'rgba(255,255,255,0.22)' : theme.accentBg,
-                  boxShadow: cardShadowCss,
-                }}
-              />
-            ) : (
+      <div
+        className={
+          compactPreview
+            ? 'relative z-10 w-full max-w-[480px] mx-auto'
+            : 'relative z-10 w-full max-w-[496px] mx-auto sm:rounded-[32px] sm:border sm:backdrop-blur-xl sm:px-7 sm:py-10 sm:shadow-2xl'
+        }
+        style={
+          compactPreview
+            ? undefined
+            : {
+                backgroundColor: stageBg,
+                borderColor: stageBorder,
+                boxShadow: theme.isDark
+                  ? `0 28px 80px -24px rgba(0,0,0,0.72), ${innerHighlight}`
+                  : `0 28px 70px -28px rgba(15,23,42,0.18), ${innerHighlight}`,
+              }
+        }
+      >
+        {/* Executive Profile Identity Header */}
+        <header className="text-center mb-8">
+          <div className={`bio-avatar-pop ${isBannerAvatar ? 'w-full relative' : 'relative inline-block'}`}>
+            {/* Ambient breathing accent halo behind avatar */}
+            {!isBannerAvatar && (
               <div
-                className={`${isBannerAvatar ? 'w-full border' : 'mx-auto border-2'} ${avatarRadiusClass} flex items-center justify-center font-bold tracking-tight transition-all ${
-                  effectiveAvatarSize >= 128 || isBannerAvatar ? 'text-3xl' : 'text-2xl'
-                }`}
-                style={{
-                  ...avatarBoxStyle,
-                  backgroundColor: theme.accentBg,
-                  color: theme.accentText,
-                  borderColor: theme.cardBorder,
-                  boxShadow: cardShadowCss,
-                }}
-              >
-                {initials}
-              </div>
+                aria-hidden="true"
+                className="bio-avatar-halo pointer-events-none absolute -inset-4 rounded-full blur-2xl"
+                style={{ backgroundColor: theme.accentBg }}
+              />
             )}
+            {/* Luminous slow-rotating ring bezel around non-banner avatar */}
+            <div
+              className={
+                isBannerAvatar
+                  ? 'relative w-full'
+                  : `relative p-[2.5px] ${avatarRadiusClass} overflow-hidden`
+              }
+              style={
+                isBannerAvatar
+                  ? undefined
+                  : {
+                      boxShadow: theme.isDark
+                        ? '0 20px 44px -14px rgba(0,0,0,0.75)'
+                        : '0 18px 38px -14px rgba(15,23,42,0.2)',
+                    }
+              }
+            >
+              {!isBannerAvatar && (
+                <div
+                  aria-hidden="true"
+                  className="bio-avatar-ring pointer-events-none absolute -inset-[40%]"
+                  style={{
+                    background: `conic-gradient(from 0deg, ${theme.accentBg} 0deg, transparent 110deg, ${
+                      theme.isDark ? 'rgba(255,255,255,0.45)' : 'rgba(15,23,42,0.2)'
+                    } 195deg, transparent 280deg, ${theme.accentBg} 360deg)`,
+                  }}
+                />
+              )}
+              {profile.avatarUrl && !avatarFailed && isSafeDisplayUrl(profile.avatarUrl) ? (
+                <img
+                  src={profile.avatarUrl}
+                  alt={profile.displayName || profile.handle}
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarFailed(true)}
+                  className={`relative ${isBannerAvatar ? 'w-full border' : 'block mx-auto border-[2px]'} ${avatarRadiusClass} object-cover transition-transform duration-500 hover:scale-[1.02]`}
+                  style={{
+                    ...avatarBoxStyle,
+                    borderColor: theme.pageBg,
+                  }}
+                />
+              ) : (
+                <div
+                  className={`relative ${isBannerAvatar ? 'w-full border' : 'mx-auto border-[2px]'} ${avatarRadiusClass} flex items-center justify-center font-extrabold tracking-tight ${
+                    effectiveAvatarSize >= 128 || isBannerAvatar ? 'text-3xl' : 'text-2xl'
+                  }`}
+                  style={{
+                    ...avatarBoxStyle,
+                    backgroundColor: theme.accentBg,
+                    color: theme.accentText,
+                    borderColor: theme.pageBg,
+                  }}
+                >
+                  {initials}
+                </div>
+              )}
+            </div>
           </div>
 
+          {/* Primary Name First, Clean Unboxed Metadata Below */}
           <h1
-            className="mt-3.5 text-2xl font-bold tracking-tight"
-            style={{ color: theme.textPrimary, textWrap: 'balance' }}
-            dir="ltr"
+            className="bio-reveal mt-5 text-[26px] sm:text-[29px] font-extrabold tracking-[-0.02em] leading-[1.15]"
+            style={{ color: theme.textPrimary, textWrap: 'balance', animationDelay: '70ms' }}
           >
-            @{profile.handle}
+            {profile.displayName || `@${profile.handle}`}
           </h1>
 
-          {profile.displayName && (
-            <p
-              className="mt-2.5 text-base font-semibold"
-              style={{ color: theme.textPrimary }}
-            >
-              {profile.displayName}
-            </p>
-          )}
+          <div
+            className="bio-reveal mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[12px] font-medium"
+            style={{ color: theme.textSecondary, animationDelay: '120ms' }}
+          >
+            <span className="font-mono font-semibold tracking-tight opacity-90" dir="ltr">
+              @{profile.handle}
+            </span>
+            {profile.vcardSummary?.company && (
+              <>
+                <span aria-hidden="true" className="opacity-40">·</span>
+                <span className="opacity-90">{profile.vcardSummary.company}</span>
+              </>
+            )}
+            {profile.vcardSummary?.location && (
+              <>
+                <span aria-hidden="true" className="opacity-40">·</span>
+                <span className="inline-flex items-center gap-1 opacity-90">
+                  <MapPin className="w-3 h-3 opacity-80" />
+                  <span>{profile.vcardSummary.location}</span>
+                </span>
+              </>
+            )}
+          </div>
 
           {profile.headline && (
             <p
-              className="mt-1.5 text-sm font-medium"
-              style={{ color: theme.textSecondary }}
+              className="bio-reveal mt-2.5 text-[14.5px] font-semibold tracking-[-0.01em]"
+              style={{ color: theme.textPrimary, opacity: 0.92, animationDelay: '160ms' }}
             >
               {profile.headline}
             </p>
           )}
 
-          {profile.vcardSummary?.location && (
-            <p
-              className="mt-1.5 inline-flex items-center justify-center gap-1 text-xs"
-              style={{ color: theme.textSecondary }}
-            >
-              <MapPin className="w-3.5 h-3.5" />
-              <span>{profile.vcardSummary.location}</span>
-            </p>
-          )}
-
           {profile.bioText && (
             <p
-              className="mt-2.5 text-sm font-semibold leading-relaxed max-w-md mx-auto whitespace-pre-line tabular-nums"
-              style={{ color: theme.textPrimary }}
+              className="bio-reveal mt-3 text-[13.5px] leading-[1.68] max-w-[390px] mx-auto whitespace-pre-line"
+              style={{ color: theme.textSecondary, animationDelay: '200ms' }}
             >
               {profile.bioText}
             </p>
           )}
 
-          {/* Social Icon Bar */}
+          {/* Crisp High-DPI Social Icon Strip */}
           {Array.isArray(profile.socialLinks) && profile.socialLinks.length > 0 && (
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
               {profile.socialLinks.map((social, idx) =>
@@ -723,12 +805,13 @@ export function PublicBioPage({
                     rel="noopener noreferrer"
                     title={social.label || social.platform}
                     aria-label={social.label || social.platform}
-                    className="w-11 h-11 rounded-full border flex items-center justify-center transition-all hover:-translate-y-0.5"
+                    className="bio-reveal w-11 h-11 rounded-full border backdrop-blur-md flex items-center justify-center transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:scale-110 active:scale-95"
                     style={{
-                      backgroundColor: theme.socialBg,
+                      backgroundColor: glassSurface,
                       color: theme.socialText,
-                      borderColor: theme.cardBorder,
-                      boxShadow: cardShadowCss,
+                      borderColor: glassBorder,
+                      boxShadow: `${cardShadowCss}, ${innerHighlight}`,
+                      animationDelay: `${220 + idx * 45}ms`,
                     }}
                   >
                     <BioSocialIcon platform={social.platform} className="w-[18px] h-[18px]" />
@@ -738,23 +821,27 @@ export function PublicBioPage({
             </div>
           )}
 
-          {/* Primary Save Contact (.vcf) Button */}
+          {/* Executive Primary Action Bar (Save Contact) */}
           {profile.vcardAvailable && (
-            <div className="mt-5 flex justify-center">
+            <div
+              className="bio-reveal mt-6 flex items-center justify-center max-w-[300px] mx-auto"
+              style={{ animationDelay: '280ms' }}
+            >
               <a
                 href={vcardDownloadHref}
                 download={`${profile.handle}.vcf`}
-                className={`inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold border transition-all hover:opacity-95 hover:-translate-y-0.5 ${radiusClass}`}
+                className={`bio-cta-shimmer w-full h-[52px] inline-flex items-center justify-center gap-2.5 px-7 text-[14px] font-semibold tracking-[0.01em] hover:-translate-y-0.5 active:scale-[0.985] ${radiusClass}`}
                 style={{
                   backgroundColor: theme.accentBg,
                   color: theme.accentText,
-                  borderColor: theme.accentBg,
-                  boxShadow: cardShadowCss,
+                  boxShadow: theme.isDark
+                    ? '0 16px 36px -10px rgba(0,0,0,0.82), 0 6px 14px -6px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1px 0 rgba(0,0,0,0.18)'
+                    : '0 16px 34px -10px rgba(15,23,42,0.34), 0 6px 14px -6px rgba(15,23,42,0.2), inset 0 1px 0 rgba(255,255,255,0.26), inset 0 -1px 0 rgba(0,0,0,0.12)',
                 }}
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-4 h-4 shrink-0" strokeWidth={2.2} />
                 <span>
-                  {locale === 'ar' ? 'حفظ جهة الاتصال (vCard)' : 'Save Contact Card (.vcf)'}
+                  {locale === 'ar' ? 'حفظ جهة الاتصال' : 'Save Contact'}
                 </span>
               </a>
             </div>
@@ -763,19 +850,37 @@ export function PublicBioPage({
 
         {/* Ordered Link & Video Stack */}
         {links.length > 0 && (
-          <section className="space-y-3.5">
-            {links.map((item) => {
+          <section className="space-y-3">
+            {links.map((item, idx) => {
+              const revealDelay = `${Math.min(idx, 12) * 55 + 300}ms`;
               if (item.blockType === 'header') {
                 return (
-                  <div key={item.id} className="pt-4 pb-1 px-1 text-center">
-                    <h2
-                      className="text-xs font-bold uppercase tracking-widest"
-                      style={{ color: theme.textSecondary }}
-                    >
-                      {item.title}
-                    </h2>
+                  <div
+                    key={item.id}
+                    className="bio-reveal pt-5 pb-1.5 px-2"
+                    style={{ animationDelay: revealDelay }}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="h-px flex-1 opacity-40"
+                        style={{ backgroundColor: glassBorder }}
+                      />
+                      <h2
+                        className="text-[11px] font-bold uppercase tracking-[0.14em] shrink-0"
+                        style={{ color: theme.textSecondary }}
+                      >
+                        {item.title}
+                      </h2>
+                      <span
+                        className="h-px flex-1 opacity-40"
+                        style={{ backgroundColor: glassBorder }}
+                      />
+                    </div>
                     {item.subtitle && (
-                      <p className="text-xs mt-1" style={{ color: theme.textSecondary }}>
+                      <p
+                        className="text-xs mt-1 text-center opacity-80"
+                        style={{ color: theme.textSecondary }}
+                      >
                         {item.subtitle}
                       </p>
                     )}
@@ -798,23 +903,31 @@ export function PublicBioPage({
                 return (
                   <div
                     key={item.id}
-                    className={`border overflow-hidden transition-shadow ${radiusClass}`}
-                    style={{
-                      backgroundColor: theme.surfaceBg,
-                      borderColor: theme.cardBorder,
-                      boxShadow: cardShadowCss,
-                    }}
+                    className={`bio-reveal bio-motion-card border overflow-hidden backdrop-blur-md ${radiusClass}`}
+                    style={
+                      {
+                        backgroundColor: cardSurface,
+                        borderColor: glassBorder,
+                        boxShadow: `${cardShadowCss}, ${innerHighlight}`,
+                        animationDelay: revealDelay,
+                        '--card-glow': pointerGlow,
+                      } as CSSProperties
+                    }
                   >
                     <div
                       dir="ltr"
                       className="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b"
-                      style={{ borderColor: theme.cardBorder }}
+                      style={{ borderColor: glassBorder }}
                     >
                       <BioLinkBadge
                         url={item.url}
                         blockType={item.blockType}
                         iconKey={item.iconKey}
                         sizeClass="w-10 h-10"
+                        variant={badgeVariant}
+                        isDark={theme.isDark}
+                        accentText={theme.accentText}
+                        radiusClass={medallionRadiusClass}
                       />
 
                       <div className="flex-1 min-w-0 text-center px-1" dir="auto">
@@ -900,47 +1013,103 @@ export function PublicBioPage({
 
               if (item.blockType === 'inquiry_form') {
                 return (
-                  <BioInquiryFormCard
+                  <div
                     key={item.id}
-                    handle={profile.handle}
-                    linkId={item.id}
-                    title={item.title}
-                    subtitle={item.subtitle}
-                    fallbackUrl={item.url}
-                    locale={locale}
-                    isPreview={Boolean(previewData)}
-                    radiusClass={radiusClass}
-                    cardShadowCss={cardShadowCss}
-                    theme={theme}
-                  />
+                    className="bio-reveal"
+                    style={{ animationDelay: revealDelay }}
+                  >
+                    <BioInquiryFormCard
+                      handle={profile.handle}
+                      linkId={item.id}
+                      title={item.title}
+                      subtitle={item.subtitle}
+                      fallbackUrl={item.url}
+                      locale={locale}
+                      isPreview={Boolean(previewData)}
+                      radiusClass={radiusClass}
+                      cardShadowCss={cardShadowCss}
+                      theme={theme}
+                    />
+                  </div>
                 );
               }
 
               if (item.blockType === 'qr_code') {
                 return (
-                  <QrCodePayloadCard
+                  <div
                     key={item.id}
-                    title={item.title}
-                    subtitle={item.subtitle}
-                    payload={item.url}
-                    locale={locale}
-                    isHighlighted={item.isHighlighted}
-                    radiusClass={radiusClass}
-                    cardShadowCss={cardShadowCss}
-                    theme={theme}
-                    onTrackClick={() => handleTrackClick(item.id)}
-                  />
+                    className="bio-reveal"
+                    style={{ animationDelay: revealDelay }}
+                  >
+                    <QrCodePayloadCard
+                      title={item.title}
+                      subtitle={item.subtitle}
+                      payload={item.url}
+                      locale={locale}
+                      isHighlighted={item.isHighlighted}
+                      buttonDesign={buttonDesign}
+                      radiusClass={radiusClass}
+                      cardShadowCss={cardShadowCss}
+                      theme={theme}
+                      onTrackClick={() => handleTrackClick(item.id)}
+                    />
+                  </div>
                 );
               }
 
               if (!isSafeDisplayUrl(item.url)) return null;
 
               const isPdf = item.blockType === 'pdf_document';
-              const resolvedIcon = detectLinkIconKey(item.url, item.blockType, item.iconKey);
-              const cardBg = item.isHighlighted ? theme.accentBg : theme.surfaceBg;
+              const customSubtitle = (item.subtitle || '').trim();
+              const isOutlineBtn = buttonDesign === 'outline';
+              const isSolidBtn = buttonDesign === 'solid';
+
+              const cardBg = item.isHighlighted
+                ? theme.accentBg
+                : isOutlineBtn
+                  ? 'transparent'
+                  : isSolidBtn
+                    ? theme.surfaceBg
+                    : theme.isDark
+                      ? 'rgba(255, 255, 255, 0.048)'
+                      : 'rgba(255, 255, 255, 0.9)';
               const cardText = item.isHighlighted ? theme.accentText : theme.textPrimary;
               const subText = item.isHighlighted ? theme.accentText : theme.textSecondary;
-              const borderCol = item.isHighlighted ? theme.accentBg : theme.cardBorder;
+              const borderCol = item.isHighlighted
+                ? theme.accentBg
+                : isOutlineBtn
+                  ? theme.isDark
+                    ? 'rgba(255, 255, 255, 0.24)'
+                    : 'rgba(15, 23, 42, 0.2)'
+                  : isSolidBtn
+                    ? theme.cardBorder
+                    : theme.isDark
+                      ? 'rgba(255, 255, 255, 0.1)'
+                      : 'rgba(15, 23, 42, 0.08)';
+              const cardGradient = item.isHighlighted
+                ? 'linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(0,0,0,0.06) 100%)'
+                : isOutlineBtn || isSolidBtn
+                  ? 'none'
+                  : theme.isDark
+                    ? 'linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.01) 100%)'
+                    : 'linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(248,250,252,0.75) 100%)';
+              const cardShadowVal = item.isHighlighted
+                ? theme.isDark
+                  ? '0 18px 38px -10px rgba(0,0,0,0.82), 0 8px 18px -8px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.3), inset 0 -1px 0 rgba(0,0,0,0.2)'
+                  : '0 16px 34px -10px rgba(15,23,42,0.34), 0 6px 14px -6px rgba(15,23,42,0.2), inset 0 1px 0 rgba(255,255,255,0.28)'
+                : isOutlineBtn
+                  ? theme.isDark
+                    ? '0 12px 28px -10px rgba(0,0,0,0.62), 0 4px 10px -4px rgba(0,0,0,0.4)'
+                    : '0 10px 24px -10px rgba(15,23,42,0.16), 0 3px 8px -4px rgba(15,23,42,0.08)'
+                  : isSolidBtn
+                    ? cardShadowCss !== 'none'
+                      ? cardShadowCss
+                      : theme.isDark
+                        ? '0 12px 28px -10px rgba(0,0,0,0.68)'
+                        : '0 10px 24px -10px rgba(15,23,42,0.16)'
+                    : theme.isDark
+                      ? '0 14px 32px -10px rgba(0,0,0,0.78), 0 6px 14px -6px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.14)'
+                      : '0 12px 28px -10px rgba(15,23,42,0.2), 0 4px 10px -4px rgba(15,23,42,0.1), inset 0 1px 0 rgba(255,255,255,0.92)';
 
               return (
                 <a
@@ -950,57 +1119,98 @@ export function PublicBioPage({
                   rel="noopener noreferrer"
                   dir="ltr"
                   onClick={() => handleTrackClick(item.id)}
-                  className={`group flex items-center justify-between gap-2 px-3 py-2.5 border transition-all duration-150 hover:scale-[1.01] ${radiusClass}`}
-                  style={{
-                    backgroundColor: cardBg,
-                    borderColor: borderCol,
-                    color: cardText,
-                    boxShadow: cardShadowCss,
-                  }}
+                  onPointerMove={handleCardPointerMove}
+                  className={`bio-reveal bio-motion-card group min-h-[64px] flex items-center gap-3 px-3.5 py-3 border ${
+                    isOutlineBtn || isSolidBtn ? '' : 'backdrop-blur-md'
+                  } hover:-translate-y-[2px] active:scale-[0.985] ${radiusClass}`}
+                  style={
+                    {
+                      backgroundColor: cardBg,
+                      backgroundImage: cardGradient,
+                      borderColor: borderCol,
+                      color: cardText,
+                      animationDelay: revealDelay,
+                      '--card-glow': item.isHighlighted
+                        ? 'rgba(255,255,255,0.2)'
+                        : theme.isDark
+                          ? 'rgba(255,255,255,0.09)'
+                          : `${theme.accentBg}16`,
+                      boxShadow: cardShadowVal,
+                    } as CSSProperties
+                  }
                 >
                   <BioLinkBadge
                     url={item.url}
                     blockType={item.blockType}
                     iconKey={item.iconKey}
                     sizeClass="w-11 h-11"
+                    variant={badgeVariant}
+                    isDark={theme.isDark}
+                    isHighlighted={item.isHighlighted}
+                    accentText={theme.accentText}
+                    radiusClass={medallionRadiusClass}
                   />
 
-                  <div className="flex-1 min-w-0 text-center px-2" dir="auto">
-                    <div className="text-[15px] font-semibold leading-snug truncate">
+                  <div className="flex-1 min-w-0 text-center px-1" dir="auto">
+                    <div
+                      className="text-[15px] font-semibold tracking-[-0.01em] leading-snug truncate"
+                      style={{
+                        textShadow:
+                          theme.isDark && !item.isHighlighted
+                            ? '0 1px 4px rgba(0,0,0,0.45)'
+                            : undefined,
+                      }}
+                    >
                       {item.title}
                     </div>
-                    {(item.subtitle || isPdf) && (
+                    {(customSubtitle || isPdf) && (
                       <div
-                        className="text-xs truncate mt-0.5 opacity-75 inline-flex items-center justify-center gap-1 max-w-full"
+                        className="text-[12px] truncate mt-0.5 opacity-65 font-normal"
                         style={{ color: subText }}
                       >
-                        {resolvedIcon === 'map' && <MapPin className="w-3 h-3 shrink-0" />}
-                        <span className="truncate">
-                          {item.subtitle ||
-                            (isPdf
-                              ? locale === 'ar'
-                                ? 'مستند PDF رقمي تفاعلي'
-                                : 'Interactive PDF Document'
-                              : '')}
-                        </span>
+                        {customSubtitle || (locale === 'ar' ? 'مستند PDF' : 'PDF Document')}
                       </div>
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={(e) => handleCopyIndividualLink(e, item.id, item.url)}
-                    aria-label={locale === 'ar' ? 'خيارات الرابط' : 'Copy link'}
-                    title={locale === 'ar' ? 'نسخ الرابط' : 'Copy link'}
-                    className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 opacity-65 hover:opacity-100 transition-opacity cursor-pointer"
-                    style={{ color: subText }}
-                  >
-                    {copiedLinkId === item.id ? (
-                      <Check className="w-4 h-4 text-emerald-400" />
-                    ) : (
-                      <MoreVertical className="w-4 h-4" />
-                    )}
-                  </button>
+                  {/* Symmetric w-11 trailing slot so button text sits mathematically dead-center */}
+                  <div className="relative w-11 h-11 flex items-center justify-center shrink-0">
+                    <span
+                      aria-hidden="true"
+                      className="w-8 h-8 rounded-full flex items-center justify-center transition-all duration-200 group-hover:opacity-0 group-hover:scale-90"
+                      style={{
+                        color: item.isHighlighted ? theme.accentText : theme.textSecondary,
+                        backgroundColor: item.isHighlighted
+                          ? 'rgba(0,0,0,0.12)'
+                          : theme.isDark
+                            ? 'rgba(255,255,255,0.06)'
+                            : 'rgba(15,23,42,0.05)',
+                      }}
+                    >
+                      <LinkChevron className="w-4 h-4 opacity-85" strokeWidth={2.2} />
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => handleCopyIndividualLink(e, item.id, item.url)}
+                      aria-label={locale === 'ar' ? 'نسخ الرابط' : 'Copy link'}
+                      title={locale === 'ar' ? 'نسخ الرابط' : 'Copy link'}
+                      className="absolute inset-0 m-auto w-8 h-8 rounded-full flex items-center justify-center opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100 focus:opacity-100 focus:scale-100 transition-all duration-200 cursor-pointer"
+                      style={{
+                        color: item.isHighlighted ? theme.accentText : theme.textPrimary,
+                        backgroundColor: item.isHighlighted
+                          ? 'rgba(0,0,0,0.16)'
+                          : theme.isDark
+                            ? 'rgba(255,255,255,0.12)'
+                            : 'rgba(15,23,42,0.09)',
+                      }}
+                    >
+                      {copiedLinkId === item.id ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" strokeWidth={2} />
+                      )}
+                    </button>
+                  </div>
                 </a>
               );
             })}
@@ -1008,16 +1218,19 @@ export function PublicBioPage({
         )}
       </div>
 
-      {/* Subtle Brand Attribution */}
+      {/* Subtle Unboxed Brand Attribution */}
       {!compactPreview && (
         <footer className="relative z-10 mt-10 text-center">
           <button
             type="button"
             onClick={onBackHome}
-            className="text-xs font-medium opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium tracking-wide opacity-60 hover:opacity-100 transition-opacity cursor-pointer"
             style={{ color: theme.textSecondary }}
           >
-            {locale === 'ar' ? 'مدعوم بواسطة MRF-QR' : 'Powered by MRF-QR'}
+            <span>{locale === 'ar' ? 'مدعوم بواسطة' : 'Powered by'}</span>
+            <span className="font-semibold tracking-wider" style={{ color: theme.textPrimary }}>
+              MRF-QR
+            </span>
           </button>
         </footer>
       )}

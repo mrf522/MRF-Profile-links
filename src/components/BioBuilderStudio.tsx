@@ -55,6 +55,7 @@ import type {
   BioAvatarShape,
   BioBackgroundEffect,
   BioBlockType,
+  BioButtonDesign,
   BioButtonStyle,
   BioCardShadow,
   BioInquiryItem,
@@ -75,6 +76,7 @@ import { downloadCsvFile } from '../lib/csvExport';
 import {
   BIO_ACCENT_SWATCHES,
   BIO_BACKGROUND_EFFECT_OPTIONS,
+  BIO_BUTTON_DESIGN_OPTIONS,
   BIO_CARD_SHADOW_OPTIONS,
   BIO_ICON_OPTIONS,
   BIO_THEMES,
@@ -193,6 +195,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
   const [avatarSize, setAvatarSize] = useState<number>(96);
   const [themePreset, setThemePreset] = useState<BioThemePreset>('dark_espresso');
   const [buttonStyle, setButtonStyle] = useState<BioButtonStyle>('soft');
+  const [buttonDesign, setButtonDesign] = useState<BioButtonDesign>('glass');
   const [cardShadow, setCardShadow] = useState<BioCardShadow>('soft');
   const [backgroundEffect, setBackgroundEffect] = useState<BioBackgroundEffect>('none');
   const [customAccentHex, setCustomAccentHex] = useState<string>('');
@@ -287,6 +290,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
     );
     setThemePreset(p.themePreset);
     setButtonStyle(p.buttonStyle);
+    setButtonDesign(p.buttonDesign || 'glass');
     setCardShadow(p.cardShadow || 'soft');
     setBackgroundEffect(p.backgroundEffect || 'none');
     setCustomAccentHex(p.customAccentHex || '');
@@ -529,6 +533,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
           avatarSize,
           themePreset,
           buttonStyle,
+          buttonDesign,
           cardShadow,
           backgroundEffect,
           customAccentHex: customAccentHex.trim() || null,
@@ -1015,6 +1020,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
         avatarSize,
         themePreset,
         buttonStyle,
+        buttonDesign,
         cardShadow,
         backgroundEffect,
         customAccentHex: customAccentHex.trim() || null,
@@ -1043,6 +1049,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
     avatarSize,
     themePreset,
     buttonStyle,
+    buttonDesign,
     cardShadow,
     backgroundEffect,
     customAccentHex,
@@ -2670,6 +2677,110 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                             </div>
                             <span className="text-xs font-semibold text-[#0F172A] block truncate">
                               {isAr ? opt.labelAr : opt.labelEn}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 4.5 BUTTON STYLE (CUSTOMER CHOICE) */}
+                  <div className="space-y-3 pt-3 border-t border-[#ECEAE3]">
+                    <div>
+                      <span className="block text-xs font-bold text-[#0F172A]">
+                        {isAr ? 'نمط الأزرار والأيقونات' : 'Button & Icon Style'}
+                      </span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5">
+                        {isAr
+                          ? 'اختر الشكل الذي يناسب هويتك في الصفحة العامة.'
+                          : 'Choose how link buttons and icons appear on your live page.'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {BIO_BUTTON_DESIGN_OPTIONS.map((opt) => {
+                        const active = buttonDesign === opt.id;
+                        const isOutline = opt.id === 'outline';
+                        const isSolid = opt.id === 'solid';
+                        const demoCardStyle: React.CSSProperties = isOutline
+                          ? {
+                              backgroundColor: 'transparent',
+                              borderColor: activeTheme.isDark
+                                ? 'rgba(255,255,255,0.28)'
+                                : 'rgba(15,23,42,0.25)',
+                            }
+                          : isSolid
+                            ? {
+                                backgroundColor: activeTheme.surfaceBg,
+                                borderColor: activeTheme.cardBorder,
+                              }
+                            : {
+                                backgroundColor: activeTheme.isDark
+                                  ? 'rgba(255,255,255,0.08)'
+                                  : 'rgba(255,255,255,0.88)',
+                                borderColor: activeTheme.isDark
+                                  ? 'rgba(255,255,255,0.16)'
+                                  : 'rgba(15,23,42,0.1)',
+                              };
+                        const demoRadius =
+                          buttonStyle === 'sharp'
+                            ? 'rounded-none'
+                            : buttonStyle === 'pill'
+                              ? 'rounded-full'
+                              : 'rounded-lg';
+
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setButtonDesign(opt.id)}
+                            className={`rounded-xl border p-2.5 text-center transition-all cursor-pointer ${
+                              active
+                                ? 'border-[#00D25B] ring-2 ring-[#00D25B]/25'
+                                : 'border-[#E2DFD7] hover:border-slate-400'
+                            }`}
+                          >
+                            <div
+                              className="h-14 rounded-lg mb-2 flex items-center justify-center px-2"
+                              style={{ backgroundColor: activeTheme.pageBg }}
+                            >
+                              <div
+                                className={`w-full h-8 border px-2 flex items-center gap-2 ${demoRadius}`}
+                                style={demoCardStyle}
+                              >
+                                <span
+                                  className="w-5 h-5 rounded-md shrink-0 flex items-center justify-center"
+                                  style={
+                                    opt.id === 'vibrant'
+                                      ? { background: 'linear-gradient(145deg,#2FE070,#128C43)', color: '#fff' }
+                                      : isOutline
+                                        ? {
+                                            border: `1px solid ${
+                                              activeTheme.isDark
+                                                ? 'rgba(255,255,255,0.3)'
+                                                : 'rgba(15,23,42,0.22)'
+                                            }`,
+                                            color: activeTheme.textPrimary,
+                                          }
+                                        : {
+                                            backgroundColor: activeTheme.isDark
+                                              ? 'rgba(255,255,255,0.12)'
+                                              : 'rgba(15,23,42,0.08)',
+                                            color: activeTheme.accentBg,
+                                          }
+                                  }
+                                />
+                                <span
+                                  className="h-1.5 flex-1 rounded-full opacity-75"
+                                  style={{ backgroundColor: activeTheme.textPrimary }}
+                                />
+                              </div>
+                            </div>
+                            <span className="text-xs font-semibold text-[#0F172A] block truncate">
+                              {isAr ? opt.labelAr : opt.labelEn}
+                            </span>
+                            <span className="text-[10px] text-slate-500 block truncate mt-0.5">
+                              {isAr ? opt.descAr : opt.descEn}
                             </span>
                           </button>
                         );

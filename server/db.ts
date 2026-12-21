@@ -381,6 +381,7 @@ export interface BioVcardFields {
 }
 
 export type BioAvatarShape = 'circle' | 'square' | 'banner';
+export type BioButtonDesign = 'glass' | 'solid' | 'outline' | 'vibrant';
 
 export interface BioProfileRecord {
   id: number;
@@ -394,6 +395,7 @@ export interface BioProfileRecord {
   avatarSize: number;
   themePreset: BioThemePreset;
   buttonStyle: BioButtonStyle;
+  buttonDesign?: BioButtonDesign;
   cardShadow?: BioCardShadow;
   backgroundEffect?: BioBackgroundEffect;
   customAccentHex?: string | null;
@@ -748,6 +750,7 @@ class StoreManager {
             typeof bp.avatarSize === 'number' && Number.isFinite(bp.avatarSize)
               ? Math.min(180, Math.max(64, Math.round(bp.avatarSize)))
               : 96,
+          buttonDesign: bp.buttonDesign || 'glass',
           cardShadow: bp.cardShadow || 'soft',
           backgroundEffect: bp.backgroundEffect || 'none',
           customAccentHex: bp.customAccentHex || null,

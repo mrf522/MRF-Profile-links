@@ -6,6 +6,7 @@ import {
   type BioAvatarShape,
   type BioBackgroundEffect,
   type BioBlockType,
+  type BioButtonDesign,
   type BioButtonStyle,
   type BioCardShadow,
   type BioInquiryStatus,
@@ -174,6 +175,7 @@ function normalizeIconKey(raw: unknown): string | null {
 }
 
 const VALID_BUTTON_STYLES = new Set<BioButtonStyle>(['sharp', 'soft', 'pill']);
+const VALID_BUTTON_DESIGNS = new Set<BioButtonDesign>(['glass', 'solid', 'outline', 'vibrant']);
 const VALID_AVATAR_SHAPES = new Set<BioAvatarShape>(['circle', 'square', 'banner']);
 
 function normalizeAvatarSize(raw: unknown): number | null {
@@ -268,6 +270,7 @@ function ensureUserBioProfile(state: StoreState, userId: number): BioProfileReco
     avatarSize: 96,
     themePreset: 'dark_espresso',
     buttonStyle: 'soft',
+    buttonDesign: 'glass',
     cardShadow: 'soft',
     backgroundEffect: 'none',
     customAccentHex: null,
@@ -653,6 +656,10 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
 
         if (typeof body.buttonStyle === 'string' && VALID_BUTTON_STYLES.has(body.buttonStyle as BioButtonStyle)) {
           profile.buttonStyle = body.buttonStyle as BioButtonStyle;
+        }
+
+        if (typeof body.buttonDesign === 'string' && VALID_BUTTON_DESIGNS.has(body.buttonDesign as BioButtonDesign)) {
+          profile.buttonDesign = body.buttonDesign as BioButtonDesign;
         }
 
         if (typeof body.cardShadow === 'string' && VALID_CARD_SHADOWS.has(body.cardShadow as BioCardShadow)) {
@@ -1718,6 +1725,7 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
             avatarSize: normalizeAvatarSize(profile.avatarSize) ?? 96,
             themePreset: profile.themePreset,
             buttonStyle: profile.buttonStyle,
+            buttonDesign: profile.buttonDesign || 'glass',
             cardShadow: profile.cardShadow || 'soft',
             backgroundEffect: profile.backgroundEffect || 'none',
             customAccentHex: profile.customAccentHex || null,

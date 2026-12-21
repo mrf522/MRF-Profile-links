@@ -278,6 +278,7 @@ export type BioLinkIconKey =
   | 'website';
 
 export type BioButtonStyle = 'sharp' | 'soft' | 'pill';
+export type BioButtonDesign = 'glass' | 'solid' | 'outline' | 'vibrant';
 export type BioAvatarShape = 'circle' | 'square' | 'banner';
 
 export type BioBlockType =
@@ -341,6 +342,7 @@ export interface BioProfile {
   avatarSize?: number;
   themePreset: BioThemePreset;
   buttonStyle: BioButtonStyle;
+  buttonDesign?: BioButtonDesign;
   cardShadow?: BioCardShadow;
   backgroundEffect?: BioBackgroundEffect;
   customAccentHex?: string | null;
@@ -393,6 +395,7 @@ export interface BioPublicPayload {
     avatarSize?: number;
     themePreset: BioThemePreset;
     buttonStyle: BioButtonStyle;
+    buttonDesign?: BioButtonDesign;
     cardShadow?: BioCardShadow;
     backgroundEffect?: BioBackgroundEffect;
     customAccentHex?: string | null;
