@@ -193,13 +193,130 @@
     linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
   background-size: 56px 56px;
-  mask-image: radial-gradient(ellipse 72% 62% at 50% 22%, black 28%, transparent 100%);
+  mask-image: radial-gradient(ellipse 76% 66% at 50% 24%, black 30%, transparent 100%);
 }
 
 .mrf-landing-light .mrf-grid-pattern {
   background-image:
     linear-gradient(rgba(11, 18, 33, 0.045) 1px, transparent 1px),
     linear-gradient(90deg, rgba(11, 18, 33, 0.045) 1px, transparent 1px);
+}
+
+/* Soft woven linen-silk background texture ("نسج ناعم") */
+.mrf-soft-weave {
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.022) 0px,
+      rgba(255, 255, 255, 0.022) 1px,
+      transparent 1px,
+      transparent 7px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(215, 180, 106, 0.024) 0px,
+      rgba(215, 180, 106, 0.024) 1px,
+      transparent 1px,
+      transparent 7px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.014) 0px,
+      rgba(255, 255, 255, 0.014) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+}
+
+.mrf-landing-light .mrf-soft-weave {
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(150, 107, 29, 0.036) 0px,
+      rgba(150, 107, 29, 0.036) 1px,
+      transparent 1px,
+      transparent 7px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(11, 18, 33, 0.028) 0px,
+      rgba(11, 18, 33, 0.028) 1px,
+      transparent 1px,
+      transparent 7px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(150, 107, 29, 0.022) 0px,
+      rgba(150, 107, 29, 0.022) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+}
+
+@keyframes mrfSilkSweep {
+  0% { transform: translate3d(-45%, -18%, 0) rotate(-14deg); opacity: 0.35; }
+  50% { transform: translate3d(28%, 12%, 0) rotate(-10deg); opacity: 0.8; }
+  100% { transform: translate3d(-45%, -18%, 0) rotate(-14deg); opacity: 0.35; }
+}
+
+@keyframes mrfAuroraFloatA {
+  0% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  50% { transform: translate3d(48px, 34px, 0) scale(1.1) rotate(8deg); }
+  100% { transform: translate3d(-24px, 56px, 0) scale(0.96) rotate(-6deg); }
+}
+
+@keyframes mrfAuroraFloatB {
+  0% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  50% { transform: translate3d(-44px, -28px, 0) scale(1.12) rotate(-10deg); }
+  100% { transform: translate3d(26px, 38px, 0) scale(0.95) rotate(6deg); }
+}
+
+@keyframes mrfAuroraFloatC {
+  0% { transform: translate3d(0, 0, 0) scale(0.98); }
+  50% { transform: translate3d(34px, -36px, 0) scale(1.09); }
+  100% { transform: translate3d(-28px, 24px, 0) scale(1.02); }
+}
+
+@keyframes mrfMoteRise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.75);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.78;
+  }
+  82% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(24px, -108vh, 0) scale(1.2);
+    opacity: 0;
+  }
+}
+
+.mrf-silk-sweep {
+  animation: mrfSilkSweep 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.mrf-aurora-a {
+  animation: mrfAuroraFloatA 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.mrf-aurora-b {
+  animation: mrfAuroraFloatB 22s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.mrf-aurora-c {
+  animation: mrfAuroraFloatC 25s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.mrf-mote-rise {
+  animation: mrfMoteRise 13s linear infinite;
+  will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -213,7 +330,12 @@
   .mrf-float-phone,
   .mrf-glow-pulse,
   .mrf-bob,
-  .mrf-neon-bg {
+  .mrf-neon-bg,
+  .mrf-silk-sweep,
+  .mrf-aurora-a,
+  .mrf-aurora-b,
+  .mrf-aurora-c,
+  .mrf-mote-rise {
     animation: none !important;
   }
 }

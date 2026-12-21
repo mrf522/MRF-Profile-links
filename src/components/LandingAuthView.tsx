@@ -38,6 +38,7 @@ import { normalizePhonePreview } from '../lib/otp';
 import { formatPasskeyError, isPasskeySupported, loginWithPasskey } from '../lib/passkey';
 import { formatOtpError, usePhoneOtpFlow } from '../hooks/usePhoneOtpFlow';
 import { ClassicLandingView } from './ClassicLandingView';
+import { LandingAmbientBackground } from './LandingAmbientBackground';
 
 interface LandingAuthViewProps {
   locale: LocaleCode;
@@ -302,31 +303,8 @@ function ObsidianLandingView({
 
   return (
     <div className={`mrf-landing ${isLight ? 'mrf-landing-light' : ''} relative overflow-x-clip`}>
-      {/* Ambient glowing orbs & subtle architectural grid */}
-      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
-        <div
-          className={`mrf-orb-drift absolute -top-28 -end-20 w-[620px] h-[620px] rounded-full ${
-            isLight ? 'opacity-65' : 'opacity-75'
-          }`}
-          style={{
-            background: isLight
-              ? 'radial-gradient(circle at 30% 30%, rgba(198, 151, 73, 0.16), rgba(198, 151, 73, 0) 68%)'
-              : 'radial-gradient(circle at 30% 30%, rgba(215, 180, 106, 0.2), rgba(215, 180, 106, 0) 68%)',
-          }}
-        />
-        <div
-          className={`mrf-orb-drift absolute top-[28%] -start-28 w-[520px] h-[520px] rounded-full ${
-            isLight ? 'opacity-60' : 'opacity-70'
-          }`}
-          style={{
-            animationDelay: '-6s',
-            background: isLight
-              ? 'radial-gradient(circle at 40% 40%, rgba(59, 111, 245, 0.1), rgba(59, 111, 245, 0) 70%)'
-              : 'radial-gradient(circle at 40% 40%, rgba(80, 130, 255, 0.16), rgba(80, 130, 255, 0) 70%)',
-          }}
-        />
-        <div className="mrf-grid-pattern absolute inset-0" />
-      </div>
+      {/* Animated Aurora Waves, Soft Silk Weave Texture & Floating Motes */}
+      <LandingAmbientBackground isLight={isLight} />
 
       {/* ================================================================
           BAND 1: DENSE BALANCED HERO + INTERACTIVE LIVE SHOWCASE
