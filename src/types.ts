@@ -286,7 +286,8 @@ export type BioBlockType =
   | 'video_embed'
   | 'audio_embed'
   | 'pdf_document'
-  | 'inquiry_form';
+  | 'inquiry_form'
+  | 'qr_code';
 
 export type BioInquiryStatus = 'new' | 'handled';
 

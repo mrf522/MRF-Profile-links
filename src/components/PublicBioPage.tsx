@@ -29,6 +29,7 @@ import {
 import { BioSocialIcon } from './BioSocialIcon';
 import { BioLinkBadge } from './BioLinkBadge';
 import { BioLiveBackground } from './BioLiveBackground';
+import { QrCodePayloadCard } from './QrCodeBlockCreator';
 
 interface PublicBioPageProps {
   handle: string;
@@ -911,6 +912,23 @@ export function PublicBioPage({
                     radiusClass={radiusClass}
                     cardShadowCss={cardShadowCss}
                     theme={theme}
+                  />
+                );
+              }
+
+              if (item.blockType === 'qr_code') {
+                return (
+                  <QrCodePayloadCard
+                    key={item.id}
+                    title={item.title}
+                    subtitle={item.subtitle}
+                    payload={item.url}
+                    locale={locale}
+                    isHighlighted={item.isHighlighted}
+                    radiusClass={radiusClass}
+                    cardShadowCss={cardShadowCss}
+                    theme={theme}
+                    onTrackClick={() => handleTrackClick(item.id)}
                   />
                 );
               }

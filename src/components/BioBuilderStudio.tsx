@@ -91,6 +91,8 @@ import { BioLinkBadge } from './BioLinkBadge';
 import { QrPreviewImage } from './QrPreviewSvg';
 import { AnalyticsTrendChart } from './AnalyticsTrendChart';
 import { QrPosterStudioModal } from './QrPosterStudioModal';
+import { QrCodeBlockCreator, parseQrDetails } from './QrCodeBlockCreator';
+import { LocationMapPicker, extractCoordsFromMapsUrl } from './LocationMapPicker';
 
 export type BioStudioTab = 'bio_hub' | 'bio_share' | 'bio_analytics';
 
@@ -679,6 +681,50 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
     }
   };
 
+  const handleAddQrBlock = async (input: {
+    title: string;
+    subtitle: string;
+    payload: string;
+    iconKey: string;
+    isHighlighted: boolean;
+  }): Promise<boolean> => {
+    setAddingBlock(true);
+    setFeedback(null);
+    try {
+      const res = await apiRequest<{ links: BioLinkItem[] }>('/api/bio/links', {
+        method: 'POST',
+        token,
+        body: {
+          blockType: 'qr_code',
+          iconKey: input.iconKey || 'auto',
+          title: input.title,
+          subtitle: input.subtitle,
+          url: input.payload,
+          linkedPdfId: null,
+          isHighlighted: input.isHighlighted,
+          startsAt: fromLocalDatetimeValue(newBlockStart),
+          endsAt: fromLocalDatetimeValue(newBlockEnd),
+        },
+      });
+      setLinks(res.links);
+      setNewBlockStart('');
+      setNewBlockEnd('');
+      setFeedback({
+        type: 'ok',
+        text: locale === 'ar' ? 'تمت إضافة بطاقة رمز QR إلى صفحتك بنجاح.' : 'QR code card added to your Bio page.',
+      });
+      return true;
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Failed to add QR code block',
+      });
+      return false;
+    } finally {
+      setAddingBlock(false);
+    }
+  };
+
   const handleToggleLinkActive = async (link: BioLinkItem) => {
     try {
       const res = await apiRequest<{ links: BioLinkItem[] }>(`/api/bio/links/${link.id}`, {
@@ -1151,26 +1197,28 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                     <h2 className="text-sm font-bold text-[#0F172A]">
                       {locale === 'ar' ? 'إضافة رابط أو فيديو' : 'Add Link or Video'}
                     </h2>
-                    <button
-                      type="button"
-                      onClick={() => setShowAdvancedAdd((v) => !v)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E40AF] hover:underline cursor-pointer"
-                    >
-                      <span>
-                        {showAdvancedAdd
-                          ? locale === 'ar'
-                            ? 'إخفاء الجدولة والوصف'
-                            : 'Hide subtitle & schedule'
-                          : locale === 'ar'
-                            ? 'وصف وجدولة وقت الظهور'
-                            : 'Subtitle & schedule'}
-                      </span>
-                      {showAdvancedAdd ? (
-                        <ChevronUp className="w-3.5 h-3.5" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      )}
-                    </button>
+                    {newBlockType !== 'qr_code' && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAdvancedAdd((v) => !v)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E40AF] hover:underline cursor-pointer"
+                      >
+                        <span>
+                          {showAdvancedAdd
+                            ? locale === 'ar'
+                              ? 'إخفاء الجدولة والوصف'
+                              : 'Hide subtitle & schedule'
+                            : locale === 'ar'
+                              ? 'وصف وجدولة وقت الظهور'
+                              : 'Subtitle & schedule'}
+                        </span>
+                        {showAdvancedAdd ? (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
                   </div>
 
                   {/* Direct Block Type Selector Pills */}
@@ -1190,7 +1238,11 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                           icon: MessageSquare,
                         },
                         { id: 'audio_embed', label: t.bioBlockTypeAudio, icon: Headphones },
-                        { id: 'header', label: t.bioBlockTypeHeader, icon: Type },
+                        {
+                          id: 'qr_code',
+                          label: locale === 'ar' ? 'إنشاء رمز QR' : 'Create QR',
+                          icon: QrCode,
+                        },
                       ] as const
                     ).map((item) => {
                       const Icon = item.icon;
@@ -1213,6 +1265,14 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                     })}
                   </div>
 
+                  {newBlockType === 'qr_code' ? (
+                    <QrCodeBlockCreator
+                      locale={locale}
+                      saving={addingBlock}
+                      onAddToBio={handleAddQrBlock}
+                    />
+                  ) : (
+                    <>
                   {newBlockType === 'link' && (
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1391,6 +1451,23 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                                 {helperText}
                               </p>
                             )}
+                            {newBlockType === 'link' && newBlockIconKey === 'map' && (
+                              <div className="mt-3 pt-3 border-t border-[#E2DFD7]">
+                                <LocationMapPicker
+                                  locale={locale}
+                                  lat={extractCoordsFromMapsUrl(newBlockUrl)?.lat || ''}
+                                  lng={extractCoordsFromMapsUrl(newBlockUrl)?.lng || ''}
+                                  onChange={(nextLat, nextLng, placeName) => {
+                                    setNewBlockUrl(
+                                      `https://www.google.com/maps?q=${nextLat},${nextLng}`
+                                    );
+                                    if (placeName && !newBlockSubtitle.trim()) {
+                                      setNewBlockSubtitle(placeName);
+                                    }
+                                  }}
+                                />
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <div>
@@ -1517,6 +1594,8 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                       <span>{addingBlock ? '...' : t.bioAddBlockBtn}</span>
                     </button>
                   </div>
+                    </>
+                  )}
                 </form>
 
                 {/* Existing Links List */}
@@ -1537,71 +1616,92 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                         : 'Add your first link or video above to see it live in the preview.'}
                     </div>
                   ) : (
-                    <div className="space-y-2.5">
+                    <div className="space-y-3">
                       {links.map((item, idx) => (
                         <div
                           key={item.id}
-                          className={`border rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                          className={`border rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition-colors ${
                             item.isActive
                               ? 'bg-[#F8F7F4] border-[#E2DFD7]'
                               : 'bg-slate-50 border-slate-200 opacity-65'
                           }`}
                         >
+                          {/* Row 1: Crisp icon + full readable title & subtitle */}
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             {item.blockType === 'header' ? (
-                              <span className="w-10 h-10 rounded-xl bg-white border border-[#E2DFD7] flex items-center justify-center text-[#1E40AF] shrink-0">
-                                <Type className="w-4 h-4" />
+                              <span className="w-11 h-11 rounded-xl bg-white border border-[#E2DFD7] flex items-center justify-center text-[#1E40AF] shrink-0">
+                                <Type className="w-5 h-5" />
+                              </span>
+                            ) : item.blockType === 'qr_code' ? (
+                              <span className="w-11 h-11 rounded-xl bg-[#0B1221] border border-[#1E2C47] flex items-center justify-center text-[#D9AE57] shrink-0">
+                                <QrCode className="w-5 h-5" />
                               </span>
                             ) : item.blockType === 'inquiry_form' ? (
-                              <span className="w-10 h-10 rounded-xl bg-[#FBF6EB] border border-[#E7CFA0] flex items-center justify-center text-[#966B1D] shrink-0">
-                                <MessageSquare className="w-4 h-4" />
+                              <span className="w-11 h-11 rounded-xl bg-[#FBF6EB] border border-[#E7CFA0] flex items-center justify-center text-[#966B1D] shrink-0">
+                                <MessageSquare className="w-5 h-5" />
                               </span>
                             ) : (
                               <BioLinkBadge
                                 url={item.resolvedUrl || item.url}
                                 blockType={item.blockType}
                                 iconKey={item.iconKey}
-                                sizeClass="w-10 h-10"
+                                sizeClass="w-11 h-11"
                               />
                             )}
                             <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
+                              <div className="flex items-center justify-between gap-2">
                                 <span className="text-sm font-bold text-[#0F172A] truncate">
                                   {item.title}
                                 </span>
-                                {(item.startsAt || item.endsAt) && (
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[#966B1D]">
-                                    <Calendar className="w-3 h-3" />
-                                    <span>{locale === 'ar' ? 'مجدول' : 'Scheduled'}</span>
+                                {item.blockType !== 'header' && (
+                                  <span className="sm:hidden inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold tabular-nums bg-white border border-[#E2DFD7] text-slate-600 shrink-0">
+                                    {item.clickCount}
                                   </span>
                                 )}
                               </div>
+                              {(item.startsAt || item.endsAt) && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[#966B1D]">
+                                  <Calendar className="w-3 h-3" />
+                                  <span>{locale === 'ar' ? 'مجدول' : 'Scheduled'}</span>
+                                </span>
+                              )}
                               {item.url && (
-                                <div className="mt-0.5 text-xs font-mono text-slate-500 truncate" dir="ltr">
-                                  {item.resolvedUrl || item.url}
+                                <div
+                                  className={`mt-0.5 text-xs text-slate-500 truncate ${item.blockType === 'qr_code' ? '' : 'font-mono'}`}
+                                  dir={item.blockType === 'qr_code' ? 'auto' : 'ltr'}
+                                >
+                                  {item.blockType === 'qr_code'
+                                    ? (() => {
+                                        const parsed = parseQrDetails(item.url, locale);
+                                        return parsed.summary
+                                          ? `${parsed.kindLabel} • ${parsed.summary}`
+                                          : parsed.kindLabel;
+                                      })()
+                                    : item.resolvedUrl || item.url}
                                 </div>
                               )}
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
+                          {/* Row 2 on mobile / Right rail on desktop: clean tap-friendly controls */}
+                          <div className="flex items-center justify-end gap-1.5 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#ECEAE3] shrink-0">
                             {item.blockType !== 'header' && (
                               <>
-                                <span className="px-2 py-1 text-[11px] font-mono tabular-nums text-slate-600">
+                                <span className="hidden sm:inline-flex px-2 py-1 text-[11px] font-mono tabular-nums text-slate-600">
                                   {item.clickCount}
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => handleToggleLinkHighlight(item)}
                                   title={t.bioBlockHighlight}
-                                  className={`p-1.5 border rounded-md cursor-pointer ${
+                                  className={`w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center border rounded-lg cursor-pointer transition-colors ${
                                     item.isHighlighted
-                                      ? 'border-[#D9AE57] bg-[#FFFBEB] text-[#966B1D]'
+                                      ? 'border-[#D9AE57] bg-amber-50 text-[#966B1D]'
                                       : 'border-[#E2DFD7] bg-white text-slate-400 hover:text-[#966B1D]'
                                   }`}
                                 >
                                   <Star
-                                    className="w-3.5 h-3.5"
+                                    className="w-4 h-4 sm:w-3.5 sm:h-3.5"
                                     fill={item.isHighlighted ? 'currentColor' : 'none'}
                                   />
                                 </button>
@@ -1612,46 +1712,46 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                               disabled={idx === 0}
                               onClick={() => handleMoveLink(idx, -1)}
                               title="Move up"
-                              className="p-1.5 border border-[#E2DFD7] bg-white rounded-md text-slate-600 hover:text-[#0F172A] disabled:opacity-35 cursor-pointer"
+                              className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center border border-[#E2DFD7] bg-white rounded-lg text-slate-600 hover:text-[#0F172A] disabled:opacity-35 cursor-pointer"
                             >
-                              <ArrowUp className="w-3.5 h-3.5" />
+                              <ArrowUp className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                             </button>
                             <button
                               type="button"
                               disabled={idx === links.length - 1}
                               onClick={() => handleMoveLink(idx, 1)}
                               title="Move down"
-                              className="p-1.5 border border-[#E2DFD7] bg-white rounded-md text-slate-600 hover:text-[#0F172A] disabled:opacity-35 cursor-pointer"
+                              className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center border border-[#E2DFD7] bg-white rounded-lg text-slate-600 hover:text-[#0F172A] disabled:opacity-35 cursor-pointer"
                             >
-                              <ArrowDown className="w-3.5 h-3.5" />
+                              <ArrowDown className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => openEditLinkModal(item)}
                               title="Edit"
-                              className="p-1.5 border border-[#E2DFD7] bg-white rounded-md text-slate-600 hover:text-[#1E40AF] cursor-pointer"
+                              className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center border border-[#E2DFD7] bg-white rounded-lg text-slate-600 hover:text-[#1E40AF] cursor-pointer"
                             >
-                              <Pencil className="w-3.5 h-3.5" />
+                              <Pencil className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleToggleLinkActive(item)}
                               title={item.isActive ? 'Hide' : 'Show'}
-                              className="p-1.5 border border-[#E2DFD7] bg-white rounded-md text-slate-600 hover:text-[#0F172A] cursor-pointer"
+                              className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center border border-[#E2DFD7] bg-white rounded-lg text-slate-600 hover:text-[#0F172A] cursor-pointer"
                             >
                               {item.isActive ? (
-                                <Eye className="w-3.5 h-3.5 text-emerald-700" />
+                                <Eye className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-emerald-700" />
                               ) : (
-                                <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+                                <EyeOff className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-slate-400" />
                               )}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteLink(item.id)}
                               title="Delete"
-                              className="p-1.5 border border-[#E2DFD7] bg-white rounded-md text-slate-600 hover:text-rose-600 cursor-pointer"
+                              className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center border border-[#E2DFD7] bg-white rounded-lg text-slate-600 hover:text-rose-600 cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                             </button>
                           </div>
                         </div>
@@ -3376,6 +3476,20 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                     onChange={(e) => setEditUrl(e.target.value)}
                     placeholder="0770... or https://wa.me/..."
                     className="w-full px-3 py-2 text-sm font-mono bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg"
+                  />
+                </div>
+              ) : editingLink.blockType === 'qr_code' ? (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {locale === 'ar' ? 'محتوى رمز QR / الباركود' : 'QR Code / Barcode Payload'}
+                  </label>
+                  <textarea
+                    rows={3}
+                    dir="ltr"
+                    required
+                    value={editUrl}
+                    onChange={(e) => setEditUrl(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-mono bg-[#F8F7F4] border border-[#D4D0C5] rounded-lg"
                   />
                 </div>
               ) : editingLink.blockType !== 'header' ? (

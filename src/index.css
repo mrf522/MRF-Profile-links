@@ -343,6 +343,23 @@
   background-color: #ffffff !important;
 }
 
+/* Keep dark ink strictly legible on champagne-gold buttons inside dark workspace */
+.mrf-dash-workspace .bg-\[\#D9AE57\],
+.mrf-dash-workspace .bg-\[\#D9AE57\].text-\[\#0B1221\],
+.mrf-dash-workspace .bg-\[\#D9AE57\] * {
+  color: #0b1221 !important;
+}
+.mrf-dash-workspace input[type="checkbox"] {
+  accent-color: #d9ae57;
+}
+.mrf-dash-workspace .bg-\[\#0B1221\] {
+  background-color: #0b1221 !important;
+  color: #f5f2eb !important;
+}
+.mrf-dash-workspace .bg-\[\#0B1221\] .text-\[\#D9AE57\] {
+  color: #d9ae57 !important;
+}
+
 /* Keep hover states snappy and dark across rows, buttons, links, and cards */
 .mrf-dash-workspace tr.hover\:bg-\[\#F8F7F4\]:hover,
 .mrf-dash-workspace tr.hover\:bg-\[\#F4F3EF\]:hover,

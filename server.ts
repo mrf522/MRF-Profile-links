@@ -245,9 +245,9 @@ async function startServer() {
     : path.resolve(process.cwd(), 'dist', 'index.html');
 
   let vite: Awaited<ReturnType<(typeof import('vite'))['createServer']>> | null = null;
+  const hmrDisabled = process.env.DISABLE_HMR !== 'false';
   if (isDev) {
     const { createServer: createViteServer } = await import('vite');
-    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -400,6 +400,59 @@ async function startServer() {
       }
       return next();
     });
+    if (hmrDisabled) {
+      // Serve a clean no-WebSocket Vite client shim so Vite 8 never logs
+      // "WebSocket closed without opened" when HMR is disabled behind a proxy.
+      app.get('/@vite/client', (_req, res) => {
+        res
+          .status(200)
+          .setHeader('Content-Type', 'application/javascript; charset=utf-8')
+          .setHeader('Cache-Control', 'no-store')
+          .send(`const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function injectQuery(url, queryToInject) {
+  if (!url || (url[0] !== '.' && url[0] !== '/')) return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const search = (url.match(/\\?[^#]*/) || [''])[0];
+  const hash = (url.match(/#.*$/) || [''])[0];
+  return pathname + (search ? search + '&' + queryToInject : '?' + queryToInject) + hash;
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export class ErrorOverlay {}
+`);
+      });
+    }
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');

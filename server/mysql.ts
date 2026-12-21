@@ -739,7 +739,7 @@ const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS \`bio_links\` (
     \`id\` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     \`bio_profile_id\` BIGINT UNSIGNED NOT NULL,
-    \`block_type\` ENUM('link', 'header', 'video_embed', 'audio_embed', 'pdf_document', 'inquiry_form') NOT NULL DEFAULT 'link',
+    \`block_type\` ENUM('link', 'header', 'video_embed', 'audio_embed', 'pdf_document', 'inquiry_form', 'qr_code') NOT NULL DEFAULT 'link',
     \`icon_key\` VARCHAR(40) NULL DEFAULT NULL,
     \`title\` VARCHAR(191) NOT NULL,
     \`subtitle\` VARCHAR(255) NOT NULL DEFAULT '',
@@ -931,15 +931,15 @@ export async function ensureMySqlSchema(defaults: StoreState): Promise<void> {
         );
       }
 
-      // Ensure bio_links.block_type ENUM includes 'inquiry_form'
+      // Ensure bio_links.block_type ENUM includes 'inquiry_form' and 'qr_code'
       const [blockTypeRows] = await conn.query<RowDataPacket[]>(
         `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bio_links' AND COLUMN_NAME = 'block_type'`
       );
       const blockTypeDef = String(blockTypeRows[0]?.COLUMN_TYPE || '').toLowerCase();
-      if (blockTypeDef && !blockTypeDef.includes("'inquiry_form'")) {
+      if (blockTypeDef && (!blockTypeDef.includes("'inquiry_form'") || !blockTypeDef.includes("'qr_code'"))) {
         await conn.query(
-          `ALTER TABLE bio_links MODIFY COLUMN block_type ENUM('link', 'header', 'video_embed', 'audio_embed', 'pdf_document', 'inquiry_form') NOT NULL DEFAULT 'link'`
+          `ALTER TABLE bio_links MODIFY COLUMN block_type ENUM('link', 'header', 'video_embed', 'audio_embed', 'pdf_document', 'inquiry_form', 'qr_code') NOT NULL DEFAULT 'link'`
         );
       }
 

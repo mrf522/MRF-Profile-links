@@ -190,6 +190,7 @@ const VALID_BLOCK_TYPES = new Set<BioBlockType>([
   'audio_embed',
   'pdf_document',
   'inquiry_form',
+  'qr_code',
 ]);
 
 const VALID_SOCIAL_PLATFORMS = new Set<BioSocialPlatform>([
@@ -810,6 +811,15 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
             const normalized = normalizeLinkTargetUrl(rawUrl, iconKey || 'whatsapp', title);
             url = normalized.url || '';
           }
+        } else if (blockType === 'qr_code') {
+          if (!title) title = 'QR Code';
+          linkedPdfId = null;
+          const rawPayload = typeof body.url === 'string' ? body.url.trim().slice(0, 1000) : '';
+          if (!rawPayload) throw new Error('INVALID_URL');
+          if (/^(javascript|vbscript|data):/i.test(rawPayload)) {
+            throw new Error('INVALID_URL');
+          }
+          url = rawPayload;
         } else if (blockType === 'pdf_document') {
           const pdfId = Number(body.linkedPdfId);
           const doc = state.pdfDocuments.find(
@@ -952,6 +962,13 @@ export function registerBioRoutes(app: BioAppRouter, helpers: BioRouteHelpers) {
           } else {
             nextUrl = '';
           }
+        } else if (nextBlockType === 'qr_code') {
+          nextLinkedPdfId = null;
+          const rawPayload = (typeof body.url === 'string' ? body.url : link.url).trim().slice(0, 1000);
+          if (!rawPayload || /^(javascript|vbscript|data):/i.test(rawPayload)) {
+            throw new Error('INVALID_URL');
+          }
+          nextUrl = rawPayload;
         } else if (nextBlockType === 'pdf_document') {
           const pdfId = body.linkedPdfId !== undefined ? Number(body.linkedPdfId) : link.linkedPdfId;
           const doc = state.pdfDocuments.find(
