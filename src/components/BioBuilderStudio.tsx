@@ -96,7 +96,7 @@ import { QrPosterStudioModal } from './QrPosterStudioModal';
 import { QrCodeBlockCreator, parseQrDetails } from './QrCodeBlockCreator';
 import { LocationMapPicker, extractCoordsFromMapsUrl } from './LocationMapPicker';
 
-export type BioStudioTab = 'bio_hub' | 'bio_share' | 'bio_analytics';
+export type BioStudioTab = 'bio_hub' | 'bio_share' | 'qr_studio' | 'bio_analytics';
 
 interface BioBuilderStudioProps {
   mode: BioStudioTab;
@@ -1088,7 +1088,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
       )}
 
       {/* Top Public Handle Bar */}
-      {profile && (
+      {profile && mode !== 'qr_studio' && (
         <div className="bg-white border border-[#E2DFD7] rounded-xl p-4 sm:px-5 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#966B1D]">
@@ -1204,32 +1204,30 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                     <h2 className="text-sm font-bold text-[#0F172A]">
                       {locale === 'ar' ? 'إضافة رابط أو فيديو' : 'Add Link or Video'}
                     </h2>
-                    {newBlockType !== 'qr_code' && (
-                      <button
-                        type="button"
-                        onClick={() => setShowAdvancedAdd((v) => !v)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E40AF] hover:underline cursor-pointer"
-                      >
-                        <span>
-                          {showAdvancedAdd
-                            ? locale === 'ar'
-                              ? 'إخفاء الجدولة والوصف'
-                              : 'Hide subtitle & schedule'
-                            : locale === 'ar'
-                              ? 'وصف وجدولة وقت الظهور'
-                              : 'Subtitle & schedule'}
-                        </span>
-                        {showAdvancedAdd ? (
-                          <ChevronUp className="w-3.5 h-3.5" />
-                        ) : (
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowAdvancedAdd((v) => !v)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E40AF] hover:underline cursor-pointer"
+                    >
+                      <span>
+                        {showAdvancedAdd
+                          ? locale === 'ar'
+                            ? 'إخفاء الجدولة والوصف'
+                            : 'Hide subtitle & schedule'
+                          : locale === 'ar'
+                            ? 'وصف وجدولة وقت الظهور'
+                            : 'Subtitle & schedule'}
+                      </span>
+                      {showAdvancedAdd ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
                   </div>
 
                   {/* Direct Block Type Selector Pills */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
                     {(
                       [
                         { id: 'link', label: t.bioBlockTypeLink, icon: Link2 },
@@ -1245,11 +1243,6 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                           icon: MessageSquare,
                         },
                         { id: 'audio_embed', label: t.bioBlockTypeAudio, icon: Headphones },
-                        {
-                          id: 'qr_code',
-                          label: locale === 'ar' ? 'إنشاء رمز QR' : 'Create QR',
-                          icon: QrCode,
-                        },
                       ] as const
                     ).map((item) => {
                       const Icon = item.icon;
@@ -1272,14 +1265,6 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                     })}
                   </div>
 
-                  {newBlockType === 'qr_code' ? (
-                    <QrCodeBlockCreator
-                      locale={locale}
-                      saving={addingBlock}
-                      onAddToBio={handleAddQrBlock}
-                    />
-                  ) : (
-                    <>
                   {newBlockType === 'link' && (
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1601,8 +1586,6 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                       <span>{addingBlock ? '...' : t.bioAddBlockBtn}</span>
                     </button>
                   </div>
-                    </>
-                  )}
                 </form>
 
                 {/* Existing Links List */}
@@ -3219,6 +3202,36 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* MODE 2B: DEDICATED QR & BARCODE GENERATOR / SCANNER STUDIO */}
+      {mode === 'qr_studio' && (
+        <div className="bg-white border border-[#E2DFD7] rounded-xl p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#ECEAE3]">
+            <div>
+              <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
+                <QrCode className="w-4 h-4 text-[#966B1D]" />
+                <span>
+                  {locale === 'ar'
+                    ? 'إنشاء ومسح رموز QR والباركود'
+                    : 'Create & Scan QR Codes and Barcodes'}
+                </span>
+              </h2>
+              <p className="mt-1 text-xs text-slate-600">
+                {locale === 'ar'
+                  ? 'أنشئ رمز QR مخصصاً للروابط، شبكات WiFi، جهات الاتصال، المواقع، أو الفواتير الإلكترونية، وقم بتنزيله بصيغة PNG أو SVG.'
+                  : 'Create custom QR codes for URLs, Wi-Fi, Contacts, Locations, Barcodes, or E-Invoices and download as PNG/SVG.'}
+              </p>
+            </div>
+          </div>
+
+          <QrCodeBlockCreator
+            locale={locale}
+            saving={addingBlock}
+            standalone
+            onAddToBio={handleAddQrBlock}
+          />
         </div>
       )}
 

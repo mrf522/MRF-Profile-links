@@ -28,6 +28,7 @@ import {
   Sliders,
   Trash2,
   Upload,
+  UserSquare2,
   X,
 } from 'lucide-react';
 import type {
@@ -64,6 +65,7 @@ import {
 
 type DashboardTab =
   | 'overview'
+  | 'qr_studio'
   | 'bio_hub'
   | 'bio_share'
   | 'bio_analytics'
@@ -613,6 +615,13 @@ export function UserDashboard({
           ring: 'bg-[#00D25B]/15',
         },
         {
+          id: 'qr_studio' as DashboardTab,
+          label: locale === 'ar' ? 'إنشاء رمز QR' : 'Create QR Code',
+          icon: QrCode,
+          color: 'text-[#D9AE57]',
+          ring: 'bg-[#D9AE57]/15',
+        },
+        {
           id: 'bio_hub' as DashboardTab,
           label: t.tabBioHub,
           icon: Link2,
@@ -622,7 +631,7 @@ export function UserDashboard({
         {
           id: 'bio_share' as DashboardTab,
           label: t.tabBioShare,
-          icon: QrCode,
+          icon: UserSquare2,
           color: 'text-[#00D25B]',
           ring: 'bg-[#00D25B]/15',
         },
@@ -946,7 +955,7 @@ export function UserDashboard({
 
           {/* Scoped Dark Theme Wrapper for all existing functional tabs */}
           <div className={tab === 'overview' ? 'hidden' : 'mrf-dash-workspace space-y-5'}>
-            {!hasActivatedSerial && !tab.startsWith('bio_') && (
+            {!hasActivatedSerial && !tab.startsWith('bio_') && tab !== 'qr_studio' && (
               <div className="bg-[#191C24] text-[#F5F2EB] border border-[#FFAB00]/50 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-start gap-3 min-w-0">
                   <SerialLicenseEmblem />
@@ -970,15 +979,18 @@ export function UserDashboard({
               </div>
             )}
 
-            {isExpiredWithoutActiveSub && !tab.startsWith('bio_') && (
+            {isExpiredWithoutActiveSub && !tab.startsWith('bio_') && tab !== 'qr_studio' && (
               <div className="bg-[#FC424A]/10 border border-[#FC424A]/40 rounded-xl p-4 sm:p-5 text-[#FF6B72]">
                 <div className="text-sm font-bold">{t.expiredBannerTitle}</div>
                 <p className="mt-1 text-xs text-[#FFA8AC] leading-relaxed">{t.expiredBannerBody}</p>
               </div>
             )}
 
-            {/* BIO TABS: Link-in-Bio Hub, Share/vCard/Signature Kit, and Bio Analytics */}
-            {(tab === 'bio_hub' || tab === 'bio_share' || tab === 'bio_analytics') && (
+            {/* BIO & QR STUDIO TABS */}
+            {(tab === 'bio_hub' ||
+              tab === 'bio_share' ||
+              tab === 'qr_studio' ||
+              tab === 'bio_analytics') && (
               <BioBuilderStudio mode={tab} locale={locale} token={token} />
             )}
 

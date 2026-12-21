@@ -785,6 +785,7 @@ export function QrCodePayloadCard({
 interface QrCodeBlockCreatorProps {
   locale: LocaleCode;
   saving?: boolean;
+  standalone?: boolean;
   onAddToBio: (input: {
     title: string;
     subtitle: string;
@@ -819,11 +820,17 @@ const STUDIO_MONO_INPUT_CLASS =
   'w-full px-3 py-2 text-sm font-mono text-[#0F172A] placeholder:text-slate-400 bg-white border border-[#D4D0C5] rounded-lg focus:outline-none focus:border-[#0B1221] transition-colors';
 const STUDIO_LABEL_CLASS = 'block text-xs font-bold text-[#0F172A] mb-1';
 
-export function QrCodeBlockCreator({ locale, saving = false, onAddToBio }: QrCodeBlockCreatorProps) {
+export function QrCodeBlockCreator({
+  locale,
+  saving = false,
+  standalone = false,
+  onAddToBio,
+}: QrCodeBlockCreatorProps) {
   const isAr = locale === 'ar';
   const [mode, setMode] = useState<'create' | 'scan'>('create');
   const [selectedType, setSelectedType] = useState<QrContentKind | null>(null);
   const [generated, setGenerated] = useState(false);
+  const [showBioAttach, setShowBioAttach] = useState(!standalone);
 
   const [cardTitle, setCardTitle] = useState('');
   const [cardSubtitle, setCardSubtitle] = useState('');
@@ -1008,6 +1015,7 @@ export function QrCodeBlockCreator({ locale, saving = false, onAddToBio }: QrCod
     setSelectedType(id);
     setGenerated(false);
     setLocalError(null);
+    setShowBioAttach(!standalone);
     const meta = QR_TYPE_CARDS.find((c) => c.id === id);
     if (meta) setCardTitle(isAr ? meta.labelAr : meta.labelEn);
   };
@@ -1283,7 +1291,15 @@ export function QrCodeBlockCreator({ locale, saving = false, onAddToBio }: QrCod
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D9AE57] hover:bg-[#E4BE70] text-[#0B1221] text-xs font-bold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{isAr ? 'استخدام في إنشاء QR لصفحتي' : 'Use for my Bio QR'}</span>
+                <span>
+                  {standalone
+                    ? isAr
+                      ? 'استخدام في إنشاء رمز QR'
+                      : 'Use in QR Generator'
+                    : isAr
+                      ? 'استخدام في إنشاء QR لصفحتي'
+                      : 'Use for my Bio QR'}
+                </span>
               </button>
             </div>
           )}
@@ -1342,32 +1358,34 @@ export function QrCodeBlockCreator({ locale, saving = false, onAddToBio }: QrCod
                 </span>
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className={STUDIO_LABEL_CLASS}>
-                    {isAr ? 'عنوان البطاقة' : 'Card Title'}
-                  </label>
-                  <input
-                    type="text"
-                    value={cardTitle}
-                    onChange={(e) => setCardTitle(e.target.value)}
-                    placeholder={activeMeta ? (isAr ? activeMeta.labelAr : activeMeta.labelEn) : ''}
-                    className={STUDIO_INPUT_CLASS}
-                  />
+              {(!standalone || showBioAttach) && (
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className={STUDIO_LABEL_CLASS}>
+                      {isAr ? 'عنوان البطاقة' : 'Card Title'}
+                    </label>
+                    <input
+                      type="text"
+                      value={cardTitle}
+                      onChange={(e) => setCardTitle(e.target.value)}
+                      placeholder={activeMeta ? (isAr ? activeMeta.labelAr : activeMeta.labelEn) : ''}
+                      className={STUDIO_INPUT_CLASS}
+                    />
+                  </div>
+                  <div>
+                    <label className={STUDIO_LABEL_CLASS}>
+                      {isAr ? 'وصف مختصر (اختياري)' : 'Subtitle (Optional)'}
+                    </label>
+                    <input
+                      type="text"
+                      value={cardSubtitle}
+                      onChange={(e) => setCardSubtitle(e.target.value)}
+                      placeholder={isAr ? 'مثال: اضغط لعرض الرمز والتفاصيل' : 'e.g. Tap to scan & view'}
+                      className={STUDIO_INPUT_CLASS}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className={STUDIO_LABEL_CLASS}>
-                    {isAr ? 'وصف مختصر (اختياري)' : 'Subtitle (Optional)'}
-                  </label>
-                  <input
-                    type="text"
-                    value={cardSubtitle}
-                    onChange={(e) => setCardSubtitle(e.target.value)}
-                    placeholder={isAr ? 'مثال: اضغط لعرض الرمز والتفاصيل' : 'e.g. Tap to scan & view'}
-                    className={STUDIO_INPUT_CLASS}
-                  />
-                </div>
-              </div>
+              )}
 
               {selectedType === 'text' && (
                 <div>
@@ -1719,14 +1737,16 @@ export function QrCodeBlockCreator({ locale, saving = false, onAddToBio }: QrCod
                 </div>
               )}
 
-              <label className="inline-flex items-center gap-2 text-xs font-bold text-[#0F172A] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={highlight}
-                  onChange={(e) => setHighlight(e.target.checked)}
-                />
-                <span>{isAr ? 'تمييز البطاقة بلون رئيسي في صفحتي' : 'Highlight card on my Bio page'}</span>
-              </label>
+              {(!standalone || showBioAttach) && (
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#0F172A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={highlight}
+                    onChange={(e) => setHighlight(e.target.checked)}
+                  />
+                  <span>{isAr ? 'تمييز البطاقة بلون رئيسي في صفحتي' : 'Highlight card on my Bio page'}</span>
+                </label>
+              )}
 
               {generated && computedPayload && (
                 <div className="bg-white border border-[#E2DFD7] rounded-xl p-4 space-y-3">
@@ -1794,7 +1814,7 @@ export function QrCodeBlockCreator({ locale, saving = false, onAddToBio }: QrCod
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                 {!generated ? (
                   <button
                     type="button"
@@ -1804,6 +1824,25 @@ export function QrCodeBlockCreator({ locale, saving = false, onAddToBio }: QrCod
                     <QrCode className="w-4 h-4 text-[#D9AE57]" />
                     <span>{isAr ? 'إنشاء ومعاينة الرمز' : 'Generate Preview'}</span>
                   </button>
+                ) : standalone && !showBioAttach ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowBioAttach(true)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-white border border-[#D4D0C5] hover:bg-[#ECEAE3] text-[#0F172A] text-xs font-bold cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4 text-[#966B1D]" />
+                      <span>{isAr ? 'حفظ في صفحة الروابط (اختياري)' : 'Save to Bio Page (Optional)'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadPng()}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#D9AE57] hover:bg-[#E4BE70] text-[#0B1221] text-xs font-bold cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{selectedType === 'barcode' ? (isAr ? 'تنزيل الباركود SVG' : 'Download Barcode') : isAr ? 'تنزيل رمز QR' : 'Download QR Code'}</span>
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
@@ -1812,7 +1851,7 @@ export function QrCodeBlockCreator({ locale, saving = false, onAddToBio }: QrCod
                     className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#D9AE57] hover:bg-[#E4BE70] text-[#0B1221] text-xs font-bold cursor-pointer disabled:opacity-50"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>{saving ? '...' : isAr ? 'إضافة إلى الصفحة' : 'Add to Bio Stack'}</span>
+                    <span>{saving ? '...' : isAr ? 'إضافة إلى صفحة الروابط' : 'Add to Bio Stack'}</span>
                   </button>
                 )}
               </div>

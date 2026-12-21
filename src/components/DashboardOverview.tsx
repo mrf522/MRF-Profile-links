@@ -30,7 +30,7 @@ interface DashboardOverviewProps {
   isExpiredWithoutActiveSub: boolean;
   totalScans: number;
   activePlanName: string;
-  onNavigate: (tab: 'bio_hub' | 'bio_share' | 'bio_analytics' | 'documents' | 'upload' | 'serial' | 'billing' | 'ledger' | 'security') => void;
+  onNavigate: (tab: 'qr_studio' | 'bio_hub' | 'bio_share' | 'bio_analytics' | 'documents' | 'upload' | 'serial' | 'billing' | 'ledger' | 'security') => void;
   onOpenPoster: (doc: PdfDocumentItem) => void;
 }
 
