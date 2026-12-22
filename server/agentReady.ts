@@ -256,14 +256,20 @@ function buildInfoPageMeta(
   baseUrl: string,
   ctx: AgentSiteContext
 ): SeoMetaPayload {
-  const imageUrl = `${baseUrl}/assets/aistudio/logo_1a07717b.png`;
+  const imageMeta = {
+    imageUrl: `${baseUrl}/og-share.jpg`,
+    imageType: 'image/jpeg',
+    imageWidth: 1200,
+    imageHeight: 630,
+    imageAlt: 'MRF-QR — All Your Links in One QR',
+  };
   if (route === 'about') {
     return {
       title: 'About MRF-QR — Dynamic PDF QR & Digital Identity Hub',
       description:
         'Learn how MRF-QR helps businesses and creators unify link-in-bio pages, digital vCards, and swappable PDF QR codes without reprinting.',
       canonicalUrl: `${baseUrl}/about`,
-      imageUrl,
+      ...imageMeta,
       ogType: 'website',
       siteName: 'MRF-QR',
       jsonLd: {
@@ -281,7 +287,7 @@ function buildInfoPageMeta(
       description:
         'Reach MRF-QR support by email, phone, WhatsApp, or Telegram for account setup, serial activation codes, and enterprise PDF QR onboarding.',
       canonicalUrl: `${baseUrl}/contact`,
-      imageUrl,
+      ...imageMeta,
       ogType: 'website',
       siteName: 'MRF-QR',
       jsonLd: {
@@ -306,7 +312,7 @@ function buildInfoPageMeta(
       description:
         'Read MRF-QR Terms of Service covering dynamic QR routing, PDF hosting credits, acceptable use, and serial code activation.',
       canonicalUrl: `${baseUrl}/terms`,
-      imageUrl,
+      ...imageMeta,
       ogType: 'website',
       siteName: 'MRF-QR',
       jsonLd: {
@@ -323,7 +329,7 @@ function buildInfoPageMeta(
       description:
         'Read MRF-QR Privacy Policy detailing account security, hashed visitor analytics, OTP verification, and stored document controls.',
       canonicalUrl: `${baseUrl}/privacy`,
-      imageUrl,
+      ...imageMeta,
       ogType: 'website',
       siteName: 'MRF-QR',
       jsonLd: {
@@ -339,7 +345,7 @@ function buildInfoPageMeta(
     description:
       'Create customizable link-in-bio pages, one-tap vCard contacts, and permanent PDF QR codes you can update anytime without reprinting.',
     canonicalUrl: `${baseUrl}/`,
-    imageUrl,
+    ...imageMeta,
     ogType: 'website',
     siteName: 'MRF-QR',
     jsonLd: buildHomepageJsonLd(baseUrl, ctx),

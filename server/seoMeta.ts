@@ -3,6 +3,10 @@ export interface SeoMetaPayload {
   description: string;
   canonicalUrl: string;
   imageUrl?: string | null;
+  imageType?: string | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+  imageAlt?: string | null;
   ogType?: 'website' | 'profile' | 'article';
   siteName?: string;
   jsonLd?: Record<string, unknown> | null;
@@ -57,6 +61,18 @@ export function injectHeadMetadata(htmlTemplate: string, meta: SeoMetaPayload): 
 
   if (safeImage) {
     tags.push(`<meta property="og:image" content="${safeImage}" />`);
+    if (meta.imageType) {
+      tags.push(`<meta property="og:image:type" content="${escapeHtmlAttr(meta.imageType)}" />`);
+    }
+    if (meta.imageWidth) {
+      tags.push(`<meta property="og:image:width" content="${String(Math.round(meta.imageWidth))}" />`);
+    }
+    if (meta.imageHeight) {
+      tags.push(`<meta property="og:image:height" content="${String(Math.round(meta.imageHeight))}" />`);
+    }
+    if (meta.imageAlt) {
+      tags.push(`<meta property="og:image:alt" content="${escapeHtmlAttr(meta.imageAlt)}" />`);
+    }
     tags.push(`<meta name="twitter:image" content="${safeImage}" />`);
   }
 
