@@ -3,18 +3,18 @@ interface LandingAmbientBackgroundProps {
 }
 
 const LANDING_MOTES = [
-  { left: '6%', size: 4, delay: '0s', dur: '14s', tone: 'gold' },
-  { left: '13%', size: 3, delay: '-4.2s', dur: '11.5s', tone: 'blue' },
-  { left: '21%', size: 5, delay: '-7.6s', dur: '16.2s', tone: 'gold' },
-  { left: '29%', size: 3, delay: '-2.1s', dur: '12.4s', tone: 'pearl' },
-  { left: '38%', size: 4, delay: '-9.4s', dur: '15.1s', tone: 'blue' },
-  { left: '47%', size: 6, delay: '-5.0s', dur: '18.0s', tone: 'gold' },
-  { left: '56%', size: 3, delay: '-11.3s', dur: '12.8s', tone: 'pearl' },
-  { left: '64%', size: 4, delay: '-3.4s', dur: '14.6s', tone: 'blue' },
-  { left: '73%', size: 5, delay: '-8.1s', dur: '16.8s', tone: 'gold' },
-  { left: '82%', size: 3, delay: '-1.7s', dur: '11.9s', tone: 'pearl' },
-  { left: '90%', size: 4, delay: '-6.5s', dur: '13.7s', tone: 'gold' },
-  { left: '95%', size: 3, delay: '-10.2s', dur: '12.2s', tone: 'blue' },
+  { left: '6%', size: 4, delay: '0s', dur: '28s', tone: 'gold' },
+  { left: '13%', size: 3, delay: '-4.2s', dur: '23s', tone: 'blue' },
+  { left: '21%', size: 5, delay: '-7.6s', dur: '32s', tone: 'gold' },
+  { left: '29%', size: 3, delay: '-2.1s', dur: '25s', tone: 'pearl' },
+  { left: '38%', size: 4, delay: '-9.4s', dur: '30s', tone: 'blue' },
+  { left: '47%', size: 6, delay: '-5.0s', dur: '36s', tone: 'gold' },
+  { left: '56%', size: 3, delay: '-11.3s', dur: '26s', tone: 'pearl' },
+  { left: '64%', size: 4, delay: '-3.4s', dur: '29s', tone: 'blue' },
+  { left: '73%', size: 5, delay: '-8.1s', dur: '34s', tone: 'gold' },
+  { left: '82%', size: 3, delay: '-1.7s', dur: '24s', tone: 'pearl' },
+  { left: '90%', size: 4, delay: '-6.5s', dur: '27s', tone: 'gold' },
+  { left: '95%', size: 3, delay: '-10.2s', dur: '25s', tone: 'blue' },
 ] as const;
 
 export function LandingAmbientBackground({ isLight = false }: LandingAmbientBackgroundProps) {

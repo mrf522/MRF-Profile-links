@@ -380,18 +380,18 @@ function ObsidianLandingView({
                 </div>
               </div>
 
-              <div className={isAr ? 'space-y-3' : ''}>
+              <div className={isAr ? 'space-y-3 text-center lg:text-start' : ''}>
                 <h1
                   className={`${
                     isLight ? 'text-[#0B1221]' : 'text-[#F5F7FB]'
                   } ${
                     isAr
-                      ? 'text-[34px] sm:text-[46px] xl:text-[54px] font-extrabold leading-[1.1]'
+                      ? 'text-[32px] sm:text-[46px] xl:text-[54px] font-extrabold leading-[1.1] drop-shadow-[0_10px_24px_rgba(0,0,0,0.35)]'
                       : 'text-4xl sm:text-5xl xl:text-[56px] font-extrabold tracking-tight leading-[1.12] [text-wrap:balance]'
                   }`}
                 >
                   {isAr ? (
-                    <span dir="ltr" className="mrf-hero-headline-en text-right">
+                    <span dir="ltr" className="mrf-hero-headline-en inline-block text-center lg:text-right">
                       Smart Digital Identity
                     </span>
                   ) : (
@@ -405,7 +405,7 @@ function ObsidianLandingView({
                 {isAr && (
                   <div
                     aria-hidden="true"
-                    className={`mrf-light-line h-[2.5px] w-32 sm:w-44 rounded-full ${
+                    className={`mrf-light-line h-[2.5px] w-32 sm:w-44 mx-auto lg:mx-0 rounded-full ${
                       isLight
                         ? 'bg-gradient-to-l from-[#966B1D]/70 via-[#C69749]/40 to-transparent'
                         : 'bg-gradient-to-l from-[#D7B46A]/80 via-[#78D5FF]/35 to-transparent'

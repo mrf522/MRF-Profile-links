@@ -1,6 +1,6 @@
 {
-  "name": "Remix MRF-QR ",
-  "description": "MRF-QR Turn Your Files To Digital Qr Code ",
+  "name": "MRF-QR ",
+  "description": "MRF-QR هوية رقمية اذكى ",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
