@@ -17,6 +17,7 @@ import { MrfQrBrandLogo } from './components/BrandEmblems';
 import { PublicBioPage } from './components/PublicBioPage';
 import { PublicInfoPage, type InfoPageKind } from './components/PublicInfoPage';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { AppLoadingScreen } from './components/AppLoadingScreen';
 import { registerMrfQrWebMcpTools } from './lib/webmcp';
 
 function isAdminPath(pathname: string): boolean {
@@ -98,6 +99,26 @@ export default function App() {
   const [infoPage, setInfoPage] = useState<InfoPageKind | null>(() =>
     parseInfoPage(window.location.pathname)
   );
+  const [splashMinDone, setSplashMinDone] = useState<boolean>(() =>
+    Boolean(parsePublicBioHandle(window.location.pathname))
+  );
+  const [splashExiting, setSplashExiting] = useState(false);
+  const [splashMounted, setSplashMounted] = useState<boolean>(
+    () => !parsePublicBioHandle(window.location.pathname)
+  );
+
+  useEffect(() => {
+    if (!splashMounted || splashMinDone) return;
+    const timer = window.setTimeout(() => setSplashMinDone(true), 1350);
+    return () => window.clearTimeout(timer);
+  }, [splashMounted, splashMinDone]);
+
+  useEffect(() => {
+    if (!splashMounted || !splashMinDone || restoringSession) return;
+    setSplashExiting(true);
+    const hideTimer = window.setTimeout(() => setSplashMounted(false), 380);
+    return () => window.clearTimeout(hideTimer);
+  }, [splashMounted, splashMinDone, restoringSession]);
 
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [packages, setPackages] = useState<CreditPackage[]>([]);
@@ -359,6 +380,9 @@ export default function App() {
           onGoHome={goHome}
         />
         <OfflineIndicator locale={locale} />
+        {splashMounted && (
+          <AppLoadingScreen locale={locale} isLight={false} exiting={splashExiting} />
+        )}
       </>
     );
   }
@@ -376,6 +400,9 @@ export default function App() {
           onGoHome={goHome}
         />
         <OfflineIndicator locale={locale} />
+        {splashMounted && (
+          <AppLoadingScreen locale={locale} isLight={false} exiting={splashExiting} />
+        )}
       </>
     );
   }
@@ -589,9 +616,7 @@ export default function App() {
       <main className="flex-1">
         {activeArea === 'admin' ? (
           restoringSession ? (
-            <div className="min-h-[60vh] flex items-center justify-center px-4">
-              <div className="w-8 h-8 rounded-full border-2 border-[#D9AE57]/30 border-t-[#D9AE57] animate-spin" />
-            </div>
+            <AppLoadingScreen inline locale={locale} isLight={false} />
           ) : (
             <AdminConsole
               locale={locale}
@@ -602,9 +627,7 @@ export default function App() {
             />
           )
         ) : restoringSession && !infoPage ? (
-          <div className="min-h-[60vh] flex items-center justify-center px-4">
-            <div className="w-8 h-8 rounded-full border-2 border-[#D9AE57]/30 border-t-[#D9AE57] animate-spin" />
-          </div>
+          <AppLoadingScreen inline locale={locale} isLight={isLightLanding} />
         ) : infoPage ? (
           <PublicInfoPage
             page={infoPage}
@@ -881,6 +904,13 @@ export default function App() {
         </footer>
       )}
       <OfflineIndicator locale={locale} />
+      {splashMounted && (
+        <AppLoadingScreen
+          locale={locale}
+          isLight={isLightLanding}
+          exiting={splashExiting}
+        />
+      )}
     </div>
   );
 }

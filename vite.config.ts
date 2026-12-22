@@ -78,7 +78,11 @@ export default defineConfig(() => {
         },
         injectManifest: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['**/store-feature-*.png', '**/store-screenshot-*.png'],
+          globIgnores: [
+            '**/store-feature-*.png',
+            '**/store-screenshot-*.png',
+            '**/1797917634387_16d2f4bc.png',
+          ],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         },
         devOptions: {

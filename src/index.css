@@ -455,6 +455,109 @@
   will-change: transform, opacity;
 }
 
+@keyframes mrfSplashEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mrfSplashFloat {
+  0% {
+    transform: translate3d(0, -4px, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(0, 6px, 0) scale(1.018);
+  }
+}
+
+@keyframes mrfSplashRing {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.36);
+    opacity: 0;
+  }
+}
+
+@keyframes mrfSplashSheen {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.85;
+  }
+  62% {
+    opacity: 0.85;
+  }
+  80%, 100% {
+    transform: translate3d(130%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes mrfSplashBar {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+  }
+  100% {
+    transform: translate3d(210%, 0, 0);
+  }
+}
+
+.mrf-splash-float {
+  animation:
+    mrfSplashEnter 0.5s cubic-bezier(0.22, 1, 0.36, 1) both,
+    mrfSplashFloat 2.6s ease-in-out 0.5s infinite alternate;
+  will-change: transform, opacity;
+}
+
+.mrf-splash-ring {
+  animation: mrfSplashRing 2.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.mrf-splash-ring-delayed {
+  animation-delay: -1.3s;
+}
+
+.mrf-splash-sheen-mask {
+  -webkit-mask-image: url('/loading-emblem.png');
+  mask-image: url('/loading-emblem.png');
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+.mrf-splash-sheen-beam {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 0%,
+    transparent 30%,
+    rgba(255, 240, 190, 0.55) 46%,
+    rgba(56, 217, 255, 0.35) 54%,
+    transparent 70%,
+    transparent 100%
+  );
+  animation: mrfSplashSheen 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.mrf-splash-bar {
+  animation: mrfSplashBar 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -473,7 +576,11 @@
   .mrf-aurora-a,
   .mrf-aurora-b,
   .mrf-aurora-c,
-  .mrf-mote-rise {
+  .mrf-mote-rise,
+  .mrf-splash-float,
+  .mrf-splash-ring,
+  .mrf-splash-sheen-beam,
+  .mrf-splash-bar {
     animation: none !important;
   }
 }
