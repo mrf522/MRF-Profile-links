@@ -1179,9 +1179,28 @@
   .bio-avatar-pop,
   .bio-avatar-ring,
   .bio-avatar-halo,
-  .bio-cta-shimmer::after {
+  .bio-cta-shimmer::after,
+  .mrf-phone-3d-float {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
   }
+}
+
+@keyframes mrfPhoneFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+.mrf-phone-3d-float {
+  animation: mrfPhoneFloat 5.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.mrf-phone-3d-shell {
+  will-change: transform;
 }
