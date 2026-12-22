@@ -87,6 +87,22 @@ export default defineConfig(() => {
           navigateFallback: '/offline.html',
         },
       }),
+      // Inject an explicit /sw.js registration script into production HTML
+      // so static PWA scanners (PWABuilder / Google Play TWA) detect it immediately.
+      {
+        name: 'inject-sw-registration-html',
+        apply: 'build',
+        transformIndexHtml() {
+          return [
+            {
+              tag: 'script',
+              injectTo: 'body',
+              children:
+                "if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {}); }); }",
+            },
+          ];
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

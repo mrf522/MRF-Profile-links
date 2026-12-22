@@ -152,13 +152,15 @@ async function fetchWithTimeout(request: Request, timeoutMs: number): Promise<Re
   }
 }
 
-async function handleNavigationRequest(request: Request, url: URL): Promise<Response> {
+async function handleNavigationRequest(event: FetchEvent, request: Request, url: URL): Promise<Response> {
   const isAdminRoute = /^\/admin(\/|$)/i.test(url.pathname);
   const isRedirectRoute = url.pathname.startsWith('/r/');
 
   // Never cache admin pages or dynamic PDF redirect routes
   if (isAdminRoute || isRedirectRoute) {
     try {
+      const preloadResp = await event.preloadResponse;
+      if (preloadResp) return preloadResp;
       return await fetch(request);
     } catch {
       const offlinePage = await caches.match(OFFLINE_URL);
@@ -167,6 +169,18 @@ async function handleNavigationRequest(request: Request, url: URL): Promise<Resp
   }
 
   try {
+    const preloadResp = await event.preloadResponse;
+    if (preloadResp) {
+      if (preloadResp.ok && preloadResp.type === 'basic') {
+        const clone = preloadResp.clone();
+        caches
+          .open(PAGES_CACHE_NAME)
+          .then((cache) => cache.put(request, clone).then(() => trimCache(PAGES_CACHE_NAME, 30)))
+          .catch(() => {});
+      }
+      return preloadResp;
+    }
+
     const networkResponse = await fetchWithTimeout(request, 4500);
     if (networkResponse.ok && networkResponse.type === 'basic') {
       const clone = networkResponse.clone();
@@ -303,6 +317,13 @@ sw.addEventListener('activate', (event) => {
           .filter((key) => !ACTIVE_CACHES.has(key))
           .map((key) => caches.delete(key))
       );
+      if (sw.registration.navigationPreload) {
+        try {
+          await sw.registration.navigationPreload.enable();
+        } catch {
+          // Ignore if navigation preload is unsupported or blocked
+        }
+      }
       await sw.clients.claim();
     })()
   );
@@ -346,9 +367,9 @@ sw.addEventListener('fetch', (event) => {
   // Ignore other cross-origin requests (analytics, third-party embeds, etc.)
   if (url.origin !== sw.location.origin) return;
 
-  // HTML page navigations: NetworkFirst -> cached page -> offline.html
+  // HTML page navigations: NavigationPreload / NetworkFirst -> cached page -> offline.html
   if (request.mode === 'navigate') {
-    event.respondWith(handleNavigationRequest(request, url));
+    event.respondWith(handleNavigationRequest(event, request, url));
     return;
   }
 
