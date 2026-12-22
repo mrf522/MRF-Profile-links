@@ -251,6 +251,7 @@ async function startServer() {
     vite = await createViteServer({
       server: {
         middlewareMode: true,
+        allowedHosts: true,
         hmr: hmrDisabled ? false : { server: httpServer },
         ...(hmrDisabled ? { ws: false } : {}),
       },
@@ -456,6 +457,15 @@ export class ErrorOverlay {}
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
+    app.use((req, res, next) => {
+      if (req.path === '/sw.js' || req.path === '/dev-sw.js') {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Service-Worker-Allowed', '/');
+      } else if (req.path === '/manifest.webmanifest' || req.path === '/offline.html') {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+      next();
+    });
     app.use(express.static(distDir));
     app.use(async (req, res, next) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') {

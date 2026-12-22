@@ -2847,7 +2847,7 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
               <div className="h-5 bg-[#0B1221] flex items-center justify-center">
                 <div className="w-16 h-1.5 rounded-full bg-[#1E2C47]" />
               </div>
-              <div className="h-[560px] overflow-y-auto rounded-t-[20px] bg-white">
+              <div className="h-[560px] overflow-y-auto rounded-t-[20px] bg-[#0B1221]">
                 {previewPayload && (
                   <PublicBioPage
                     handle={previewPayload.profile.handle}
@@ -3311,10 +3311,10 @@ export function BioBuilderStudio({ mode, locale, token }: BioBuilderStudioProps)
                   inquiries: pt.inquiries,
                 }))}
                 series={[
-                  { key: 'views', label: locale === 'ar' ? 'زيارات' : 'Views', color: '#0F172A' },
-                  { key: 'qrScans', label: locale === 'ar' ? 'مسحات QR' : 'QR Scans', color: '#1E40AF' },
+                  { key: 'views', label: locale === 'ar' ? 'زيارات' : 'Views', color: '#38A8FF' },
+                  { key: 'qrScans', label: locale === 'ar' ? 'مسحات QR' : 'QR Scans', color: '#00D25B' },
                   { key: 'clicks', label: locale === 'ar' ? 'نقرات' : 'Clicks', color: '#D9AE57' },
-                  { key: 'inquiries', label: locale === 'ar' ? 'رسائل' : 'Inquiries', color: '#0F766E' },
+                  { key: 'inquiries', label: locale === 'ar' ? 'رسائل' : 'Inquiries', color: '#8F5FE8' },
                 ]}
                 peakHours={analytics.peakHours || []}
                 onExportCsv={handleExportBioCsv}

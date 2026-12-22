@@ -138,7 +138,7 @@ export function Code128BarcodeSvg({
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox={`0 0 ${totalWidth} 108`}
-      className={className || 'w-full max-w-[280px] h-auto rounded-lg bg-white'}
+      className={className || 'mrf-qr-plate w-full max-w-[280px] h-auto rounded-lg bg-white'}
       role="img"
       aria-label={clean}
     >
@@ -628,7 +628,7 @@ export function QrCodePayloadCard({
 
         <div className="w-11 h-11 flex items-center justify-center shrink-0">
           {!barcodeMode && qrDataUrl && !expanded ? (
-            <span className="w-10 h-10 rounded-[10px] bg-white p-0.5 flex items-center justify-center border border-black/10 shadow-xs">
+            <span className="mrf-qr-plate w-10 h-10 rounded-[10px] bg-white p-0.5 flex items-center justify-center border border-black/10 shadow-xs">
               <img src={qrDataUrl} alt="" className="w-full h-full object-contain rounded-[6px]" />
             </span>
           ) : (
@@ -657,9 +657,9 @@ export function QrCodePayloadCard({
         >
           {/* Scannable Code Plate */}
           <div className="flex justify-center">
-            <div className="bg-white rounded-2xl p-3 border border-black/10 shadow-sm max-w-full">
+            <div className="mrf-qr-plate bg-white rounded-2xl p-3 border border-black/10 shadow-sm max-w-full">
               {barcodeMode ? (
-                <Code128BarcodeSvg value={payload} className="w-full max-w-[260px] h-auto block" />
+                <Code128BarcodeSvg value={payload} className="mrf-qr-plate w-full max-w-[260px] h-auto block" />
               ) : qrDataUrl ? (
                 <img
                   src={qrDataUrl}
@@ -1751,9 +1751,9 @@ export function QrCodeBlockCreator({
               {generated && computedPayload && (
                 <div className="bg-white border border-[#E2DFD7] rounded-xl p-4 space-y-3">
                   <div className="flex flex-col sm:flex-row items-center gap-4">
-                    <div className="bg-white border border-[#E2DFD7] rounded-xl p-2 shrink-0">
+                    <div className="mrf-qr-plate bg-white border border-[#E2DFD7] rounded-xl p-2 shrink-0">
                       {selectedType === 'barcode' ? (
-                        <Code128BarcodeSvg value={computedPayload} className="w-56 h-auto" />
+                        <Code128BarcodeSvg value={computedPayload} className="mrf-qr-plate w-56 h-auto" />
                       ) : qrDataUrl ? (
                         <img
                           src={qrDataUrl}

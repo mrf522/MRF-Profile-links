@@ -915,15 +915,15 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
         initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-        className="mrf-dash-light-exempt bg-white border border-[#DFDCD2] rounded-2xl w-full max-w-5xl shadow-xl overflow-hidden flex flex-col max-h-[92vh]"
+        className="bg-[#191C24] text-[#E6EBF2] border border-[#2C2E33] rounded-2xl w-full max-w-5xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#E2DFD7] bg-[#F8F7F4]">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#2C2E33] bg-[#0F1015]">
           <div>
-            <h3 className="text-base font-bold text-[#0F172A]">
+            <h3 className="text-base font-bold text-[#F1F5F9]">
               {isAr ? 'استوديو ملصقات وبطاقات QR' : 'QR Poster & Card Studio'}
             </h3>
-            <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
+            <p className="text-xs text-[#9EA6B8] mt-0.5 tabular-nums">
               {isAr
                 ? `صمّم ملصقاً جاهزاً للطباعة · مستوى التصحيح: ${effectiveEcc}`
                 : `Design a print-ready poster or card · Error correction: ${effectiveEcc}`}
@@ -932,7 +932,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-lg border border-[#DFDCD2] bg-white hover:bg-[#F1EFE9] flex items-center justify-center text-[#334155] cursor-pointer"
+            className="w-9 h-9 rounded-lg border border-[#2C2E33] bg-[#191C24] hover:bg-[#2A3038] flex items-center justify-center text-[#9EA6B8] hover:text-white cursor-pointer"
             aria-label={isAr ? 'إغلاق' : 'Close'}
           >
             <X className="w-4 h-4" />
@@ -942,10 +942,10 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
         {/* Content */}
         <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
           {/* Controls */}
-          <div className="lg:col-span-5 p-5 space-y-5 border-b lg:border-b-0 lg:border-e border-[#E2DFD7]">
+          <div className="lg:col-span-5 p-5 space-y-5 border-b lg:border-b-0 lg:border-e border-[#2C2E33]">
             {/* Segmented Control Tabs */}
             <div
-              className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#F3F1EB] border border-[#E2DFD7]"
+              className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#0F1015] border border-[#2C2E33]"
               role="tablist"
             >
               {(
@@ -978,8 +978,8 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                     onClick={() => setActiveTab(tab.id)}
                     className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                       active
-                        ? 'bg-[#0F172A] text-white'
-                        : 'text-[#475569] hover:text-[#0F172A]'
+                        ? 'bg-[#D9AE57] text-[#0B1221]'
+                        : 'text-[#9EA6B8] hover:text-white'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -994,7 +994,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
               <div className="space-y-5">
                 {/* Frame Border Style */}
                 <div className="space-y-2">
-                  <label className="block text-xs font-bold text-[#334155]">
+                  <label className="block text-xs font-bold text-[#E6EBF2]">
                     {isAr ? 'نمط إطار رمز QR' : 'QR Frame Border Style'}
                   </label>
                   <div className="grid grid-cols-3 gap-2">
@@ -1007,8 +1007,8 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                           onClick={() => setFrameStyle(styleOpt.id)}
                           className={`px-2 py-2.5 rounded-lg border text-[11px] font-semibold flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                             active
-                              ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                              : 'border-[#DFDCD2] bg-white text-[#334155] hover:bg-[#F8F7F4]'
+                              ? 'border-[#D9AE57] bg-[#0B1221] text-white'
+                              : 'border-[#2C2E33] bg-[#0F1015] text-[#9EA6B8] hover:bg-[#222631] hover:text-white'
                           }`}
                         >
                           {styleOpt.id === 'corners' ? (
@@ -1016,7 +1016,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                               className="w-7 h-5 block"
                               viewBox="0 0 28 20"
                               fill="none"
-                              stroke={active ? '#D9AE57' : '#334155'}
+                              stroke={active ? '#D9AE57' : '#9EA6B8'}
                               strokeWidth={2.2}
                               strokeLinecap="round"
                               strokeLinejoin="round"
@@ -1034,21 +1034,21 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                               style={
                                 styleOpt.id === 'solid'
                                   ? {
-                                      border: `2px solid ${active ? '#D9AE57' : '#334155'}`,
+                                      border: `2px solid ${active ? '#D9AE57' : '#9EA6B8'}`,
                                       borderRadius: '4px',
                                     }
                                   : styleOpt.id === 'double'
                                     ? {
-                                        border: `3px double ${active ? '#D9AE57' : '#334155'}`,
+                                        border: `3px double ${active ? '#D9AE57' : '#9EA6B8'}`,
                                         borderRadius: '4px',
                                       }
                                     : styleOpt.id === 'dashed'
                                       ? {
-                                          border: `2px dashed ${active ? '#D9AE57' : '#334155'}`,
+                                          border: `2px dashed ${active ? '#D9AE57' : '#9EA6B8'}`,
                                           borderRadius: '4px',
                                         }
                                       : {
-                                          border: `1px solid ${active ? 'rgba(255,255,255,0.28)' : '#E2DFD7'}`,
+                                          border: `1px solid ${active ? 'rgba(255,255,255,0.28)' : '#3D424D'}`,
                                           borderRadius: '4px',
                                         }
                               }
@@ -1062,14 +1062,14 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                 </div>
 
                 {/* Border Width, Radius & Color */}
-                <div className="space-y-3 pt-4 border-t border-[#EAE7DF]">
+                <div className="space-y-3 pt-4 border-t border-[#2C2E33]">
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#475569] mb-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#9EA6B8] mb-1.5">
                         <label htmlFor="qr-frame-width">
                           {isAr ? 'سُمك الإطار' : 'Border Width'}
                         </label>
-                        <span className="font-mono tabular-nums text-[#0F172A]">{frameWidth}px</span>
+                        <span className="font-mono tabular-nums text-[#F1F5F9]">{frameWidth}px</span>
                       </div>
                       <input
                         id="qr-frame-width"
@@ -1080,15 +1080,15 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                         value={frameWidth}
                         disabled={frameStyle === 'none'}
                         onChange={(e) => setFrameWidth(Number(e.target.value))}
-                        className="w-full accent-[#0F172A] cursor-pointer disabled:opacity-40"
+                        className="w-full accent-[#D9AE57] cursor-pointer disabled:opacity-40"
                       />
                     </div>
                     <div>
-                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#475569] mb-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#9EA6B8] mb-1.5">
                         <label htmlFor="qr-frame-radius">
                           {isAr ? 'استدارة الزوايا' : 'Corner Radius'}
                         </label>
-                        <span className="font-mono tabular-nums text-[#0F172A]">{frameRadius}px</span>
+                        <span className="font-mono tabular-nums text-[#F1F5F9]">{frameRadius}px</span>
                       </div>
                       <input
                         id="qr-frame-radius"
@@ -1098,7 +1098,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                         step={2}
                         value={frameRadius}
                         onChange={(e) => setFrameRadius(Number(e.target.value))}
-                        className="w-full accent-[#0F172A] cursor-pointer"
+                        className="w-full accent-[#D9AE57] cursor-pointer"
                       />
                     </div>
                   </div>
@@ -1106,12 +1106,12 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                   <div className="flex items-center justify-between gap-3">
                     <label
                       htmlFor="qr-frame-color"
-                      className="text-xs font-semibold text-[#334155]"
+                      className="text-xs font-semibold text-[#E6EBF2]"
                     >
                       {isAr ? 'لون الإطار واللافتة' : 'Frame & Label Color'}
                     </label>
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono tabular-nums text-[#64748B]" dir="ltr">
+                      <span className="text-[11px] font-mono tabular-nums text-[#9EA6B8]" dir="ltr">
                         {frameColorHex.toUpperCase()}
                       </span>
                       <input
@@ -1119,19 +1119,19 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                         type="color"
                         value={frameColorHex}
                         onChange={(e) => setFrameColorHex(e.target.value)}
-                        className="w-10 h-8 rounded-lg border border-[#DFDCD2] cursor-pointer p-0.5 bg-white"
+                        className="w-10 h-8 rounded-lg border border-[#2C2E33] cursor-pointer p-0.5 bg-[#0F1015]"
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* Call-to-Action Text Label */}
-                <div className="space-y-3 pt-4 border-t border-[#EAE7DF]">
+                <div className="space-y-3 pt-4 border-t border-[#2C2E33]">
                   <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="qr-cta-text" className="text-xs font-bold text-[#334155]">
+                    <label htmlFor="qr-cta-text" className="text-xs font-bold text-[#E6EBF2]">
                       {isAr ? 'نص لافتة الإجراء (CTA)' : 'Call-to-Action Label'}
                     </label>
-                    <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
+                    <span className="text-[11px] font-mono tabular-nums text-[#9EA6B8]">
                       {ctaText.length}/36
                     </span>
                   </div>
@@ -1143,7 +1143,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                     value={ctaText}
                     onChange={(e) => setCtaText(e.target.value)}
                     placeholder={isAr ? 'مثال: امسح الرمز' : 'e.g. SCAN ME'}
-                    className="w-full px-3 py-2 text-xs font-semibold rounded-lg border border-[#DFDCD2] bg-white text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
+                    className="w-full px-3 py-2 text-xs font-semibold rounded-lg border border-[#363C46] bg-[#2A3038] text-[#F1F5F9] focus:outline-none focus:border-[#0090E7]"
                   />
 
                   {/* Quick CTA Preset Buttons */}
@@ -1160,8 +1160,8 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                           }}
                           className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                             isActive
-                              ? 'border-[#966B1D] bg-[#FBF6EB] text-[#7A5412]'
-                              : 'border-[#DFDCD2] bg-[#F8F7F4] text-[#475569] hover:text-[#0F172A]'
+                              ? 'border-[#D9AE57] bg-[#D9AE57]/15 text-[#D9AE57]'
+                              : 'border-[#2C2E33] bg-[#0F1015] text-[#9EA6B8] hover:text-white'
                           }`}
                         >
                           {preset}
@@ -1173,10 +1173,10 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                   {/* Position & Style */}
                   <div className="grid grid-cols-2 gap-3 pt-1">
                     <div>
-                      <span className="block text-[11px] font-semibold text-[#475569] mb-1.5">
+                      <span className="block text-[11px] font-semibold text-[#9EA6B8] mb-1.5">
                         {isAr ? 'موضع اللافتة' : 'Label Position'}
                       </span>
-                      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#F3F1EB] border border-[#E2DFD7]">
+                      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#0F1015] border border-[#2C2E33]">
                         {(
                           [
                             { id: 'bottom' as QrCtaPosition, ar: 'أسفل', en: 'Bottom' },
@@ -1190,8 +1190,8 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                             onClick={() => setCtaPosition(pos.id)}
                             className={`py-1.5 text-[11px] font-semibold rounded-md cursor-pointer transition-colors whitespace-nowrap ${
                               ctaPosition === pos.id
-                                ? 'bg-white text-[#0F172A] shadow-xs'
-                                : 'text-[#64748B] hover:text-[#0F172A]'
+                                ? 'bg-[#D9AE57] text-[#0B1221]'
+                                : 'text-[#9EA6B8] hover:text-white'
                             }`}
                           >
                             {isAr ? pos.ar : pos.en}
@@ -1201,10 +1201,10 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                     </div>
 
                     <div>
-                      <span className="block text-[11px] font-semibold text-[#475569] mb-1.5">
+                      <span className="block text-[11px] font-semibold text-[#9EA6B8] mb-1.5">
                         {isAr ? 'مظهر اللافتة' : 'Label Style'}
                       </span>
-                      <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#F3F1EB] border border-[#E2DFD7]">
+                      <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#0F1015] border border-[#2C2E33]">
                         {(
                           [
                             { id: 'filled' as QrCtaStyle, ar: 'معبأ', en: 'Filled' },
@@ -1218,8 +1218,8 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                             onClick={() => setCtaStyle(st.id)}
                             className={`py-1.5 text-[11px] font-semibold rounded-md cursor-pointer transition-colors whitespace-nowrap disabled:opacity-40 ${
                               ctaStyle === st.id
-                                ? 'bg-white text-[#0F172A] shadow-xs'
-                                : 'text-[#64748B] hover:text-[#0F172A]'
+                                ? 'bg-[#D9AE57] text-[#0B1221]'
+                                : 'text-[#9EA6B8] hover:text-white'
                             }`}
                           >
                             {isAr ? st.ar : st.en}
@@ -1236,7 +1236,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
             {activeTab === 'template' && (
               <div className="space-y-5">
                 <div className="space-y-2">
-                  <label className="block text-xs font-bold text-[#334155]">
+                  <label className="block text-xs font-bold text-[#E6EBF2]">
                     {isAr ? 'القالب' : 'Template'}
                   </label>
                   <div className="grid grid-cols-2 gap-2">
@@ -1249,8 +1249,8 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                           onClick={() => handleSelectTemplate(tpl.id)}
                           className={`px-3 py-2.5 rounded-lg border text-xs font-semibold flex items-center justify-between cursor-pointer transition ${
                             active
-                              ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                              : 'border-[#DFDCD2] bg-white text-[#334155] hover:bg-[#F8F7F4]'
+                              ? 'border-[#D9AE57] bg-[#0B1221] text-white'
+                              : 'border-[#2C2E33] bg-[#0F1015] text-[#9EA6B8] hover:bg-[#222631] hover:text-white'
                           }`}
                         >
                           <span>{isAr ? tpl.labelAr : tpl.labelEn}</span>
@@ -1264,8 +1264,8 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                   </div>
                 </div>
 
-                <div className="space-y-2 pt-4 border-t border-[#EAE7DF]">
-                  <label className="block text-xs font-bold text-[#334155]">
+                <div className="space-y-2 pt-4 border-t border-[#2C2E33]">
+                  <label className="block text-xs font-bold text-[#E6EBF2]">
                     {isAr ? 'المقاس' : 'Paper Ratio'}
                   </label>
                   <div className="grid grid-cols-3 gap-2">
@@ -1278,8 +1278,8 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                           onClick={() => setRatio(r.id)}
                           className={`px-2 py-2 rounded-lg border text-[11px] font-semibold cursor-pointer transition whitespace-nowrap ${
                             active
-                              ? 'border-[#966B1D] bg-[#FBF6EB] text-[#7A5412]'
-                              : 'border-[#DFDCD2] bg-white text-[#475569] hover:bg-[#F8F7F4]'
+                              ? 'border-[#D9AE57] bg-[#D9AE57]/15 text-[#D9AE57]'
+                              : 'border-[#2C2E33] bg-[#0F1015] text-[#9EA6B8] hover:bg-[#222631] hover:text-white'
                           }`}
                         >
                           {isAr ? r.labelAr : r.labelEn}
@@ -1289,38 +1289,38 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 pt-4 border-t border-[#EAE7DF]">
+                <div className="grid grid-cols-3 gap-3 pt-4 border-t border-[#2C2E33]">
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#9EA6B8] mb-1">
                       {isAr ? 'لون QR' : 'QR Color'}
                     </label>
                     <input
                       type="color"
                       value={qrFgHex}
                       onChange={(e) => setQrFgHex(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#DFDCD2] cursor-pointer p-0.5 bg-white"
+                      className="w-full h-9 rounded-lg border border-[#2C2E33] cursor-pointer p-0.5 bg-[#0F1015]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#9EA6B8] mb-1">
                       {isAr ? 'خلفية QR' : 'QR Surface'}
                     </label>
                     <input
                       type="color"
                       value={qrBgHex}
                       onChange={(e) => setQrBgHex(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#DFDCD2] cursor-pointer p-0.5 bg-white"
+                      className="w-full h-9 rounded-lg border border-[#2C2E33] cursor-pointer p-0.5 bg-[#0F1015]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#9EA6B8] mb-1">
                       {isAr ? 'لون التمييز' : 'Accent'}
                     </label>
                     <input
                       type="color"
                       value={accentHex}
                       onChange={(e) => setAccentHex(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#DFDCD2] cursor-pointer p-0.5 bg-white"
+                      className="w-full h-9 rounded-lg border border-[#2C2E33] cursor-pointer p-0.5 bg-[#0F1015]"
                     />
                   </div>
                 </div>
@@ -1331,7 +1331,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
             {activeTab === 'content' && (
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                  <label className="block text-xs font-semibold text-[#E6EBF2] mb-1">
                     {isAr ? 'العنوان الرئيسي' : 'Headline'}
                   </label>
                   <input
@@ -1339,11 +1339,11 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                     value={headline}
                     maxLength={80}
                     onChange={(e) => setHeadline(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-[#DFDCD2] bg-white text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-[#363C46] bg-[#2A3038] text-[#F1F5F9] focus:outline-none focus:border-[#0090E7]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                  <label className="block text-xs font-semibold text-[#E6EBF2] mb-1">
                     {isAr ? 'النص الفرعي' : 'Sub-caption'}
                   </label>
                   <input
@@ -1351,11 +1351,11 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                     value={subCaption}
                     maxLength={120}
                     onChange={(e) => setSubCaption(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-[#DFDCD2] bg-white text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-[#363C46] bg-[#2A3038] text-[#F1F5F9] focus:outline-none focus:border-[#0090E7]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#334155] mb-1">
+                  <label className="block text-xs font-semibold text-[#E6EBF2] mb-1">
                     {isAr ? 'تذييل المسح' : 'Footer Callout'}
                   </label>
                   <input
@@ -1363,23 +1363,23 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                     value={footerText}
                     maxLength={70}
                     onChange={(e) => setFooterText(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-[#DFDCD2] bg-white text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-[#363C46] bg-[#2A3038] text-[#F1F5F9] focus:outline-none focus:border-[#0090E7]"
                   />
                 </div>
 
                 {/* Center Logo */}
-                <div className="pt-4 border-t border-[#EAE7DF] space-y-2.5">
+                <div className="pt-4 border-t border-[#2C2E33] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#E6EBF2] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={showLogo}
                         onChange={(e) => setShowLogo(e.target.checked)}
-                        className="rounded border-[#CBD5E1]"
+                        className="rounded accent-[#D9AE57]"
                       />
                       {isAr ? 'إظهار شعار بالمنتصف' : 'Center Logo Overlay'}
                     </label>
-                    <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
+                    <span className="text-[11px] font-mono tabular-nums text-[#9EA6B8]">
                       {effectiveEcc === 'H' ? 'ECC H' : 'ECC M'}
                     </span>
                   </div>
@@ -1395,9 +1395,9 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DFDCD2] bg-white hover:bg-[#F8F7F4] text-xs font-semibold text-[#0F172A] cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#2C2E33] bg-[#0F1015] hover:bg-[#222631] text-xs font-semibold text-[#F1F5F9] cursor-pointer whitespace-nowrap"
                     >
-                      <ImageIcon className="w-3.5 h-3.5" />
+                      <ImageIcon className="w-3.5 h-3.5 text-[#D9AE57]" />
                       {isAr ? 'رفع شعار' : 'Upload Logo'}
                     </button>
                     {customLogoDataUrl ? (
@@ -1408,21 +1408,21 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                           setShowLogo(false);
                           setLogoError(null);
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-xs font-semibold text-[#991B1B] cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#FC424A]/40 bg-[#FC424A]/15 text-xs font-semibold text-[#FF6B72] cursor-pointer whitespace-nowrap"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         {isAr ? 'إزالة' : 'Remove'}
                       </button>
                     ) : null}
                   </div>
-                  {logoError ? <p className="text-[11px] text-[#B91C1C]">{logoError}</p> : null}
+                  {logoError ? <p className="text-[11px] text-[#FF6B72]">{logoError}</p> : null}
                 </div>
               </div>
             )}
           </div>
 
           {/* Live Canvas Preview */}
-          <div className="lg:col-span-7 bg-[#F3F1EB] p-5 sm:p-7 flex flex-col items-center justify-center gap-4">
+          <div className="lg:col-span-7 bg-[#0F1015] p-5 sm:p-7 flex flex-col items-center justify-center gap-4">
             <motion.div
               key={`${template}-${ratio}`}
               initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.96 }}
@@ -1434,11 +1434,11 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
                 whileHover={prefersReducedMotion ? undefined : { y: -5, scale: 1.018 }}
                 whileTap={prefersReducedMotion ? undefined : { scale: 0.992 }}
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className="group relative rounded-xl overflow-hidden border border-[#DFDCD2] bg-white shadow-[0_10px_28px_rgba(11,18,33,0.1)] hover:shadow-[0_24px_48px_rgba(11,18,33,0.18)] hover:border-[#D9AE57]/75 transition-[box-shadow,border-color] duration-300"
+                className="group relative rounded-xl overflow-hidden border border-[#2C2E33] bg-[#0B1221] shadow-[0_14px_34px_rgba(0,0,0,0.55)] hover:shadow-[0_24px_48px_rgba(0,0,0,0.72)] hover:border-[#D9AE57]/75 transition-[box-shadow,border-color] duration-300"
               >
                 <canvas
                   ref={canvasRef}
-                  className="block max-h-[470px] w-auto max-w-full bg-white"
+                  className="block max-h-[470px] w-auto max-w-full"
                 />
                 {!prefersReducedMotion && (
                   <span
@@ -1453,7 +1453,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
               <motion.div
                 initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#166534]"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2EE57D]"
               >
                 <Check className="w-3.5 h-3.5" />
                 {exportStatus}
@@ -1464,7 +1464,7 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadPng}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D9AE57] hover:bg-[#E4BE70] text-[#0B1221] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 {isAr ? 'تنزيل PNG عالي الدقة' : 'Download PNG'}
@@ -1472,17 +1472,17 @@ export const QrPosterStudioModal: React.FC<QrPosterStudioModalProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadSvg}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#DFDCD2] bg-white hover:bg-[#F8F7F4] hover:border-[#D9AE57]/70 text-[#0F172A] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#2C2E33] bg-[#191C24] hover:bg-[#222631] hover:border-[#D9AE57]/70 text-[#F1F5F9] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-3.5 h-3.5 text-[#D9AE57]" />
                 {isAr ? 'ملف QR SVG' : 'Framed QR SVG'}
               </button>
               <button
                 type="button"
                 onClick={handlePrint}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#DFDCD2] bg-white hover:bg-[#F8F7F4] hover:border-[#D9AE57]/70 text-[#0F172A] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#2C2E33] bg-[#191C24] hover:bg-[#222631] hover:border-[#D9AE57]/70 text-[#F1F5F9] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0"
               >
-                <Printer className="w-3.5 h-3.5" />
+                <Printer className="w-3.5 h-3.5 text-[#D9AE57]" />
                 {isAr ? 'طباعة' : 'Print'}
               </button>
             </div>

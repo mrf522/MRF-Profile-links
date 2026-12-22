@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#09111D" />
+    <title>MRF-QR — Offline / غير متصل</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #09111d;
+        --card: #111b2d;
+        --border: #24324a;
+        --gold: #d7b46a;
+        --gold-hover: #e4be70;
+        --text: #f5f7fb;
+        --muted: #9aa7bd;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background:
+          radial-gradient(circle at 20% 15%, rgba(215, 180, 106, 0.14), transparent 45%),
+          radial-gradient(circle at 85% 85%, rgba(59, 111, 245, 0.12), transparent 42%),
+          var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Tajawal', sans-serif;
+        line-height: 1.6;
+      }
+      .card {
+        width: 100%;
+        max-width: 460px;
+        background: rgba(17, 27, 45, 0.92);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 36px 28px;
+        text-align: center;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      }
+      .icon-wrap {
+        width: 68px;
+        height: 68px;
+        margin: 0 auto 20px;
+        border-radius: 18px;
+        background: rgba(215, 180, 106, 0.12);
+        border: 1px solid rgba(215, 180, 106, 0.35);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--gold);
+      }
+      .brand {
+        font-size: 13px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        font-weight: 700;
+        color: var(--gold);
+        margin-bottom: 10px;
+      }
+      h1 {
+        font-size: 22px;
+        font-weight: 700;
+        margin-bottom: 10px;
+        color: var(--text);
+      }
+      p {
+        font-size: 14px;
+        color: var(--muted);
+        margin-bottom: 24px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+      }
+      button,
+      a.btn {
+        appearance: none;
+        border: none;
+        border-radius: 12px;
+        padding: 11px 20px;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+        transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+      button:active,
+      a.btn:active {
+        transform: scale(0.98);
+      }
+      .btn-primary {
+        background: var(--gold);
+        color: #09111d;
+      }
+      .btn-primary:hover {
+        background: var(--gold-hover);
+      }
+      .btn-secondary {
+        background: transparent;
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+      .btn-secondary:hover {
+        border-color: rgba(215, 180, 106, 0.5);
+        background: rgba(255, 255, 255, 0.04);
+      }
+      .cached-box {
+        margin-top: 24px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border);
+        text-align: start;
+        display: none;
+      }
+      .cached-box h2 {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--muted);
+        margin-bottom: 10px;
+      }
+      .cached-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        list-style: none;
+      }
+      .cached-list a {
+        font-size: 12px;
+        color: var(--gold);
+        text-decoration: none;
+        padding: 5px 10px;
+        border-radius: 8px;
+        background: rgba(215, 180, 106, 0.08);
+        border: 1px solid rgba(215, 180, 106, 0.24);
+      }
+      .cached-list a:hover {
+        background: rgba(215, 180, 106, 0.18);
+      }
+      .status-line {
+        margin-top: 16px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: #f59e0b;
+        margin-inline-end: 6px;
+        vertical-align: middle;
+      }
+      .dot.online {
+        background: #10b981;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="icon-wrap" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="2" y1="2" x2="22" y2="22" />
+          <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+          <path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
+          <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
+          <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
+          <path d="M5 13a10 10 0 0 1 5.24-2.76" />
+          <line x1="12" y1="20" x2="12.01" y2="20" />
+        </svg>
+      </div>
+      <div class="brand">MRF-QR</div>
+      <h1 id="offline-title">لا يوجد اتصال بالإنترنت</h1>
+      <p id="offline-desc">
+        يبدو أنك غير متصل بالشبكة حالياً. تأكد من اتصالك بالإنترنت ثم أعد المحاولة، أو افتح إحدى الصفحات المحفوظة مؤقتاً أدناه.
+      </p>
+      <div class="actions">
+        <button type="button" class="btn-primary" id="retry-btn">إعادة المحاولة</button>
+        <a href="/" class="btn btn-secondary" id="home-btn">الصفحة الرئيسية</a>
+      </div>
+      <section class="cached-box" id="cached-box">
+        <h2 id="cached-heading">الصفحات المتاحة دون اتصال:</h2>
+        <ul class="cached-list" id="cached-list"></ul>
+      </section>
+      <div class="status-line">
+        <span class="dot" id="status-dot"></span>
+        <span id="status-text">بانتظار عودة الاتصال...</span>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        var cookieMatch = document.cookie.match(/(?:^|; )mrfqr_locale=(ar|en)/);
+        var locale = cookieMatch ? cookieMatch[1] : (navigator.language || '').toLowerCase().startsWith('ar') ? 'ar' : 'en';
+        var isAr = locale === 'ar';
+
+        document.documentElement.lang = locale;
+        document.documentElement.dir = isAr ? 'rtl' : 'ltr';
+
+        if (!isAr) {
+          document.getElementById('offline-title').textContent = 'You are offline';
+          document.getElementById('offline-desc').textContent =
+            'Check your internet connection and try again, or open one of your cached pages below.';
+          document.getElementById('retry-btn').textContent = 'Try again';
+          document.getElementById('home-btn').textContent = 'Go home';
+          document.getElementById('cached-heading').textContent = 'Available offline pages:';
+          document.getElementById('status-text').textContent = 'Waiting for connection...';
+        }
+
+        document.getElementById('retry-btn').addEventListener('click', function () {
+          window.location.reload();
+        });
+
+        window.addEventListener('online', function () {
+          var dot = document.getElementById('status-dot');
+          var text = document.getElementById('status-text');
+          dot.classList.add('online');
+          text.textContent = isAr ? 'عاد الاتصال! جارٍ إعادة التحميل...' : 'Back online! Reloading...';
+          setTimeout(function () {
+            window.location.reload();
+          }, 500);
+        });
+
+        if ('caches' in window) {
+          caches
+            .keys()
+            .then(function (keys) {
+              var pageCacheName = keys.find(function (k) {
+                return k.indexOf('mrfqr-pages-') === 0;
+              });
+              if (!pageCacheName) return null;
+              return caches.open(pageCacheName).then(function (cache) {
+                return cache.keys();
+              });
+            })
+            .then(function (requests) {
+              if (!requests || !requests.length) return;
+              var list = document.getElementById('cached-list');
+              var seen = {};
+              requests.forEach(function (req) {
+                try {
+                  var url = new URL(req.url);
+                  if (url.origin !== window.location.origin) return;
+                  var path = url.pathname;
+                  if (path === '/offline.html' || path.indexOf('/admin') === 0 || seen[path]) return;
+                  seen[path] = true;
+                  var li = document.createElement('li');
+                  var a = document.createElement('a');
+                  a.href = path;
+                  a.textContent = path === '/' ? (isAr ? 'الرئيسية' : 'Home') : path;
+                  li.appendChild(a);
+                  list.appendChild(li);
+                } catch (e) {}
+              });
+              if (list.children.length > 0) {
+                document.getElementById('cached-box').style.display = 'block';
+              }
+            })
+            .catch(function () {});
+        }
+      })();
+    </script>
+  </body>
+</html>

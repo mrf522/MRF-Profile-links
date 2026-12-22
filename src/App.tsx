@@ -261,12 +261,21 @@ export default function App() {
     goHome();
   };
 
+  const clearSwUserCaches = () => {
+    try {
+      navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_USER_CACHES' });
+    } catch {
+      // Ignore environments without active service worker
+    }
+  };
+
   const handleUserLogout = async () => {
     try {
       await apiRequest('/api/auth/logout', { method: 'POST', token: userToken });
     } catch {
       // ignore
     }
+    clearSwUserCaches();
     setUserToken(null);
     setUserSummary(null);
   };
@@ -277,6 +286,7 @@ export default function App() {
     } catch {
       // ignore
     }
+    clearSwUserCaches();
     setAdminToken(null);
   }, []);
 
@@ -298,13 +308,16 @@ export default function App() {
 
   if (publicBioHandle) {
     return (
-      <PublicBioPage
-        handle={publicBioHandle}
-        locale={locale}
-        whatsappNumber={salesSettings.whatsappNumber}
-        onToggleLocale={handleToggleLocale}
-        onBackHome={goHome}
-      />
+      <>
+        <PublicBioPage
+          handle={publicBioHandle}
+          locale={locale}
+          whatsappNumber={salesSettings.whatsappNumber}
+          onToggleLocale={handleToggleLocale}
+          onBackHome={goHome}
+        />
+        <OfflineIndicator locale={locale} />
+      </>
     );
   }
 

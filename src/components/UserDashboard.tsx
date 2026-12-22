@@ -154,6 +154,17 @@ export function UserDashboard({
   const [redeeming, setRedeeming] = useState(false);
 
   useEffect(() => {
+    const prevBg = document.body.style.backgroundColor;
+    const prevColor = document.body.style.color;
+    document.body.style.backgroundColor = '#000000';
+    document.body.style.color = '#e6ebf2';
+    return () => {
+      document.body.style.backgroundColor = prevBg;
+      document.body.style.color = prevColor;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!selectedOrderTarget) {
       if (plans.length > 0) {
         setSelectedOrderTarget(`plan:${plans[0].id}`);
@@ -1489,7 +1500,7 @@ export function UserDashboard({
 
                     {salesSettings.merchantQrImageUrl && (
                       <div className="mt-4 bg-[#F8F7F4] border border-[#DFDCD2] rounded-xl p-4 flex flex-col sm:flex-row items-center gap-4">
-                        <div className="bg-white border border-[#DFDCD2] rounded-lg p-2 shrink-0">
+                        <div className="mrf-qr-plate bg-white border border-[#DFDCD2] rounded-lg p-2 shrink-0">
                           <img
                             src={salesSettings.merchantQrImageUrl}
                             alt={
@@ -2067,7 +2078,7 @@ export function UserDashboard({
                     {
                       key: 'scans',
                       label: locale === 'ar' ? 'مسحات QR' : 'QR Scans',
-                      color: '#1E40AF',
+                      color: '#38A8FF',
                     },
                   ]}
                   peakHours={analyticsData.peakHours || []}

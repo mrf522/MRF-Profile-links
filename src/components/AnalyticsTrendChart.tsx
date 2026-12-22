@@ -193,7 +193,7 @@ export const AnalyticsTrendChart: React.FC<AnalyticsTrendChartProps> = ({
                   y1={tick.y}
                   x2={svgWidth - padRight}
                   y2={tick.y}
-                  stroke="#E9E6DE"
+                  stroke="#2C2E33"
                   strokeDasharray={idx === 0 ? undefined : '3 3'}
                 />
                 <text
@@ -201,7 +201,7 @@ export const AnalyticsTrendChart: React.FC<AnalyticsTrendChartProps> = ({
                   y={tick.y + 3.5}
                   textAnchor="end"
                   fontSize="10"
-                  fill="#64748B"
+                  fill="#848EA3"
                   fontFamily="IBM Plex Mono, monospace"
                 >
                   {tick.val}
@@ -226,7 +226,7 @@ export const AnalyticsTrendChart: React.FC<AnalyticsTrendChartProps> = ({
                     y={padTop}
                     width={slotW}
                     height={plotH}
-                    fill={isHovered ? '#F8F7F4' : 'transparent'}
+                    fill={isHovered ? 'rgba(255,255,255,0.04)' : 'transparent'}
                   />
                   {series.map((s) => {
                     const val = Number(pt[s.key] || 0);
@@ -252,7 +252,7 @@ export const AnalyticsTrendChart: React.FC<AnalyticsTrendChartProps> = ({
                       y={svgHeight - 8}
                       textAnchor="middle"
                       fontSize="10"
-                      fill="#64748B"
+                      fill="#848EA3"
                       fontFamily="IBM Plex Mono, monospace"
                     >
                       {formatShortDate(String(pt.date || ''))}
@@ -268,7 +268,7 @@ export const AnalyticsTrendChart: React.FC<AnalyticsTrendChartProps> = ({
                 y={padTop + plotH / 2}
                 textAnchor="middle"
                 fontSize="12"
-                fill="#94A3B8"
+                fill="#848EA3"
               >
                 {isAr ? 'لا توجد زيارات أو مسحات في هذه الفترة' : 'No activity recorded in this period'}
               </text>
@@ -279,14 +279,14 @@ export const AnalyticsTrendChart: React.FC<AnalyticsTrendChartProps> = ({
 
       {/* Peak Hours Mini-Histogram */}
       {peakHours.length === 24 ? (
-        <div className="pt-4 border-t border-[#EAE7DF] space-y-2.5">
+        <div className="pt-4 border-t border-[#2C2E33] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#334155]">
-              <Clock className="w-3.5 h-3.5 text-[#966B1D]" />
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E6EBF2]">
+              <Clock className="w-3.5 h-3.5 text-[#D9AE57]" />
               {isAr ? 'ساعات الذروة (بتوقيت UTC)' : 'Peak Activity Hours (UTC)'}
             </span>
             {peakInfo ? (
-              <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
+              <span className="text-[11px] font-mono tabular-nums text-[#848EA3]">
                 {isAr
                   ? `الذروة: ${String(peakInfo.hour).padStart(2, '0')}:00 (${peakInfo.count})`
                   : `Peak: ${String(peakInfo.hour).padStart(2, '0')}:00 (${peakInfo.count})`}
@@ -308,7 +308,7 @@ export const AnalyticsTrendChart: React.FC<AnalyticsTrendChartProps> = ({
                     className="w-full rounded-t-xs transition-all"
                     style={{
                       height: `${barHeightPx}px`,
-                      backgroundColor: isPeak ? '#D9AE57' : h.count > 0 ? '#1E40AF' : '#E9E6DE',
+                      backgroundColor: isPeak ? '#D9AE57' : h.count > 0 ? '#38A8FF' : '#2A3038',
                     }}
                   />
                 </div>
