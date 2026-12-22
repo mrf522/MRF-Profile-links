@@ -389,20 +389,20 @@ export default function App() {
     >
       {/* Top Navigation Bar (Strict 3-Zone Contract) */}
       <header
-        className={`h-[72px] shrink-0 sticky top-0 z-50 px-4 sm:px-6 transition-colors ${
+        className={`h-[64px] sm:h-[72px] shrink-0 sticky top-0 z-50 px-3.5 sm:px-6 transition-colors ${
           isDarkLanding
-            ? 'bg-[#09111D]/85 backdrop-blur-md border-b border-white/[0.08] text-[#F5F2EB]'
+            ? 'bg-[#09111D]/88 backdrop-blur-md border-b border-white/[0.08] text-[#F5F2EB]'
             : isLightLanding
-              ? 'bg-[#FAF9F6]/90 backdrop-blur-md border-b border-[#E4E0D6] text-[#0B1221]'
+              ? 'bg-[#FAF9F6]/92 backdrop-blur-md border-b border-[#E4E0D6] text-[#0B1221]'
               : 'bg-[#0B1221] border-b border-[#1E2C47] text-[#F5F2EB]'
         }`}
       >
-        <div className="max-w-7xl mx-auto h-full flex items-center justify-between gap-4 sm:gap-6">
+        <div className="max-w-7xl mx-auto h-full flex items-center justify-between gap-2.5 sm:gap-6">
           {/* Zone 1: Brand Emblem & Wordmark (single line) */}
           <button
             type="button"
             onClick={goHome}
-            className={`inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D7B46A] rounded-md ${
+            className={`inline-flex items-center gap-2 sm:gap-2.5 text-base sm:text-lg font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#D7B46A] rounded-md ${
               isLightLanding ? 'text-[#0B1221]' : 'text-white'
             }`}
             style={{ fontFamily: "'Outfit', 'Tajawal', sans-serif" }}
@@ -544,16 +544,18 @@ export default function App() {
             <button
               type="button"
               onClick={handleToggleLocale}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border rounded-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              aria-label={t.switchLang}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold border rounded-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 isLightLanding
                   ? 'text-[#0B1221] bg-white border-[#DFDCD2] hover:border-[#966B1D]/50'
                   : 'text-[#C5CFDE] bg-white/[0.03] border-white/[0.1] hover:border-white/25 hover:text-white'
               }`}
             >
               <Globe
-                className={`w-3.5 h-3.5 ${isLightLanding ? 'text-[#966B1D]' : 'text-[#D7B46A]'}`}
+                className={`w-3.5 h-3.5 shrink-0 ${isLightLanding ? 'text-[#966B1D]' : 'text-[#D7B46A]'}`}
               />
-              <span>{t.switchLang}</span>
+              <span className="hidden sm:inline">{t.switchLang}</span>
+              <span className="sm:hidden">{locale === 'ar' ? 'EN' : 'ع'}</span>
             </button>
 
             {userToken && activeArea === 'app' ? (

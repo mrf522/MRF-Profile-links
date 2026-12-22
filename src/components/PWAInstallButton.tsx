@@ -16,14 +16,16 @@ export function PWAInstallButton({ locale, isLight = false }: { locale: LocaleCo
       <button
         type="button"
         onClick={install}
-        className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+        aria-label={locale === 'ar' ? 'تثبيت التطبيق' : 'Install App'}
+        className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold rounded-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
           isLight
             ? 'text-[#8A5D12] bg-[#FAF6EC] border border-[#D7B46A]/70 hover:bg-[#F3E9CE]'
             : 'text-[#D7B46A] bg-[#D7B46A]/10 border border-[#D7B46A]/40 hover:bg-[#D7B46A]/20'
         }`}
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span>{locale === 'ar' ? 'تثبيت التطبيق' : 'Install App'}</span>
+        <span className="hidden sm:inline">{locale === 'ar' ? 'تثبيت التطبيق' : 'Install App'}</span>
+        <span className="sm:hidden">{locale === 'ar' ? 'تثبيت' : 'Get'}</span>
       </button>
     );
   }
@@ -34,14 +36,16 @@ export function PWAInstallButton({ locale, isLight = false }: { locale: LocaleCo
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+          aria-label={locale === 'ar' ? 'تثبيت على الآيفون' : 'Install App'}
+          className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold rounded-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             isLight
               ? 'text-[#0B1221] bg-white border border-[#DFDCD2] hover:border-[#966B1D]/50'
               : 'text-[#C5CFDE] bg-white/[0.03] border border-white/[0.1] hover:border-white/25 hover:text-white'
           }`}
         >
           <Smartphone className={`w-3.5 h-3.5 shrink-0 ${isLight ? 'text-[#966B1D]' : 'text-[#D7B46A]'}`} />
-          <span>{locale === 'ar' ? 'تثبيت على الآيفون' : 'Install App'}</span>
+          <span className="hidden sm:inline">{locale === 'ar' ? 'تثبيت على الآيفون' : 'Install App'}</span>
+          <span className="sm:hidden">{locale === 'ar' ? 'تثبيت' : 'Get'}</span>
         </button>
 
         {showIOSGuide && (

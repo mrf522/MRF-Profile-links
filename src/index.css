@@ -161,33 +161,6 @@
   animation: mrfBob 5.5s ease-in-out infinite;
 }
 
-@keyframes mrfNeonFlicker {
-  0%, 100% { opacity: 0.72; }
-  30% { opacity: 0.85; }
-  62% { opacity: 0.56; }
-  64% { opacity: 0.82; }
-}
-
-.mrf-neon-bg {
-  font-family: 'Outfit', sans-serif;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  color: rgba(120, 220, 255, 0.06);
-  -webkit-text-stroke: 1.5px rgba(100, 220, 255, 0.42);
-  text-shadow:
-    0 0 12px rgba(0, 210, 255, 0.3),
-    0 0 28px rgba(0, 140, 255, 0.22);
-  animation: mrfNeonFlicker 5s ease-in-out infinite;
-}
-
-.mrf-landing-light .mrf-neon-bg {
-  color: rgba(11, 18, 33, 0.035);
-  -webkit-text-stroke: 1.5px rgba(150, 107, 29, 0.26);
-  text-shadow:
-    0 4px 18px rgba(198, 151, 73, 0.16),
-    0 0 28px rgba(59, 111, 245, 0.08);
-}
-
 .mrf-grid-pattern {
   background-image:
     linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
@@ -330,7 +303,6 @@
   .mrf-float-phone,
   .mrf-glow-pulse,
   .mrf-bob,
-  .mrf-neon-bg,
   .mrf-silk-sweep,
   .mrf-aurora-a,
   .mrf-aurora-b,
