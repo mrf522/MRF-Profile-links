@@ -111,13 +111,108 @@
   font-family: 'Tajawal', 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
-[dir="rtl"] .mrf-landing h1.mrf-hero-headline-ar,
-.mrf-hero-headline-ar {
-  font-family: 'Almarai', 'Cairo', sans-serif !important;
-  letter-spacing: 0 !important;
+@keyframes mrfHeroLightSweep {
+  0% {
+    background-position: 200% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes mrfLineGlide {
+  0% {
+    transform: translateX(220%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-160%);
+    opacity: 0;
+  }
+}
+
+[dir="rtl"] .mrf-landing h1 .mrf-hero-headline-en,
+[dir="rtl"] .mrf-landing h1.mrf-hero-headline-en,
+.mrf-hero-headline-en {
+  font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  font-feature-settings: "ss01" on, "cv01" on;
+  display: inline-block;
+  padding-block: 0.08em;
+  margin-block: -0.08em;
+  background-image: linear-gradient(
+    110deg,
+    #f5f7fb 0%,
+    #f5f7fb 30%,
+    #f8e4a8 43%,
+    #d7b46a 50%,
+    #78d5ff 57%,
+    #f5f7fb 70%,
+    #f5f7fb 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 18px rgba(215, 180, 106, 0.28));
+  animation: mrfHeroLightSweep 4.2s linear infinite;
+}
+
+.mrf-landing-light .mrf-hero-headline-en {
+  background-image: linear-gradient(
+    110deg,
+    #0b1221 0%,
+    #0b1221 30%,
+    #8a5d12 43%,
+    #c69749 51%,
+    #2563eb 59%,
+    #0b1221 71%,
+    #0b1221 100%
+  );
+  filter: drop-shadow(0 2px 12px rgba(150, 107, 29, 0.16));
+}
+
+.mrf-light-line {
+  position: relative;
+  overflow: hidden;
+}
+
+.mrf-light-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 244, 204, 0.95) 45%,
+    rgba(120, 213, 255, 0.9) 65%,
+    transparent 100%
+  );
+  animation: mrfLineGlide 2.8s ease-in-out infinite;
+}
+
+.mrf-landing-light .mrf-light-line::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(198, 151, 73, 0.95) 45%,
+    rgba(37, 99, 235, 0.75) 65%,
+    transparent 100%
+  );
 }
 
 .mrf-gold-text {
+  display: inline-block;
+  padding-block: 0.08em;
+  margin-block: -0.08em;
   background: linear-gradient(120deg, #f5dea0 0%, #d7b46a 40%, #f7e7b5 70%, #d2a84f 100%);
   background-size: 200% auto;
   -webkit-background-clip: text;
@@ -141,6 +236,71 @@
 .mrf-lamassu-eyes {
   animation: mrfLamassuEyes 4.5s ease-in-out infinite;
   will-change: filter, opacity;
+}
+
+@keyframes mrfLogoLightSweep {
+  0% {
+    transform: translate3d(-115%, 0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.92;
+  }
+  58% {
+    opacity: 0.95;
+  }
+  72% {
+    transform: translate3d(125%, 0, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(125%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.mrf-lamassu-mrf-mask {
+  -webkit-mask-image: url('/assets/aistudio/smart-badge-mrf-mask.png');
+  mask-image: url('/assets/aistudio/smart-badge-mrf-mask.png');
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  mix-blend-mode: screen;
+}
+
+.mrf-landing-light .mrf-lamassu-mrf-mask {
+  mix-blend-mode: plus-lighter;
+}
+
+.mrf-lamassu-mrf-beam {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 0%,
+    transparent 26%,
+    rgba(56, 217, 255, 0.72) 41%,
+    rgba(255, 244, 204, 0.96) 50%,
+    rgba(215, 180, 106, 0.85) 59%,
+    transparent 74%,
+    transparent 100%
+  );
+  will-change: transform, opacity;
+  animation: mrfLogoLightSweep 4.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.mrf-landing-light .mrf-lamassu-mrf-beam {
+  background: linear-gradient(
+    112deg,
+    transparent 0%,
+    transparent 28%,
+    rgba(14, 165, 233, 0.62) 42%,
+    rgba(245, 222, 160, 0.88) 50%,
+    rgba(198, 151, 73, 0.75) 58%,
+    transparent 72%,
+    transparent 100%
+  );
 }
 
 .mrf-float-card {
@@ -297,8 +457,11 @@
     scroll-behavior: auto;
   }
   .mrf-gold-text,
+  .mrf-hero-headline-en,
+  .mrf-light-line::after,
   .mrf-orb-drift,
   .mrf-lamassu-eyes,
+  .mrf-lamassu-mrf-beam,
   .mrf-float-card,
   .mrf-float-phone,
   .mrf-glow-pulse,

@@ -1,5 +1,3 @@
-import { useId } from 'react';
-
 interface LandingAmbientBackgroundProps {
   isLight?: boolean;
 }
@@ -20,14 +18,15 @@ const LANDING_MOTES = [
 ] as const;
 
 export function LandingAmbientBackground({ isLight = false }: LandingAmbientBackgroundProps) {
-  const uid = useId().replace(/:/g, '');
-  const silkNoiseId = `mrf-silk-noise-${uid}`;
-
   return (
-    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+    <div
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden isolate"
+      style={{ contain: 'layout paint style', transform: 'translateZ(0)' }}
+      aria-hidden="true"
+    >
       {/* 1. Multi-depth flowing Aurora Clouds */}
       <div
-        className="mrf-aurora-a absolute -top-36 -end-28 w-[680px] h-[680px] rounded-full blur-3xl"
+        className="mrf-aurora-a absolute -top-36 -end-28 w-[680px] h-[680px] rounded-full blur-2xl sm:blur-3xl"
         style={{
           background: isLight
             ? 'radial-gradient(circle at 32% 32%, rgba(215, 172, 92, 0.24) 0%, rgba(215, 172, 92, 0.08) 44%, transparent 72%)'
@@ -35,7 +34,7 @@ export function LandingAmbientBackground({ isLight = false }: LandingAmbientBack
         }}
       />
       <div
-        className="mrf-aurora-b absolute top-[24%] -start-32 w-[600px] h-[600px] rounded-full blur-3xl"
+        className="mrf-aurora-b absolute top-[24%] -start-32 w-[600px] h-[600px] rounded-full blur-2xl sm:blur-3xl"
         style={{
           animationDelay: '-6s',
           background: isLight
@@ -44,7 +43,7 @@ export function LandingAmbientBackground({ isLight = false }: LandingAmbientBack
         }}
       />
       <div
-        className="mrf-aurora-c absolute -bottom-32 end-[16%] w-[560px] h-[560px] rounded-full blur-3xl"
+        className="mrf-aurora-c absolute -bottom-32 end-[16%] w-[560px] h-[560px] rounded-full blur-2xl sm:blur-3xl"
         style={{
           animationDelay: '-9s',
           background: isLight
@@ -56,27 +55,7 @@ export function LandingAmbientBackground({ isLight = false }: LandingAmbientBack
       {/* 2. Soft Woven Linen-Silk Fabric Texture ("نسج ناعم") */}
       <div className="mrf-soft-weave absolute inset-0" />
 
-      {/* 3. Ultra-fine Organic Silk Micro-Grain */}
-      <svg
-        className="absolute inset-0 w-full h-full"
-        style={{
-          opacity: isLight ? 0.048 : 0.065,
-          mixBlendMode: isLight ? 'multiply' : 'screen',
-        }}
-      >
-        <filter id={silkNoiseId}>
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.82"
-            numOctaves="3"
-            stitchTiles="stitch"
-          />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>
-        <rect width="100%" height="100%" filter={`url(#${silkNoiseId})`} />
-      </svg>
-
-      {/* 4. Brushed-Silk Diagonal Sheen Sweep */}
+      {/* 3. Brushed-Silk Diagonal Sheen Sweep */}
       <div
         className="mrf-silk-sweep absolute -inset-x-[35%] -inset-y-[25%]"
         style={{

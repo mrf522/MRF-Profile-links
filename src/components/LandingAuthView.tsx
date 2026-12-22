@@ -172,6 +172,20 @@ function ObsidianLandingView({
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
+  useEffect(() => {
+    const handleOpenAuthMode = (event: Event) => {
+      const detail = (event as CustomEvent<'login' | 'register'>).detail;
+      if (detail === 'login' || detail === 'register') {
+        setMode(detail);
+        setError(null);
+      }
+    };
+    window.addEventListener('mrfqr:open-auth-mode', handleOpenAuthMode);
+    return () => {
+      window.removeEventListener('mrfqr:open-auth-mode', handleOpenAuthMode);
+    };
+  }, []);
+
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -237,7 +251,7 @@ function ObsidianLandingView({
       : {
           initial: { opacity: 0, y: 18 },
           whileInView: { opacity: 1, y: 0 },
-          viewport: { once: true, amount: 0.15 },
+          viewport: { once: true, amount: 0.05 },
           transition: { duration: 0.48, delay, ease: [0.16, 1, 0.3, 1] as const },
         };
 
@@ -309,24 +323,15 @@ function ObsidianLandingView({
       {/* ================================================================
           BAND 1: DENSE BALANCED HERO + INTERACTIVE LIVE SHOWCASE
       ================================================================ */}
-      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-8 sm:pb-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          {/* START COLUMN: Crest + Executive Headline + Copy + CTAs + Capability Strip */}
-          <div className="lg:col-span-7 flex flex-col gap-6 sm:gap-7">
-            <div className="space-y-6">
-              {/* Hero Crest & Headline Lockup */}
-              <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-7">
+      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-7 sm:pt-9 pb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* LEFT COLUMN: Crest Lockup + Headline + CTAs + Capability Trio */}
+          <div className="lg:col-span-7 flex flex-col justify-between gap-6">
+            <div className="space-y-4">
+              {/* Integrated Lamassu Crest + Eyebrow Lockup (eliminates dead top space) */}
+              <div className="flex items-center gap-4">
                 {!badgeImgError && (
-                  <div className="relative w-28 sm:w-40 lg:w-44 xl:w-48 mx-auto sm:mx-0 shrink-0 select-none">
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-3 rounded-full blur-2xl opacity-65"
-                      style={{
-                        background: isLight
-                          ? 'radial-gradient(circle, rgba(198,151,73,0.28) 0%, rgba(59,111,245,0.08) 60%, transparent 100%)'
-                          : 'radial-gradient(circle, rgba(0,210,255,0.2) 0%, rgba(215,180,106,0.2) 55%, transparent 100%)',
-                      }}
-                    />
+                  <div className="relative w-24 sm:w-28 shrink-0 select-none">
                     <img
                       src="/assets/aistudio/smart-badge-trim_e4aebe46.png"
                       alt="MRF digital emblem"
@@ -335,8 +340,8 @@ function ObsidianLandingView({
                       className="relative z-10 w-full h-auto object-contain block"
                       style={{
                         filter: isLight
-                          ? 'drop-shadow(0 12px 22px rgba(11,18,33,0.2)) drop-shadow(0 0 10px rgba(198,151,73,0.22)) saturate(1.05)'
-                          : 'drop-shadow(0 14px 26px rgba(0,0,0,0.48)) drop-shadow(0 0 16px rgba(0,210,255,0.25)) saturate(1.08)',
+                          ? 'drop-shadow(0 10px 18px rgba(11,18,33,0.22)) drop-shadow(0 0 10px rgba(198,151,73,0.24)) saturate(1.06)'
+                          : 'drop-shadow(0 10px 20px rgba(0,0,0,0.45)) drop-shadow(0 0 14px rgba(0,210,255,0.28)) saturate(1.08)',
                       }}
                     />
                     <img
@@ -346,100 +351,129 @@ function ObsidianLandingView({
                       referrerPolicy="no-referrer"
                       className="mrf-lamassu-eyes pointer-events-none absolute inset-0 z-20 w-full h-full object-contain"
                     />
+                    <div
+                      aria-hidden="true"
+                      className="mrf-lamassu-mrf-mask pointer-events-none absolute inset-0 z-30 overflow-hidden"
+                    >
+                      <span className="mrf-lamassu-mrf-beam" />
+                    </div>
                   </div>
                 )}
 
-                <div className="flex-1 min-w-0 text-center sm:text-start space-y-2.5 sm:space-y-3">
+                <div className="space-y-1.5 min-w-0">
                   <div
-                    className={`text-[11px] sm:text-xs font-bold tracking-wider uppercase ${
+                    className={`text-xs font-bold tracking-wide ${
                       isLight ? 'text-[#8A5D12]' : 'text-[#F0DCA0]'
                     }`}
                   >
-                    {isAr ? 'منصة الأعمال · MRF-QR' : 'Business Identity · MRF-QR'}
+                    {isAr ? 'منصة الأعمال · MRF-QR' : 'A smarter digital identity · MRF-QR'}
                   </div>
-
-                  <h1
-                    className={`text-[34px] sm:text-[42px] xl:text-[52px] font-extrabold leading-[1.15] [text-wrap:balance] ${
-                      isLight ? 'text-[#0B1221]' : 'text-[#F5F7FB]'
-                    } ${
-                      isAr ? 'mrf-hero-headline-ar tracking-normal' : 'tracking-tight leading-[1.1]'
-                    }`}
-                  >
-                    {isAr ? (
-                      <>
-                        هوية رقمية{' '}
-                        <span className="mrf-gold-text">أذكى</span>
-                      </>
-                    ) : (
-                      <>
-                        A smarter{' '}
-                        <span className="mrf-gold-text">digital identity.</span>
-                      </>
-                    )}
-                  </h1>
-
                   <p
-                    className={`text-[14px] sm:text-[15px] leading-[1.75] max-w-md mx-auto sm:mx-0 ${
-                      isLight ? 'text-slate-600' : 'text-[#C5CFDE]'
+                    className={`text-xs sm:text-[13px] leading-relaxed ${
+                      isLight ? 'text-slate-600' : 'text-[#9EB0CA]'
                     }`}
                   >
                     {isAr
-                      ? 'اجمع روابطك وبطاقة عملك وملفات PDF في رمز QR واحد دائم — حدّث المحتوى في أي لحظة دون إعادة طباعة.'
-                      : 'Unify your links, digital business card, and PDFs behind one permanent QR code — update anytime without reprinting.'}
+                      ? 'صفحة روابط حيوية، بطاقة عمل vCard، ورموز QR ديناميكية لملفات PDF في منصة واحدة.'
+                      : 'Link-in-bio hub, digital vCard, and dynamic PDF QR codes unified in one platform.'}
                   </p>
                 </div>
               </div>
 
-              {/* Primary CTAs — full-width stacked touch targets on mobile, clean inline row on desktop */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center sm:justify-start gap-2.5 sm:gap-3">
+              <div className={isAr ? 'space-y-3' : ''}>
+                <h1
+                  className={`${
+                    isLight ? 'text-[#0B1221]' : 'text-[#F5F7FB]'
+                  } ${
+                    isAr
+                      ? 'text-[34px] sm:text-[46px] xl:text-[54px] font-extrabold leading-[1.1]'
+                      : 'text-4xl sm:text-5xl xl:text-[56px] font-extrabold tracking-tight leading-[1.12] [text-wrap:balance]'
+                  }`}
+                >
+                  {isAr ? (
+                    <span dir="ltr" className="mrf-hero-headline-en text-right">
+                      Smart Digital Identity
+                    </span>
+                  ) : (
+                    <>
+                      One link. One QR.{' '}
+                      <span className="mrf-gold-text">Always up to date.</span>
+                    </>
+                  )}
+                </h1>
+
+                {isAr && (
+                  <div
+                    aria-hidden="true"
+                    className={`mrf-light-line h-[2.5px] w-32 sm:w-44 rounded-full ${
+                      isLight
+                        ? 'bg-gradient-to-l from-[#966B1D]/70 via-[#C69749]/40 to-transparent'
+                        : 'bg-gradient-to-l from-[#D7B46A]/80 via-[#78D5FF]/35 to-transparent'
+                    }`}
+                  />
+                )}
+              </div>
+
+              <p
+                className={`text-[15px] sm:text-base leading-[1.8] max-w-xl ${
+                  isLight ? 'text-slate-600' : 'text-[#C5CFDE]'
+                }`}
+              >
+                {isAr
+                  ? 'اطبع رمز QR مرة واحدة لبطاقات العمل أو القوائم أو الكتالوجات — وحدّث محتواه وملفات PDF في أي وقت مع تحليلات مسح ونقرات حقيقية دون إعادة طباعة.'
+                  : 'Print your QR once for business cards, menus, or brochures — and update links or PDF files anytime with real scan and click analytics and zero reprinting.'}
+              </p>
+
+              {/* Primary CTAs */}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => scrollToAuth('register')}
-                  className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 shadow-[0_12px_28px_rgba(59,111,245,0.34)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 shadow-[0_12px_28px_rgba(59,111,245,0.34)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <span>{isAr ? 'ابدأ مجاناً' : 'Get started free'}</span>
+                  <span>{isAr ? 'أنشئ صفحتك — مجاناً' : "Create your page — it's free"}</span>
                   <DirArrow className="w-4 h-4 shrink-0" />
                 </button>
 
                 <button
                   type="button"
                   onClick={handleOpenDemo}
-                  className={`w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isLight
                       ? 'text-[#0B1221] bg-white border-[#D6D2C6] hover:border-[#966B1D] hover:bg-[#FAF6EC] shadow-xs'
-                      : 'text-[#F5F7FB] bg-white/[0.02] border-white/20 hover:border-[#D7B46A]/50 hover:bg-white/[0.06]'
+                      : 'text-[#F5F7FB] border-white/20 hover:border-[#D7B46A]/50 hover:bg-white/[0.05]'
                   }`}
                 >
                   <Play
-                    className={`w-4 h-4 shrink-0 ${
+                    className={`w-4 h-4 ${
                       isLight ? 'text-[#966B1D] fill-[#966B1D]' : 'text-[#D7B46A] fill-[#D7B46A]'
                     }`}
                   />
-                  <span>{isAr ? 'معاينة صفحة حيّة' : 'View live demo'}</span>
+                  <span>{isAr ? 'شاهد عرضاً حياً' : 'View a live demo'}</span>
                 </button>
               </div>
             </div>
 
-            {/* Capability Strip — horizontal full-width rows on mobile (zero truncation!), 3-col cards on desktop */}
-            <div className="space-y-4 pt-1">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+            {/* Bottom-anchored Capability Bento Strip (fills left column symmetrically!) */}
+            <div className="space-y-3.5 pt-2">
+              <div className="grid grid-cols-3 gap-3">
                 {[
                   {
                     mono: '/@handle',
-                    title: isAr ? 'صفحة روابط' : 'Link Hub',
-                    sub: isAr ? 'روابطك ومنصاتك بتصميم أنيق' : 'All links, styled cleanly',
+                    title: isAr ? 'صفحة روابط' : 'Bio Hub',
+                    sub: isAr ? 'تخصيص كامل' : 'Custom styled',
                     target: 'capabilities-section',
                   },
                   {
                     mono: '.vcf',
-                    title: isAr ? 'بطاقة اتصال' : 'Digital vCard',
-                    sub: isAr ? 'حفظ الرقم بضغطة واحدة' : 'One-tap contact save',
+                    title: isAr ? 'بطاقة اتصال' : 'vCard Save',
+                    sub: isAr ? 'بلمسة واحدة' : 'One-tap add',
                     target: 'capabilities-section',
                   },
                   {
                     mono: 'PDF→QR',
-                    title: isAr ? 'مستندات متجددة' : 'Dynamic PDFs',
-                    sub: isAr ? 'استبدل الملف بنفس الرمز' : 'Swap files, keep the QR',
+                    title: isAr ? 'تحديث فوري' : 'Instant Swap',
+                    sub: isAr ? 'بلا إعادة طباعة' : 'No reprinting',
                     target: 'pdf-swap-section',
                   },
                 ].map((item) => (
@@ -447,54 +481,47 @@ function ObsidianLandingView({
                     key={item.mono}
                     type="button"
                     onClick={() => scrollToSection(item.target)}
-                    className={`w-full text-start rounded-xl px-4 py-3.5 sm:p-3.5 border transition-colors cursor-pointer flex items-center justify-between gap-3 sm:flex-col sm:items-start sm:justify-start sm:gap-1 ${
+                    className={`text-start rounded-xl p-3.5 border transition-colors cursor-pointer ${
                       isLight
                         ? 'border-[#E2DFD5] bg-white/95 hover:border-[#C69749] shadow-[0_6px_18px_-8px_rgba(11,18,33,0.08)]'
                         : 'border-white/[0.09] bg-[#121D33]/80 hover:border-[#D7B46A]/45'
                     }`}
                   >
-                    <div className="min-w-0 flex-1 sm:w-full">
-                      <div
-                        className={`text-[11px] font-mono font-semibold mb-0.5 sm:mb-1 ${
-                          isLight ? 'text-[#8A5D12]' : 'text-[#F0D58A]'
-                        }`}
-                        dir="ltr"
-                      >
-                        {item.mono}
-                      </div>
-                      <div
-                        className={`text-sm sm:text-[13px] font-bold leading-snug ${
-                          isLight ? 'text-[#0B1221]' : 'text-white'
-                        }`}
-                      >
-                        {item.title}
-                      </div>
-                      <div
-                        className={`text-xs sm:text-[11px] mt-0.5 leading-relaxed ${
-                          isLight ? 'text-slate-500' : 'text-[#9EB0CA]'
-                        }`}
-                      >
-                        {item.sub}
-                      </div>
-                    </div>
-                    <DirArrow
-                      className={`w-4 h-4 shrink-0 sm:hidden ${
-                        isLight ? 'text-[#966B1D]' : 'text-[#D7B46A]/80'
+                    <div
+                      className={`text-xs font-mono font-semibold mb-1 truncate ${
+                        isLight ? 'text-[#8A5D12]' : 'text-[#F0D58A]'
                       }`}
-                    />
+                      dir="ltr"
+                    >
+                      {item.mono}
+                    </div>
+                    <div
+                      className={`text-xs sm:text-[13px] font-bold truncate ${
+                        isLight ? 'text-[#0B1221]' : 'text-white'
+                      }`}
+                    >
+                      {item.title}
+                    </div>
+                    <div
+                      className={`text-[11px] truncate mt-0.5 ${
+                        isLight ? 'text-slate-500' : 'text-[#9EB0CA]'
+                      }`}
+                    >
+                      {item.sub}
+                    </div>
                   </button>
                 ))}
               </div>
 
               <div
-                className={`flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 text-xs font-medium ${
+                className={`flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs font-medium ${
                   isLight ? 'text-slate-700' : 'text-[#B8C5D9]'
                 }`}
               >
                 {[
-                  isAr ? 'لا يحتاج تطبيق' : 'No app needed',
-                  isAr ? 'مسح مجاني دائماً' : 'Free scanning',
-                  isAr ? 'جاهز للطباعة' : 'Print-ready QR',
+                  isAr ? 'لا يحتاج تطبيق للمسح' : 'No app needed to scan',
+                  isAr ? 'المسح مجاني دائماً' : 'Free scanning, always',
+                  isAr ? 'ملصقات QR جاهزة للطباعة' : 'Print-ready QR frames',
                 ].map((benefit) => (
                   <span key={benefit} className="inline-flex items-center gap-1.5">
                     <Check
@@ -510,30 +537,30 @@ function ObsidianLandingView({
             </div>
           </div>
 
-          {/* END COLUMN: Proportional iPhone @mrfcorb Preview */}
-          <div className="lg:col-span-5 relative flex items-center justify-center pt-1 lg:pt-0">
+          {/* RIGHT COLUMN: Real iPhone @mrfcorb Preview */}
+          <div className="lg:col-span-5 relative flex items-center justify-center">
             <div className="relative z-10 w-full flex items-center justify-center">
               <div
-                className="relative w-full max-w-[262px] sm:max-w-[296px] min-h-[456px] sm:min-h-[504px] rounded-[38px] sm:rounded-[42px] p-2.5 flex flex-col"
+                className="relative w-full max-w-[300px] min-h-[500px] rounded-[42px] p-2.5 flex flex-col"
                 style={{
                   background:
                     'linear-gradient(180deg, #6B7280 0%, #3A3F48 6%, #1B1F27 45%, #2A2F39 100%)',
                   boxShadow: isLight
-                    ? '0 24px 52px -12px rgba(11,18,33,0.28), 0 0 0 1px rgba(11,18,33,0.12), inset 0 0 0 1px rgba(255,255,255,0.15)'
-                    : '0 28px 66px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.16), inset 0 0 0 1px rgba(255,255,255,0.1)',
+                    ? '0 28px 60px -12px rgba(11,18,33,0.28), 0 0 0 1px rgba(11,18,33,0.12), inset 0 0 0 1px rgba(255,255,255,0.15)'
+                    : '0 28px 70px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.16), inset 0 0 0 1px rgba(255,255,255,0.1)',
                 }}
               >
                 <div
-                  className="relative flex-1 rounded-[30px] sm:rounded-[34px] overflow-hidden bg-[#0E1525]"
+                  className="relative flex-1 rounded-[34px] overflow-hidden bg-[#0E1525]"
                   dir="ltr"
                 >
                   <div
                     aria-hidden="true"
-                    className="absolute top-2.5 left-1/2 -translate-x-1/2 w-[72px] sm:w-[78px] h-[20px] sm:h-[22px] rounded-full bg-[#050608] z-20"
+                    className="absolute top-2.5 left-1/2 -translate-x-1/2 w-[78px] h-[22px] rounded-full bg-[#050608] z-20"
                   />
                   <div
                     aria-hidden="true"
-                    className="absolute top-2.5 sm:top-3 left-5 right-5 flex items-center justify-between text-[10px] font-bold text-white/90 z-10 font-mono"
+                    className="absolute top-3 left-5 right-5 flex items-center justify-between text-[10px] font-bold text-white/90 z-10 font-mono"
                   >
                     <span>9:41</span>
                     <span>5G</span>
