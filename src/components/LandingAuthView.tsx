@@ -323,7 +323,7 @@ function ObsidianLandingView({
       {/* ================================================================
           BAND 1: DENSE BALANCED HERO + INTERACTIVE LIVE SHOWCASE
       ================================================================ */}
-      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-7 sm:pt-9 pb-8">
+      <section className="relative z-10 isolate max-w-7xl mx-auto px-4 sm:px-6 pt-7 sm:pt-9 pb-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           {/* LEFT COLUMN: Crest Lockup + Headline + CTAs + Capability Trio */}
           <div className="lg:col-span-7 flex flex-col justify-between gap-6">
@@ -331,7 +331,7 @@ function ObsidianLandingView({
               {/* Integrated Lamassu Crest + Eyebrow Lockup (eliminates dead top space) */}
               <div className="flex items-center gap-4">
                 {!badgeImgError && (
-                  <div className="relative w-24 sm:w-28 shrink-0 select-none">
+                  <div className="relative isolate w-24 sm:w-28 shrink-0 select-none">
                     <img
                       src="/assets/aistudio/smart-badge-trim_e4aebe46.png"
                       alt="MRF digital emblem"
@@ -340,8 +340,8 @@ function ObsidianLandingView({
                       className="relative z-10 w-full h-auto object-contain block"
                       style={{
                         filter: isLight
-                          ? 'drop-shadow(0 10px 18px rgba(11,18,33,0.22)) drop-shadow(0 0 10px rgba(198,151,73,0.24)) saturate(1.06)'
-                          : 'drop-shadow(0 10px 20px rgba(0,0,0,0.45)) drop-shadow(0 0 14px rgba(0,210,255,0.28)) saturate(1.08)',
+                          ? 'drop-shadow(0 8px 14px rgba(11,18,33,0.18))'
+                          : 'drop-shadow(0 8px 16px rgba(0,0,0,0.42))',
                       }}
                     />
                     <img
@@ -386,13 +386,24 @@ function ObsidianLandingView({
                     isLight ? 'text-[#0B1221]' : 'text-[#F5F7FB]'
                   } ${
                     isAr
-                      ? 'text-[32px] sm:text-[46px] xl:text-[54px] font-extrabold leading-[1.1] drop-shadow-[0_10px_24px_rgba(0,0,0,0.35)]'
+                      ? 'text-[32px] sm:text-[46px] xl:text-[54px] font-extrabold leading-[1.1]'
                       : 'text-4xl sm:text-5xl xl:text-[56px] font-extrabold tracking-tight leading-[1.12] [text-wrap:balance]'
                   }`}
                 >
                   {isAr ? (
-                    <span dir="ltr" className="mrf-hero-headline-en inline-block text-center lg:text-right">
-                      Smart Digital Identity
+                    <span dir="ltr" className="relative inline-block text-center lg:text-right">
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none select-none absolute inset-0 py-[0.08em] -my-[0.08em] translate-y-[2.5px] font-extrabold tracking-[-0.03em] leading-[1.08] ${
+                          isLight ? 'text-[#0B1221]/18' : 'text-black/55'
+                        }`}
+                        style={{ fontFamily: "'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif" }}
+                      >
+                        Smart Digital Identity
+                      </span>
+                      <span className="mrf-hero-headline-en relative z-10 inline-block">
+                        Smart Digital Identity
+                      </span>
                     </span>
                   ) : (
                     <>
@@ -425,11 +436,11 @@ function ObsidianLandingView({
               </p>
 
               {/* Primary CTAs */}
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="relative z-10 flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => scrollToAuth('register')}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 shadow-[0_12px_28px_rgba(59,111,245,0.34)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-white bg-[#3B6FF5] bg-gradient-to-br from-[#5B8CFF] to-[#3B6FF5] hover:brightness-110 shadow-[0_12px_28px_rgba(59,111,245,0.34)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>{isAr ? 'أنشئ صفحتك — مجاناً' : "Create your page — it's free"}</span>
                   <DirArrow className="w-4 h-4 shrink-0" />

@@ -147,6 +147,7 @@
   display: inline-block;
   padding-block: 0.08em;
   margin-block: -0.08em;
+  color: #f5f7fb;
   background-image: linear-gradient(
     110deg,
     #f5f7fb 0%,
@@ -160,12 +161,14 @@
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 0 18px rgba(215, 180, 106, 0.28));
-  animation: mrfHeroLightSweep 4.2s linear infinite;
+  -webkit-text-fill-color: transparent;
+  animation: mrfHeroLightSweep 4.8s linear infinite;
 }
 
-.mrf-landing-light .mrf-hero-headline-en {
+[dir="rtl"] .mrf-landing.mrf-landing-light h1 .mrf-hero-headline-en,
+[dir="rtl"] .mrf-landing.mrf-landing-light h1.mrf-hero-headline-en,
+.mrf-landing.mrf-landing-light .mrf-hero-headline-en {
+  color: #0b1221;
   background-image: linear-gradient(
     110deg,
     #0b1221 0%,
@@ -176,7 +179,6 @@
     #0b1221 71%,
     #0b1221 100%
   );
-  filter: drop-shadow(0 2px 12px rgba(150, 107, 29, 0.16));
 }
 
 .mrf-light-line {
@@ -270,7 +272,8 @@
 }
 
 .mrf-landing-light .mrf-lamassu-mrf-mask {
-  mix-blend-mode: plus-lighter;
+  mix-blend-mode: normal;
+  opacity: 0.75;
 }
 
 .mrf-lamassu-mrf-beam {
@@ -295,9 +298,9 @@
     112deg,
     transparent 0%,
     transparent 28%,
-    rgba(14, 165, 233, 0.62) 42%,
-    rgba(245, 222, 160, 0.88) 50%,
-    rgba(198, 151, 73, 0.75) 58%,
+    rgba(14, 165, 233, 0.55) 42%,
+    rgba(255, 242, 198, 0.85) 50%,
+    rgba(198, 151, 73, 0.65) 58%,
     transparent 72%,
     transparent 100%
   );

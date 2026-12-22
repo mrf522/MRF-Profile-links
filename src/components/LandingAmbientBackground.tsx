@@ -20,50 +20,39 @@ const LANDING_MOTES = [
 export function LandingAmbientBackground({ isLight = false }: LandingAmbientBackgroundProps) {
   return (
     <div
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden isolate"
-      style={{ contain: 'layout paint style', transform: 'translateZ(0)' }}
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
       aria-hidden="true"
     >
-      {/* 1. Multi-depth flowing Aurora Clouds */}
+      {/* 1. Multi-depth flowing Aurora Clouds (pure radial gradients — zero expensive GPU blur filters) */}
       <div
-        className="mrf-aurora-a absolute -top-36 -end-28 w-[680px] h-[680px] rounded-full blur-2xl sm:blur-3xl"
+        className="mrf-aurora-a absolute -top-36 -end-28 w-[680px] h-[680px] rounded-full"
         style={{
           background: isLight
-            ? 'radial-gradient(circle at 32% 32%, rgba(215, 172, 92, 0.24) 0%, rgba(215, 172, 92, 0.08) 44%, transparent 72%)'
-            : 'radial-gradient(circle at 32% 32%, rgba(215, 180, 106, 0.26) 0%, rgba(215, 180, 106, 0.08) 46%, transparent 72%)',
+            ? 'radial-gradient(circle at 32% 32%, rgba(215, 172, 92, 0.22) 0%, rgba(215, 172, 92, 0.07) 44%, transparent 72%)'
+            : 'radial-gradient(circle at 32% 32%, rgba(215, 180, 106, 0.24) 0%, rgba(215, 180, 106, 0.07) 46%, transparent 72%)',
         }}
       />
       <div
-        className="mrf-aurora-b absolute top-[24%] -start-32 w-[600px] h-[600px] rounded-full blur-2xl sm:blur-3xl"
+        className="mrf-aurora-b absolute top-[24%] -start-32 w-[600px] h-[600px] rounded-full"
         style={{
           animationDelay: '-6s',
           background: isLight
-            ? 'radial-gradient(circle at 42% 42%, rgba(76, 130, 246, 0.16) 0%, rgba(76, 130, 246, 0.05) 48%, transparent 72%)'
-            : 'radial-gradient(circle at 42% 42%, rgba(75, 130, 255, 0.22) 0%, rgba(75, 130, 255, 0.07) 48%, transparent 72%)',
+            ? 'radial-gradient(circle at 42% 42%, rgba(76, 130, 246, 0.14) 0%, rgba(76, 130, 246, 0.04) 48%, transparent 72%)'
+            : 'radial-gradient(circle at 42% 42%, rgba(75, 130, 255, 0.2) 0%, rgba(75, 130, 255, 0.06) 48%, transparent 72%)',
         }}
       />
       <div
-        className="mrf-aurora-c absolute -bottom-32 end-[16%] w-[560px] h-[560px] rounded-full blur-2xl sm:blur-3xl"
+        className="mrf-aurora-c absolute -bottom-32 end-[16%] w-[560px] h-[560px] rounded-full"
         style={{
           animationDelay: '-9s',
           background: isLight
-            ? 'radial-gradient(circle at 50% 50%, rgba(232, 174, 104, 0.16) 0%, rgba(56, 189, 248, 0.07) 48%, transparent 72%)'
-            : 'radial-gradient(circle at 50% 50%, rgba(45, 212, 191, 0.14) 0%, rgba(167, 139, 250, 0.09) 48%, transparent 72%)',
+            ? 'radial-gradient(circle at 50% 50%, rgba(232, 174, 104, 0.14) 0%, rgba(56, 189, 248, 0.06) 48%, transparent 72%)'
+            : 'radial-gradient(circle at 50% 50%, rgba(45, 212, 191, 0.13) 0%, rgba(167, 139, 250, 0.08) 48%, transparent 72%)',
         }}
       />
 
       {/* 2. Soft Woven Linen-Silk Fabric Texture ("نسج ناعم") */}
       <div className="mrf-soft-weave absolute inset-0" />
-
-      {/* 3. Brushed-Silk Diagonal Sheen Sweep */}
-      <div
-        className="mrf-silk-sweep absolute -inset-x-[35%] -inset-y-[25%]"
-        style={{
-          background: isLight
-            ? 'linear-gradient(112deg, transparent 28%, rgba(255, 255, 255, 0.55) 48%, rgba(215, 172, 92, 0.12) 54%, transparent 72%)'
-            : 'linear-gradient(112deg, transparent 30%, rgba(215, 180, 106, 0.065) 48%, rgba(91, 140, 255, 0.06) 54%, transparent 72%)',
-        }}
-      />
 
       {/* 5. Architectural Orbital Halo */}
       <div
