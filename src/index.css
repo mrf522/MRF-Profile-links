@@ -343,24 +343,17 @@
   background-image:
     repeating-linear-gradient(
       45deg,
-      rgba(255, 255, 255, 0.022) 0px,
-      rgba(255, 255, 255, 0.022) 1px,
+      rgba(255, 255, 255, 0.008) 0px,
+      rgba(255, 255, 255, 0.008) 1px,
       transparent 1px,
-      transparent 7px
+      transparent 10px
     ),
     repeating-linear-gradient(
       -45deg,
-      rgba(215, 180, 106, 0.024) 0px,
-      rgba(215, 180, 106, 0.024) 1px,
+      rgba(215, 180, 106, 0.009) 0px,
+      rgba(215, 180, 106, 0.009) 1px,
       transparent 1px,
-      transparent 7px
-    ),
-    repeating-linear-gradient(
-      0deg,
-      rgba(255, 255, 255, 0.014) 0px,
-      rgba(255, 255, 255, 0.014) 1px,
-      transparent 1px,
-      transparent 4px
+      transparent 10px
     );
 }
 
@@ -368,24 +361,17 @@
   background-image:
     repeating-linear-gradient(
       45deg,
-      rgba(150, 107, 29, 0.036) 0px,
-      rgba(150, 107, 29, 0.036) 1px,
+      rgba(150, 107, 29, 0.014) 0px,
+      rgba(150, 107, 29, 0.014) 1px,
       transparent 1px,
-      transparent 7px
+      transparent 10px
     ),
     repeating-linear-gradient(
       -45deg,
-      rgba(11, 18, 33, 0.028) 0px,
-      rgba(11, 18, 33, 0.028) 1px,
+      rgba(11, 18, 33, 0.01) 0px,
+      rgba(11, 18, 33, 0.01) 1px,
       transparent 1px,
-      transparent 7px
-    ),
-    repeating-linear-gradient(
-      0deg,
-      rgba(150, 107, 29, 0.022) 0px,
-      rgba(150, 107, 29, 0.022) 1px,
-      transparent 1px,
-      transparent 4px
+      transparent 10px
     );
 }
 

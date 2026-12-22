@@ -39,6 +39,7 @@ import { formatPasskeyError, isPasskeySupported, loginWithPasskey } from '../lib
 import { formatOtpError, usePhoneOtpFlow } from '../hooks/usePhoneOtpFlow';
 import { ClassicLandingView } from './ClassicLandingView';
 import { LandingAmbientBackground } from './LandingAmbientBackground';
+import { HeroIdentityShowcase } from './HeroIdentityShowcase';
 
 interface LandingAuthViewProps {
   locale: LocaleCode;
@@ -132,7 +133,6 @@ function ObsidianLandingView({
 
   // Image fallback state
   const [badgeImgError, setBadgeImgError] = useState(false);
-  const [phoneImgError, setPhoneImgError] = useState(false);
 
   // Generate real scannable QR codes for the interactive showcase
   useEffect(() => {
@@ -548,55 +548,15 @@ function ObsidianLandingView({
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Real iPhone @mrfcorb Preview */}
+          {/* RIGHT COLUMN: Bespoke Interactive Executive Identity & QR Pass Showcase */}
           <div className="lg:col-span-5 relative flex items-center justify-center">
-            <div className="relative z-10 w-full flex items-center justify-center">
-              <div
-                className="relative w-full max-w-[300px] min-h-[500px] rounded-[42px] p-2.5 flex flex-col"
-                style={{
-                  background:
-                    'linear-gradient(180deg, #6B7280 0%, #3A3F48 6%, #1B1F27 45%, #2A2F39 100%)',
-                  boxShadow: isLight
-                    ? '0 28px 60px -12px rgba(11,18,33,0.28), 0 0 0 1px rgba(11,18,33,0.12), inset 0 0 0 1px rgba(255,255,255,0.15)'
-                    : '0 28px 70px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.16), inset 0 0 0 1px rgba(255,255,255,0.1)',
-                }}
-              >
-                <div
-                  className="relative flex-1 rounded-[34px] overflow-hidden bg-[#0E1525]"
-                  dir="ltr"
-                >
-                  <div
-                    aria-hidden="true"
-                    className="absolute top-2.5 left-1/2 -translate-x-1/2 w-[78px] h-[22px] rounded-full bg-[#050608] z-20"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="absolute top-3 left-5 right-5 flex items-center justify-between text-[10px] font-bold text-white/90 z-10 font-mono"
-                  >
-                    <span>9:41</span>
-                    <span>5G</span>
-                  </div>
-                  {!phoneImgError ? (
-                    <img
-                      src="/assets/aistudio/mrfcorb-phone_b4a82227_f19d160d.png"
-                      alt={
-                        isAr
-                          ? 'معاينة حية لصفحة mrf-qr.shop/@mrfcorb'
-                          : 'Live preview of mrf-qr.shop/@mrfcorb bio page'
-                      }
-                      referrerPolicy="no-referrer"
-                      onError={() => setPhoneImgError(true)}
-                      className="absolute inset-0 w-full h-full object-cover object-top pt-7 bg-[#0E1525]"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-[#CBD5E1] gap-2">
-                      <Link2 className="w-8 h-8 text-[#D7B46A]" />
-                      <span className="text-sm font-bold text-white">@mrfcorb</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
+            <HeroIdentityShowcase
+              isAr={isAr}
+              isLight={isLight}
+              qrLightUrl={demoQrLight}
+              qrDarkUrl={demoQrDark}
+              onOpenDemo={handleOpenDemo}
+            />
           </div>
         </div>
       </section>

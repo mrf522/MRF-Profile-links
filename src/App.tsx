@@ -421,9 +421,9 @@ export default function App() {
       <header
         className={`h-[68px] sm:h-[72px] shrink-0 sticky top-0 z-50 px-3 sm:px-6 overflow-x-clip transition-colors ${
           isDarkLanding
-            ? 'bg-[#09111D]/95 sm:bg-[#09111D]/85 sm:backdrop-blur-md border-b border-white/[0.08] text-[#F5F2EB]'
+            ? 'bg-[#09111D] sm:bg-[#09111D]/92 sm:backdrop-blur-md border-b border-white/[0.08] text-[#F5F2EB]'
             : isLightLanding
-              ? 'bg-[#FAF9F6]/95 sm:bg-[#FAF9F6]/90 sm:backdrop-blur-md border-b border-[#E4E0D6] text-[#0B1221]'
+              ? 'bg-[#FAF9F6] sm:bg-[#FAF9F6]/94 sm:backdrop-blur-md border-b border-[#E4E0D6] text-[#0B1221]'
               : 'bg-[#0B1221] border-b border-[#1E2C47] text-[#F5F2EB]'
         }`}
       >
